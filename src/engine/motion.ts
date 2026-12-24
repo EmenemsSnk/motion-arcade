@@ -1,0 +1,197 @@
+/** Turns raw pose landmarks into game controls. Pure logic: no DOM, no camera. */
+
+export interface Landmark { x: number; y: number; visibility?: number }
+export interface Vec2 { x: number; y: number }
+export interface Arm { upper: Vec2; lower: Vec2 }
+
+export interface Motion {
+  /** Someone is in frame right now. */
+  present: boolean;
+  /** -1 = full lean to the player's left, 1 = right. */
+  lean: number;
+  /** 0 = standing, 1 = deep squat. */
+  crouch: number;
+  /** Goes up by one on every detected jump. */
+  jumps: number;
+  armsUp: boolean;
+  armsWide: boolean;
+  oneArmUp: boolean;
+  /** Directions of the player's real arms, x right and y up as in a mirror. */
+  left: Arm;
+  right: Arm;
+  /** Raised hand as a pointer, 0..1 across the screen. */
+  cursor: Vec2 | null;
+}
+
+export type CalibrationHint =
+  | 'nobody' | 'too-close' | 'too-far' | 'headroom' | 'hips' | 'center' | 'hold' | 'done';
+
+const NOSE = 0, SH_L = 11, SH_R = 12, EL_L = 13, EL_R = 14, WR_L = 15, WR_R = 16, HIP_L = 23, HIP_R = 24;
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const mid = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** One Euro filter: steady when you are still, quick when you move. */
+export class OneEuro {
+  private x?: number;
+  private dx = 0;
+  constructor(private minCutoff = 1.6, private beta = 6) {}
+  reset() { this.x = undefined; this.dx = 0; }
+  next(v: number, dt: number): number {
+    if (this.x === undefined) return (this.x = v);
+    const a = (fc: number) => { const r = 2 * Math.PI * fc * dt; return r / (r + 1); };
+    this.dx += a(1) * ((v - this.x) / dt - this.dx);
+    this.x += a(this.minCutoff + this.beta * Math.abs(this.dx)) * (v - this.x);
+    return this.x;
+  }
+}
+
+const restArm = (side: number): Arm => ({ upper: { x: side * 0.35, y: -0.94 }, lower: { x: side * 0.2, y: -0.98 } });
+
+export const idleMotion = (): Motion => ({
+  present: false, lean: 0, crouch: 0, jumps: 0, armsUp: false, armsWide: false, oneArmUp: false,
+  left: restArm(-1), right: restArm(1), cursor: null,
+});
+
+export class MotionTracker {
+  readonly motion: Motion = idleMotion();
+  hint: CalibrationHint = 'nobody';
+  /** 0..1 while the player holds still. */
+  progress = 0;
+  calibrated = false;
+
+  private scale = 0.2;
+  private base: Vec2 = { x: 0, y: 0 };
+  private torsoLean0 = 0;
+  private f = [new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro()];
+  private lastT = -1;
+  private lastY = 0;
+  private jumpArmed = true;
+  private jumpT = -9;
+  private seenT = -9;
+  private waitingSince = -1;
+  private cx = new OneEuro(1.1, 2);
+  private cy = new OneEuro(1.1, 2);
+
+  recalibrate() {
+    this.calibrated = false;
+    this.progress = 0;
+    this.waitingSince = -1;
+    this.f.forEach((f) => f.reset());
+    this.lastT = -1;
+  }
+
+  /** @param aspect video width / height @param t seconds */
+  update(lm: Landmark[] | null, aspect: number, t: number): Motion {
+    const m = this.motion;
+    const vis = (i: number) => lm?.[i]?.visibility ?? 1;
+    if (!lm || lm.length < 25 || vis(SH_L) < 0.5 || vis(SH_R) < 0.5) {
+      // Ride out single dropped frames.
+      if (t - this.seenT > 0.35) {
+        m.present = false; m.lean *= 0.8; m.crouch = 0; m.cursor = null;
+        m.armsUp = m.armsWide = m.oneArmUp = false;
+        this.hint = 'nobody'; this.progress = 0; this.lastT = -1;
+      }
+      return m;
+    }
+    if (t <= this.lastT) return m;
+    const dt = this.lastT < 0 ? 1 / 30 : clamp(t - this.lastT, 0.008, 0.15);
+    this.lastT = t; this.seenT = t; m.present = true;
+
+    // Mirror x, so the player's right is screen right. Units: video heights.
+    const p = (i: number): Vec2 => ({ x: (1 - lm[i].x) * aspect, y: lm[i].y });
+    const sl = p(SH_L), sr = p(SH_R), nose = p(NOSE);
+    const hasHips = vis(HIP_L) > 0.5 && vis(HIP_R) > 0.5;
+    const raw = mid(sl, sr);
+    const rawHip = hasHips ? mid(p(HIP_L), p(HIP_R)) : raw;
+    const sh: Vec2 = { x: this.f[0].next(raw.x, dt), y: this.f[1].next(raw.y, dt) };
+    const hip: Vec2 = { x: this.f[2].next(rawHip.x, dt), y: this.f[3].next(rawHip.y, dt) };
+    const vy = (this.lastY - sh.y) / dt; // up is positive
+    this.lastY = sh.y;
+
+    // Torso tilt, or shoulder-line tilt when only the upper body is visible.
+    const tilt = hasHips && hip.y - sh.y > 0.03
+      ? Math.atan2(sh.x - hip.x, hip.y - sh.y)
+      : Math.atan2(sr.y - sl.y, Math.max(0.02, sr.x - sl.x));
+
+    if (!this.calibrated) {
+      const width = Math.max(dist(sl, sr), hasHips ? dist(sh, hip) * 0.62 : 0);
+      this.calibrate(width, sh, tilt, nose, hasHips, vis(HIP_L) > 0.5 ? p(HIP_L).y : 1, aspect, Math.abs(vy), dt, t);
+    }
+
+    const s = this.scale;
+    const dx = (sh.x - this.base.x) / s;
+    const rise = (this.base.y - sh.y) / s;
+    const lean = (dx / 0.75) * 0.45 + ((tilt - this.torsoLean0) / 0.36) * 0.6;
+    const dead = 0.07;
+    m.lean = clamp(Math.sign(lean) * Math.max(0, Math.abs(lean) - dead) / (1 - dead), -1, 1);
+    m.crouch = clamp((-rise - 0.25) / 0.55, 0, 1);
+
+    if (this.calibrated) {
+      if (this.jumpArmed && rise > 0.2 && vy / s > 0.9 && t - this.jumpT > 0.5) {
+        m.jumps++; this.jumpArmed = false; this.jumpT = t;
+      } else if (!this.jumpArmed && (rise < 0.1 || t - this.jumpT > 1.2)) this.jumpArmed = true;
+      // Follow slow drift (stepping sideways or closer) without eating real moves.
+      if (Math.abs(rise) < 0.22) this.base.y += (sh.y - this.base.y) * dt * 0.25;
+      if (Math.abs(tilt - this.torsoLean0) < 0.12) this.base.x += (sh.x - this.base.x) * dt * 0.35;
+    }
+
+    this.arms(p, vis, nose, sh, s, dt);
+    return m;
+  }
+
+  private arms(p: (i: number) => Vec2, vis: (i: number) => number, nose: Vec2, sh: Vec2, s: number, dt: number) {
+    const m = this.motion;
+    const dir = (a: Vec2, b: Vec2, old: Vec2): Vec2 => {
+      const d = dist(a, b) || 1;
+      const x = old.x + ((b.x - a.x) / d - old.x) * 0.55, y = old.y + ((a.y - b.y) / d - old.y) * 0.55;
+      const n = Math.hypot(x, y) || 1;
+      return { x: x / n, y: y / n };
+    };
+    const wl = p(WR_L), wr = p(WR_R), okL = vis(WR_L) > 0.4, okR = vis(WR_R) > 0.4;
+    if (okL) m.left = { upper: dir(p(SH_L), p(EL_L), m.left.upper), lower: dir(p(EL_L), wl, m.left.lower) };
+    if (okR) m.right = { upper: dir(p(SH_R), p(EL_R), m.right.upper), lower: dir(p(EL_R), wr, m.right.lower) };
+    const upL = okL && wl.y < nose.y - 0.1 * s, upR = okR && wr.y < nose.y - 0.1 * s;
+    m.armsUp = upL && upR;
+    m.oneArmUp = upL !== upR;
+    m.armsWide = okL && okR && !upL && !upR
+      && sh.x - wl.x > 1.05 * s && wr.x - sh.x > 1.05 * s
+      && Math.abs(wl.y - sh.y) < 0.75 * s && Math.abs(wr.y - sh.y) < 0.75 * s;
+
+    // Pointer: whichever hand is higher, once it is lifted off the thigh.
+    const right = okR && (!okL || wr.y < wl.y);
+    const w = right ? wr : wl;
+    if ((okL || okR) && w.y < sh.y + 0.95 * s) {
+      const x = 0.5 + (w.x - sh.x) / (3 * s);
+      const y = (w.y - (nose.y - 0.45 * s)) / (sh.y + 0.75 * s - (nose.y - 0.45 * s));
+      m.cursor = { x: clamp(this.cx.next(x, dt), 0, 1), y: clamp(this.cy.next(y, dt), 0, 1) };
+    } else { m.cursor = null; this.cx.reset(); this.cy.reset(); }
+  }
+
+  private calibrate(width: number, sh: Vec2, tilt: number, nose: Vec2, hips: boolean, hipY: number,
+    aspect: number, speed: number, dt: number, t: number) {
+    if (this.waitingSince < 0) this.waitingSince = t;
+    const patient = t - this.waitingSince < 8; // later we accept upper body only
+    if (width > 0.42) this.hint = 'too-close';
+    else if (width < 0.06) this.hint = 'too-far';
+    else if (nose.y < 0.1) this.hint = 'headroom';
+    else if (Math.abs(sh.x / aspect - 0.5) > 0.24) this.hint = 'center';
+    else if (patient && (!hips || hipY > 0.97)) this.hint = 'hips';
+    else this.hint = 'hold';
+
+    if (this.hint !== 'hold') { this.progress = Math.max(0, this.progress - dt * 1.5); return; }
+    if (speed > 0.25 || this.progress === 0) {
+      this.progress = Math.max(0.001, this.progress - dt);
+      this.scale = width; this.base = { ...sh }; this.torsoLean0 = tilt;
+      return;
+    }
+    const k = 0.12;
+    this.scale += (width - this.scale) * k;
+    this.base.x += (sh.x - this.base.x) * k;
+    this.base.y += (sh.y - this.base.y) * k;
+    this.torsoLean0 += (tilt - this.torsoLean0) * k;
+    this.progress += dt / 1.6;
+    if (this.progress >= 1) { this.progress = 1; this.calibrated = true; this.hint = 'done'; this.jumpT = t; }
+  }
+}

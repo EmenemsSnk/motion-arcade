@@ -1,0 +1,11 @@
+/** Stick figures for the move prompts: readable from across the room. */
+const F = {
+  lean: '<circle cx="66" cy="16" r="12"/><path d="M61 32 46 66M46 66l-12 28M46 66l14 28M58 38 36 48M58 38l18 18"/><path class="move" d="M84 40h12m-5-6 6 6-6 6M24 40H8m5-6-6 6 6 6"/>',
+  jump: '<circle cx="50" cy="13" r="12"/><path d="M50 28v28M50 56 34 72l4 12M50 56l16 16-4 12M50 36 30 28M50 36l20-8"/><path class="move" d="M16 84V56m-7 8 7-8 7 8M84 84V56m-7 8 7-8 7 8"/>',
+  crouch: '<circle cx="50" cy="40" r="12"/><path d="M50 54v18M50 72 30 74l6 20M50 72l20 2-6 20M50 60 32 62M50 60l18 2"/><path class="move" d="M16 26v26m-7-8 7 8 7-8M84 26v26m-7-8 7 8 7-8"/>',
+  up: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27"/><path class="move" d="M50 48 28 34V8M50 48l22-14V8"/>',
+  wide: '<circle cx="50" cy="18" r="12"/><path d="M50 32v32M50 64 38 94M50 64l12 30"/><path class="move" d="M50 40H8M50 40h42"/>',
+  one: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27M50 48 32 66"/><path class="move" d="M50 48l22-14V8"/>',
+};
+export type Figure = keyof typeof F;
+export const figure = (f: Figure) => `<svg viewBox="0 0 100 100" aria-hidden="true">${F[f]}</svg>`;

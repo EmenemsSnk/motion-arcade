@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { HILLS } from '../src/games/ski-jump/hill';
 import { Controls, JumpSim } from '../src/games/ski-jump/sim';
 
-const none: Controls = { lean: 0, crouch: 0, jumps: 0, armsWide: false };
+const none: Controls = { lean: 0, crouch: 0, jumps: 0, armsWide: false, flaps: 0, bank: 0, lunge: 0 };
 interface Skill { when: number; arms: boolean; balance: boolean; telemark: boolean }
 
-function contest(seed: number, k: Skill | null) {
-  const s = new JumpSim(seed); let jumps = 0, round = -1, pushed = false;
+function contest(seed: number, k: Skill | null, hill = HILLS.big) {
+  const s = new JumpSim(seed, hill); let jumps = 0, round = -1, pushed = false;
   for (let i = 0; i < 60 * 300 && !s.over; i++) {
     const c = { ...none, jumps };
     if (k) {
@@ -30,6 +31,41 @@ describe('Ski jumping', () => {
       expect(c.table.findIndex((r) => r.you)).toBe(5);
       expect(Math.max(...a.jumps.map((j) => j.length))).toBeLessThan(150);
     }
+  });
+  it('the flying hill carries a good jumper past 200 m, and the order stays the same', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const a = contest(seed, good, HILLS.mammoth), b = contest(seed, { when: 0.32, arms: true, balance: true, telemark: false }, HILLS.mammoth), c = contest(seed, null, HILLS.mammoth);
+      const best = Math.max(...a.jumps.map((j) => j.length));
+      expect(best).toBeGreaterThan(200); expect(best).toBeLessThan(262);
+      expect(a.table.findIndex((r) => r.you)).toBeLessThanOrEqual(1);
+      expect(b.total).toBeLessThan(a.total); expect(c.total).toBeLessThan(b.total); expect(c.table.findIndex((r) => r.you)).toBe(5);
+    }
+  });
+  it('an early push leaves the track early; much too early comes down again and allows a second try', () => {
+    const go = (when: number) => {
+      const s = new JumpSim(3), got: string[] = []; let j = 0, top = 0;
+      while (s.phase === 'gate' || s.phase === 'run') {
+        if (s.phase === 'run' && s.toLip < when) j = 1;
+        s.step(1 / 60, { ...none, crouch: j ? 0 : 1, jumps: j }); if (s.phase === 'run') top = Math.max(top, s.hop); got.push(...s.events.splice(0));
+      }
+      return { top, got, push: s.push };
+    };
+    expect(go(0.05).top).toBe(0);
+    const early = go(0.4); expect(early.top).toBeGreaterThan(0.3); expect(early.got).toContain('early'); expect(early.got).not.toContain('touchdown');
+    const far = go(1.6); expect(far.got).toContain('touchdown'); expect(far.push).toBeNull();
+  });
+  it('flapping steadies a jumper the wind has tipped', () => {
+    const fly = (flap: boolean) => {
+      const s = new JumpSim(5); let t = 0, worst = 0, j = 0, n = 0;
+      while (!s.jumps.length) {
+        const c = { ...none, armsWide: true, crouch: s.phase === 'gate' ? 1 : s.phase === 'run' && s.toLip > 0.05 ? 1 : 0, jumps: j, flaps: n };
+        if (s.phase === 'run' && s.toLip <= 0.05) c.jumps = j = 1;
+        if (s.phase === 'fly') { t += 1 / 60; if (flap && Math.floor(t * 2.5) > n) n++; worst = Math.max(worst, Math.abs(s.tilt)); }
+        s.step(1 / 60, c);
+      }
+      return { worst, fell: s.jumps[0].fell, length: s.jumps[0].length };
+    };
+    expect(fly(true).worst).toBeLessThan(fly(false).worst * 0.8); expect(fly(true).fell).toBe(false);
   });
   it('a push the camera reports 0.13 s late is as good as a perfect one', () => {
     const run = (late: number) => {

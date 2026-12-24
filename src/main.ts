@@ -17,7 +17,7 @@ import { $, big, num, prompt, store, text } from './ui/dom';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
-type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'play' | 'pause' | 'resume' | 'result';
+type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'hills' | 'play' | 'pause' | 'resume' | 'result';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
@@ -122,13 +122,14 @@ function pause(gone: boolean) {
 const best = (id: string) => Number(store.get(id + '.best')) || 0;
 function showBest() {
   text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Snowboard, trasa Las');
-  text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Skoki narciarskie');
+  text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Punkt K 110 m, nocą');
+  text('#bestFly', best('fly') ? `Rekord: ${num(best('fly'))}` : 'Loty na ponad 200 m');
 }
 showBest();
 
 function results() {
-  const o = game.outcome!, before = best(game.id);
-  if (o.total > before) store.set(game.id + '.best', String(o.total));
+  const o = game.outcome!, id = game.record ?? game.id, before = best(id);
+  if (o.total > before) store.set(id + '.best', String(o.total));
   text('#verdict', o.title); text('#verdictText', o.text); text('#total', num(o.total));
   $('#record').hidden = !(o.total > before && before > 0);
   $('#stats').className = o.ranking ? 'ranking' : '';
@@ -189,7 +190,7 @@ function frame(now: number) {
       break;
   }
 
-  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu') yeti.menu(dt, m);
+  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'hills') yeti.menu(dt, m);
   if (state !== 'loading') stage.adapt(real);
   hand.update(m.cursor, dt);
   previewClock += dt;
@@ -200,7 +201,7 @@ function frame(now: number) {
   if (poseClock > 1) { poseRate = poses / poseClock; poses = 0; poseClock = 0; }
   if (debug) {
     text('#debug', [`obraz ${fps.toFixed(0)} kl/s, ${stage.quality}`, `ruch ${poseRate.toFixed(0)}/s, ${source?.backend ?? '-'}`,
-      `przechył ${m.lean.toFixed(2)}  przysiad ${m.crouch.toFixed(2)}`, `skoki ${m.jumps}  ręce ${m.armsUp ? 'góra' : m.armsWide ? 'boki' : m.oneArmUp ? 'jedna' : '-'}`,
+      `przechył ${m.lean.toFixed(2)}  przysiad ${m.crouch.toFixed(2)}`, `skoki ${m.jumps}  machnięcia ${m.flaps}  wykrok ${m.lunge.toFixed(1)}  ręce ${m.armsUp ? 'góra' : m.armsWide ? 'boki' : m.oneArmUp ? 'jedna' : '-'}`,
       `stan ${game.id} ${state}`].join('\n'));
   }
 }
@@ -213,11 +214,18 @@ const on = (s: string, f: () => void) => document.querySelectorAll(s).forEach((b
 on('#start', () => void startCamera());
 on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
-  text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, N wyjście z kadru, P pauza.');
+  text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.');
   ready();
 });
 on('#play', () => start(yeti, false));
-on('#playJump', () => { jump ??= new SkiJump(stage, audio, seed); start(jump, false); });
+on('#toHills', () => go('hills'));
+function startJump(hill: 'big' | 'mammoth') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }
+on('#playJump', () => startJump('big'));
+on('#playFly', () => startJump('mammoth'));
+let eyes = store.get('eyes') === '1';
+const showEyes = () => text('#eyes', `Widok: ${eyes ? 'oczami skoczka' : 'zza pleców'}`);
+on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(); });
+showEyes();
 on('#again', () => start(game, true));
 on('#recal', ready);
 on('#pause', () => pause(false));

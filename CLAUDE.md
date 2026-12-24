@@ -5,12 +5,12 @@ Browser 3D games (Three.js, TypeScript, Vite) steered by the player's body throu
 Full game design and stages: see `PLAN.md`. Tick stages off there as they are finished.
 
 ## Done
-- `src/engine/motion.ts`: landmarks -> lean, crouch, jump, arms, hand pointer, calibration. Pure and tested.
+- `src/engine/motion.ts`: landmarks -> lean, crouch, jump, arms, hands, flaps, lunge (feet), hand pointer, calibration. Pure and tested.
 - `src/engine/pose.ts` + worker: camera and tracking, falling back GPU worker -> CPU worker -> main thread. Each attempt needs a fresh worker: MediaPipe fails with "ModuleFactory not set" if initialised twice in one realm. Checked in the built app in Chromium with a fake camera (worker/GPU on software GL).
 - `src/engine/keyboardPose.ts`: keyboard drives a synthetic skeleton through the same pipeline. `N` empties the frame.
 - `src/engine/audio.ts`: synthesised sound and music. Not listened to yet.
 - `src/games/yeti-run/`: `course.ts` + `sim.ts` are the rules (played by `dev/bot.ts` in tests); `world.ts` is the static slope, `fx.ts` snow and track, `view.ts` cameras, mirror and characters. The view only reads the sim.
-- `src/games/ski-jump/`: `hill.ts` profile, `sim.ts` rules (tested), `view.ts`, `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
+- `src/games/ski-jump/`: `hill.ts` profiles (`HILLS.big` K110 at night, `HILLS.mammoth` K200 by day), `sim.ts` rules (tested), `view.ts` (one per hill; camera behind the back or `eyes`), `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
 - `src/games/game.ts`: the `Game` interface between the shell and a game; each game's `game.ts` implements it (HUD, prompts, sounds, outcome).
 - `src/engine/outdoors.ts`: day and night weather, sky and mountains baked once into a cube texture, lights, snow material. `src/engine/textures.ts`: snow, spruce and board textures drawn at start-up.
 - `src/engine/stage.ts`: the shared renderer and automatic quality. Shadows and the Yeti mirror render on alternate frames; tracking is capped near 30/s to leave the GPU to the picture.

@@ -19,6 +19,15 @@ export interface Motion {
   turns: number;
   /** 1 or -1: which way the last turn went. */
   turnDir: number;
+  /** Goes up by one on every downstroke of both arms, like a bird. */
+  flaps: number;
+  /** Arms out like wings: -1 = left hand low, 1 = right hand low. */
+  bank: number;
+  /** 0..1: one foot well in front of the other. Needs the feet in frame. */
+  lunge: number;
+  /** Where the hands are, in shoulder widths from where the player's chest was at rest: x right, y up. Includes leaning, stepping and jumping. */
+  handL: Vec2;
+  handR: Vec2;
   armsUp: boolean;
   armsWide: boolean;
   oneArmUp: boolean;
@@ -32,7 +41,7 @@ export interface Motion {
 export type CalibrationHint =
   | 'nobody' | 'too-close' | 'too-far' | 'headroom' | 'hips' | 'center' | 'hold' | 'done';
 
-const NOSE = 0, SH_L = 11, SH_R = 12, EL_L = 13, EL_R = 14, WR_L = 15, WR_R = 16, HIP_L = 23, HIP_R = 24;
+const NOSE = 0, SH_L = 11, SH_R = 12, EL_L = 13, EL_R = 14, WR_L = 15, WR_R = 16, HIP_L = 23, HIP_R = 24, KNEE_L = 25, KNEE_R = 26, ANK_L = 27, ANK_R = 28;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mid = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -56,7 +65,7 @@ export class OneEuro {
 const restArm = (side: number): Arm => ({ upper: { x: side * 0.35, y: -0.94 }, lower: { x: side * 0.2, y: -0.98 } });
 
 export const idleMotion = (): Motion => ({
-  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false,
+  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, flaps: 0, bank: 0, lunge: 0, handL: { x: -0.8, y: -1.6 }, handR: { x: 0.8, y: -1.6 }, armsUp: false, armsWide: false, oneArmUp: false,
   left: restArm(-1), right: restArm(1), cursor: null,
 });
 
@@ -73,6 +82,7 @@ export class MotionTracker {
   /** Shoulder width when facing the screen. */
   private front = 0.15;
   private face = 1; private turnArmed = true;
+  private wing = { top: 0, low: 0, up: false, t: -9 };
   private f = [new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro()];
   private lastT = -1;
   private lastY = 0;
@@ -101,7 +111,7 @@ export class MotionTracker {
       // Ride out single dropped frames.
       if (t - this.seenT > 0.35) {
         m.present = false; m.lean *= 0.8; m.crouch = 0; m.cursor = null;
-        m.armsUp = m.armsWide = m.oneArmUp = false;
+        m.armsUp = m.armsWide = m.oneArmUp = false; m.bank = m.lunge = 0;
         this.hint = 'nobody'; this.progress = 0; this.lastT = -1;
       }
       return m;
@@ -150,6 +160,8 @@ export class MotionTracker {
     }
 
     this.arms(p, vis, nose, sh, s, dt);
+    this.wings(p(WR_L), p(WR_R), vis(WR_L) > 0.4 && vis(WR_R) > 0.4, sh, s, t);
+    this.feet(lm, vis, aspect, s, dt);
     return m;
   }
 
@@ -166,6 +178,31 @@ export class MotionTracker {
     } else if (this.face > 0.72) this.turnArmed = true;
   }
 
+  private wings(l: Vec2, r: Vec2, seen: boolean, sh: Vec2, s: number, t: number) {
+    const m = this.motion, w = this.wing;
+    if (!seen) { m.bank = 0; return; }
+    const out = sh.x - l.x > 0.9 * s && r.x - sh.x > 0.9 * s;
+    m.bank += ((out ? clamp((r.y - l.y) / (2.2 * s), -1, 1) : 0) - m.bank) * 0.4;
+    // Both hands together: up by a good half shoulder width, then down again, quickly.
+    const h = (sh.y - (l.y + r.y) / 2) / s;
+    if (w.up) {
+      if (h > w.top) w.top = h;
+      else if (w.top - h > 0.55) { if (w.top - w.low > 0.55 && t - w.t < 0.8) m.flaps++; w.up = false; w.low = h; w.t = t; }
+    } else if (h < w.low) { w.low = h; w.t = t; }
+    else if (h - w.low > 0.45) { w.up = true; w.top = h; }
+  }
+
+  /** A foot put forward comes closer to the camera: lower in the picture and nearer in depth. */
+  private feet(lm: Landmark[], vis: (i: number) => number, aspect: number, s: number, dt: number) {
+    let v = 0;
+    if (vis(ANK_L) > 0.5 && vis(ANK_R) > 0.5) {
+      const dy = Math.abs(lm[ANK_L].y - lm[ANK_R].y) / s, dz = (Math.abs((lm[ANK_L].z ?? 0) - (lm[ANK_R].z ?? 0)) * aspect) / s;
+      const knee = Math.abs(lm[KNEE_L].y - lm[KNEE_R].y) / s;
+      v = clamp((Math.max(dy, knee * 1.2, dz * 0.45) - 0.22) / 0.3, 0, 1);
+    }
+    this.motion.lunge += (v - this.motion.lunge) * Math.min(1, dt * 14);
+  }
+
   private arms(p: (i: number) => Vec2, vis: (i: number) => number, nose: Vec2, sh: Vec2, s: number, dt: number) {
     const m = this.motion;
     const dir = (a: Vec2, b: Vec2, old: Vec2): Vec2 => {
@@ -177,6 +214,9 @@ export class MotionTracker {
     const wl = p(WR_L), wr = p(WR_R), okL = vis(WR_L) > 0.4, okR = vis(WR_R) > 0.4;
     if (okL) m.left = { upper: dir(p(SH_L), p(EL_L), m.left.upper), lower: dir(p(EL_L), wl, m.left.lower) };
     if (okR) m.right = { upper: dir(p(SH_R), p(EL_R), m.right.upper), lower: dir(p(EL_R), wr, m.right.lower) };
+    const track = (h: Vec2, w: Vec2) => { h.x += ((w.x - this.base.x) / s - h.x) * 0.75; h.y += ((this.base.y - w.y) / s - h.y) * 0.75; };
+    if (okL) track(m.handL, wl);
+    if (okR) track(m.handR, wr);
     const upL = okL && wl.y < nose.y - 0.1 * s, upR = okR && wr.y < nose.y - 0.1 * s;
     m.armsUp = upL && upR;
     m.oneArmUp = upL !== upR;

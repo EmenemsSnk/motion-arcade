@@ -6,6 +6,8 @@ export interface Outcome { title: string; text: string; total: number; rows: [st
 export interface Game {
   /** Name used on <body data-game> and for the stored record. */
   readonly id: string;
+  /** Name the record is stored under, if one game keeps several. */
+  readonly record?: string;
   begin(quick: boolean): void;
   /** One frame. `m.jumps` never counts jumps made while paused. */
   play(dt: number, m: Motion): void;

@@ -24,6 +24,11 @@
       <div class="cheese"><b id="jSpeed">0</b><span id="jUnit">km/h</span></div>
       <div id="balance"><i></i><span id="wind"></span></div>
     </div>
+    <div class="keeper">
+      <div class="score"><b id="kScore">0</b><span id="kRival"></span></div>
+      <div class="cheese"><b id="kNeed">3</b><span id="kUnit"></span></div>
+      <div id="shots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
     <button id="pause" type="button" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
     <div id="prompt" role="status"></div>
     <div id="pops" aria-hidden="true"></div>
@@ -36,7 +41,7 @@
   <main>
     <section data-screen="title" class="panel">
       <h1>Motion&nbsp;Arcade</h1>
-      <p class="lead">Snowboard i skoki narciarskie, którymi sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać je powtarza.</p>
+      <p class="lead">Snowboard, skoki narciarskie i bramka, którymi sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać je powtarza.</p>
       <button id="start" class="go" type="button">Włącz kamerę i dźwięk</button>
       <p id="error" class="error" role="alert" hidden></p>
       <p class="note">Obraz z kamery nie opuszcza tego urządzenia.</p>
@@ -59,6 +64,7 @@
       <h2>W co gramy?</h2>
       <button id="play" class="go" type="button" data-hand>Yeti Run<small id="bestYeti"></small></button>
       <button id="toHills" class="go two" type="button" data-hand>Wielki Lot<small>Skoki i loty narciarskie</small></button>
+      <button id="playKeeper" class="go three" type="button" data-hand>Last Chance Keeper<small id="bestKeeper"></small></button>
       <div class="pair">
         <button id="recal" type="button" data-hand>Skalibruj</button>
         <button class="sound" type="button" data-hand>Dźwięk: tak</button>

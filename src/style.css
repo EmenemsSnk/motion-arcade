@@ -101,7 +101,14 @@ body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 /* One HUD per game */
 body[data-game=jump][data-state=play] #big { top: 15%; }
 body[data-game=jump] #pops { top: 62%; }
-body[data-game=yeti] .jump, body[data-game=jump] .yeti { display: none; }
+#hud > :is(.yeti, .jump, .keeper) { display: none; }
+body[data-game=yeti] .yeti, body[data-game=jump] .jump, body[data-game=keeper] .keeper { display: block !important; }
+#shots { position: absolute; top: calc(var(--t) + 6px); left: 50%; translate: -50%; display: flex; gap: 7px; }
+#shots i { width: calc(var(--u) * 1.35); aspect-ratio: 1; border: 4px solid var(--ink); border-radius: 50%; background: #fff6e680; }
+#shots .next { background: var(--cream); } #shots .yes { background: var(--teal); } #shots .no { background: var(--red); }
+body[data-game=keeper] #prompt { top: calc(var(--t) + var(--u) * 5.4); bottom: auto; }
+body[data-game=keeper] #pops { top: 36%; }
+main button.three { background: #147a55; } main button.three:is(:hover, .aim) { background: #0f6144; }
 #balance { position: absolute; top: calc(var(--t) + 10px); left: 50%; translate: -50%; width: min(44vw, 340px); height: 26px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, var(--red), var(--cheese) 28%, var(--teal) 42% 58%, var(--cheese) 72%, var(--red)); }
 #balance i { position: absolute; top: -9px; width: 14px; height: 36px; margin-left: -7px; border: 3px solid var(--ink); border-radius: 5px; background: #fff; }
 #wind { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font: italic 800 calc(var(--u) * 1.6)/1 'Barlow Condensed', sans-serif; }
@@ -140,3 +147,5 @@ main button.sky { background: #1d6fb8; } main button.sky:is(:hover, .aim) { back
 }
 @media (hover: none) and (pointer: coarse) { #keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { #pops span { animation-timing-function: step-end; } }
+/* Lines of dialogue need the bottom of the picture. */
+body[data-game=keeper][data-state=play]:has(#big.say:not(:empty)) :is(#cam, #pause) { visibility: hidden; }

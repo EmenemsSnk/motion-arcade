@@ -18,7 +18,7 @@ softMat.onBeforeCompile = (sh) => {
     #include <opaque_fragment>`);
 };
 /** Like tint, but keeps the rounded normals. */
-function soft(g: G, color: number): G {
+export function soft(g: G, color: number): G {
   const n = g.index ? g.toNonIndexed() : g;
   n.deleteAttribute('uv');
   const c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3);
@@ -26,10 +26,10 @@ function soft(g: G, color: number): G {
   n.setAttribute('color', new THREE.BufferAttribute(a, 3));
   return n;
 }
-const softMesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(parts), softMat); m.castShadow = m.receiveShadow = true; return m; };
-const pill = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
-const ball = (r: number, s = 14) => new THREE.SphereGeometry(r, s, Math.round(s * 0.7));
-const rbox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
+export const softMesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(parts), softMat); m.castShadow = m.receiveShadow = true; return m; };
+export const pill = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
+export const ball = (r: number, s = 14) => new THREE.SphereGeometry(r, s, Math.round(s * 0.7));
+export const rbox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
 
 /** Colours a primitive and drops attributes that would stop it merging. */
 function tint(g: G, color: number, jitter = 0, seed = 1): G {
@@ -45,10 +45,10 @@ function tint(g: G, color: number, jitter = 0, seed = 1): G {
   n.computeVertexNormals();
   return n;
 }
-const at = (g: G, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
+export const at = (g: G, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
   g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (a: number, b: number, h: number, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
+export const cyl = (a: number, b: number, h: number, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
 const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
 export const mesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = m.receiveShadow = true; return m; };
 
@@ -191,7 +191,7 @@ class Limb extends THREE.Group {
 }
 
 /** A tube through elliptical rings [y, half width, half depth, z shift], with folds like in cloth. */
-function loft(rings: number[][], folds = 0, seg = 16): G {
+export function loft(rings: number[][], folds = 0, seg = 16): G {
   const pos: number[] = [], idx: number[] = [], n = rings.length;
   rings.forEach(([y, rx, rz, cz = 0], r) => {
     for (let i = 0; i < seg; i++) {

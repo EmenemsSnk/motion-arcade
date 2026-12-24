@@ -28,6 +28,8 @@ export interface Motion {
   /** Where the hands are, in shoulder widths from where the player's chest was at rest: x right, y up. Includes leaning, stepping and jumping. */
   handL: Vec2;
   handR: Vec2;
+  /** The chest in the same units: leaning, stepping aside, squatting, jumping. */
+  chest: Vec2;
   armsUp: boolean;
   armsWide: boolean;
   oneArmUp: boolean;
@@ -65,7 +67,7 @@ export class OneEuro {
 const restArm = (side: number): Arm => ({ upper: { x: side * 0.35, y: -0.94 }, lower: { x: side * 0.2, y: -0.98 } });
 
 export const idleMotion = (): Motion => ({
-  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, flaps: 0, bank: 0, lunge: 0, handL: { x: -0.8, y: -1.6 }, handR: { x: 0.8, y: -1.6 }, armsUp: false, armsWide: false, oneArmUp: false,
+  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, flaps: 0, bank: 0, lunge: 0, handL: { x: -0.8, y: -1.6 }, handR: { x: 0.8, y: -1.6 }, chest: { x: 0, y: 0 }, armsUp: false, armsWide: false, oneArmUp: false,
   left: restArm(-1), right: restArm(1), cursor: null,
 });
 
@@ -159,6 +161,7 @@ export class MotionTracker {
       if (Math.abs(tilt - this.torsoLean0) < 0.12) this.base.x += (sh.x - this.base.x) * dt * 0.35;
     }
 
+    m.chest.x = dx; m.chest.y = rise;
     this.arms(p, vis, nose, sh, s, dt);
     this.wings(p(WR_L), p(WR_R), vis(WR_L) > 0.4 && vis(WR_R) > 0.4, sh, s, t);
     this.feet(lm, vis, aspect, s, dt);

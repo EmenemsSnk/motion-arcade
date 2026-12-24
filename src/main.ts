@@ -11,6 +11,7 @@ import { CalibrationHint, Landmark, MotionTracker } from './engine/motion';
 import { PoseSource, openCamera, startCameraPose } from './engine/pose';
 import { Stage } from './engine/stage';
 import type { Game } from './games/game';
+import { LastChanceKeeper } from './games/last-chance-keeper/game';
 import { SkiJump } from './games/ski-jump/game';
 import { YetiRun } from './games/yeti-run/game';
 import { $, big, num, prompt, store, text } from './ui/dom';
@@ -37,6 +38,7 @@ const hand = new HandPointer($('#hand'), $<SVGElement>('#ring'), () => audio.sel
 let state: State = 'title';
 const yeti = new YetiRun(stage, audio, seed);
 let jump: SkiJump | undefined; // built on first use, so the start stays quick
+let keeper: LastChanceKeeper | undefined;
 let game: Game = yeti;
 stage.onResize.push(() => game.resized());
 let source: PoseSource | undefined;
@@ -123,6 +125,7 @@ const best = (id: string) => Number(store.get(id + '.best')) || 0;
 function showBest() {
   text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Snowboard, trasa Las');
   text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Punkt K 110 m, nocą');
+  text('#bestKeeper', best('keeper') ? `Rekord: ${num(best('keeper'))}` : 'Finał galaktyki, Ty na bramce');
   text('#bestFly', best('fly') ? `Rekord: ${num(best('fly'))}` : 'Loty na ponad 200 m');
 }
 showBest();
@@ -218,6 +221,7 @@ on('#keys', () => {
   ready();
 });
 on('#play', () => start(yeti, false));
+on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
 on('#toHills', () => go('hills'));
 function startJump(hill: 'big' | 'mammoth') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }
 on('#playJump', () => startJump('big'));

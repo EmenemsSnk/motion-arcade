@@ -10,7 +10,10 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - `src/engine/keyboardPose.ts`: keyboard drives a synthetic skeleton through the same pipeline. `N` empties the frame.
 - `src/engine/audio.ts`: synthesised sound and music. Not listened to yet.
 - `src/games/yeti-run/`: `course.ts` + `sim.ts` are the rules (played by `dev/bot.ts` in tests); `world.ts` is the static slope, `fx.ts` snow and track, `view.ts` cameras, mirror and characters. The view only reads the sim.
-- `src/main.ts`: screen states and game loop. `src/ui/`: hand pointer (hold 1.1 s), camera preview, prompt figures.
+- `src/games/ski-jump/`: `hill.ts` profile, `sim.ts` rules (tested), `view.ts`, `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
+- `src/games/game.ts`: the `Game` interface between the shell and a game; each game's `game.ts` implements it (HUD, prompts, sounds, outcome).
+- `src/engine/stage.ts`: the shared renderer and automatic quality. Shadows and the Yeti mirror render on alternate frames; tracking is capped near 30/s to leave the GPU to the picture.
+- `src/main.ts`: the shell: screen states, menu, calibration, pause, results. `src/ui/`: hand pointer (hold 1.1 s), camera preview, prompt figures.
 - `public/models/pose.task`: built from Google's `@mediapipe/pose` npm files plus input metadata.
 - `.github/workflows/pages.yml`: tests, builds and publishes `main`. Pages source must be GitHub Actions.
 
@@ -19,9 +22,10 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - In the app: `?debug` shows fps, tracking rate and motion values and exposes `window.arcade`; `?q=0.5` fixes the render scale (software GL); `?seed=7` fixes the course.
 
 ## To do
-1. Player tests on a real camera, tune thresholds (stage 5). Real GPU speed on phones is unknown.
-2. Then the second game, Last Chance Keeper. Do not start it before the player has tested Yeti Run.
+1. Player tested Yeti Run on a real phone: works, slightly laggy (since then reworked for speed). Next: feedback on Wielki Lot and on lag, tune thresholds (stage 5). The player may send a reference for the model style.
+2. Then Last Chance Keeper.
 
 ## Story
 - Yeti Run: you ate the last oscypek, the Yeti had reserved it. Route 1 is the forest; village and glacier come later. Tricks: arms up = flip, arms wide = spin. One arm up on the snow throws 5 cheeses to delay him.
+- Wielki Lot: ski jumping contest judged by the Yeti, Babcia Halina and Owca Dolores.
 - Last Chance Keeper: a sausage seller replaces the goalkeeper in the galactic final. Shooters: Babcia Halina, Robot RX-9, an alien with three balls, your own coach.

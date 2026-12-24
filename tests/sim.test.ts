@@ -18,6 +18,20 @@ describe('Yeti Run', () => {
       expect(s.crashes, `seed ${seed}`).toBeLessThanOrEqual(2);
     }
   });
+  it('steering over a cliff costs distance but not the run', () => {
+    const s = new Sim(3), st = { jumps: 0 };
+    while (s.d < 570) s.step(1 / 60, bot(s, st));
+    const gap = s.gap;
+    while (!s.falls && s.t < 200) s.step(1 / 60, { ...none, lean: -1 });
+    expect(s.falls).toBe(1);
+    while (s.fallT > 0) s.step(1 / 60, none);
+    expect(Math.abs(s.x)).toBeLessThan(5); expect(s.gap).toBeLessThan(gap - 5); expect(s.over).toBeNull();
+  });
+  it('steering into the forest is a crash', () => {
+    const s = new Sim(3);
+    while (s.d < 150 && !s.crashes) s.step(1 / 60, { ...none, lean: 1 });
+    expect(s.crashes).toBe(1); expect(s.falls).toBe(0);
+  });
   it('standing still loses', () => {
     const s = play(7, () => none);
     console.log('idle', s.over, s.t.toFixed(0), s.d.toFixed(0));

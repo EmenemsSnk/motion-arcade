@@ -30,11 +30,20 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math
 export const centre = (d: number) => smooth(30, 200, d) * (13 * Math.sin(d / 95) + 6 * Math.sin(d / 43 + 1));
 export const curvature = (d: number) => (centre(d + 4) - 2 * centre(d) + centre(d - 4)) / 16;
 
+/** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
+export const CLIFFS = [
+  { from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 },
+] as const;
+/** 0 = forest beside the piste, 1 = nothing but air. */
+export const cliff = (d: number, side: number) =>
+  CLIFFS.reduce((m, c) => (c.side === Math.sign(side) ? Math.max(m, smooth(c.from, c.from + 14, d) * (1 - smooth(c.to - 14, c.to, d))) : m), 0);
+
 /** Snow height at world (x, d). Banks rise outside the piste. */
 export function ground(x: number, d: number): number {
-  const off = Math.max(0, Math.abs(x - centre(d)) - HALF_WIDTH - 0.5);
+  const side = x - centre(d), off = Math.max(0, Math.abs(side) - HALF_WIDTH - 0.5);
+  const c = off > 0 ? cliff(d, side) : 0;
   const bank = off > 0 ? Math.min(9, 0.16 * off ** 1.25) + Math.sin(x * 0.45 + d * 0.21) * Math.min(0.7, off * 0.12) : 0;
-  return -0.24 * d + 1.5 * Math.sin(d / 37) + 0.5 * Math.sin(d / 16) + bank;
+  return -0.24 * d + 1.5 * Math.sin(d / 37) + 0.5 * Math.sin(d / 16) + bank * (1 - c) - c * Math.min(48, 2.6 * off ** 1.15);
 }
 
 export function buildCourse(seed: number): Item[] {
@@ -63,7 +72,8 @@ export function buildCourse(seed: number): Item[] {
     const gap = 34 - 13 * p;
     const r = rnd();
     let pick = r < 0.42 ? 'trees' : r < 0.55 ? 'log' : r < 0.68 ? 'arch' : r < 0.82 ? 'ramp' : 'sheep';
-    if (pick === last && pick !== 'trees') pick = 'trees';
+    // An arch needs firm ground on both sides.
+    if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(cliff(d, 1), cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;
     if (pick === 'trees') {
       const next = Math.min(4, Math.max(0, open + (rnd() < 0.5 ? -1 : 1) * (rnd() < 0.3 && d > 900 ? 2 : 1)));

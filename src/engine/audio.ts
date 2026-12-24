@@ -74,6 +74,8 @@ export class Audio {
   tick(last = false) { this.tone('square', last ? 880 : 440, last ? 880 : 440, last ? 0.4 : 0.12, 0.12); }
   select() { this.tone('triangle', 520, 780, 0.16, 0.2); }
   sheep() { for (let i = 0; i < 6; i++) this.tone('sawtooth', 430 - i * 8, 390 - i * 8, 0.07, 0.1, (this.ctx?.currentTime ?? 0) + i * 0.065); }
+  whistle() { this.tone('sine', 1100, 130, 1.4, 0.2); }
+  crowd(k: number) { for (let i = 0; i < 5; i++) this.hiss(700 + i * 260, 1.4 + k, 0.1 + 0.16 * k, (this.ctx?.currentTime ?? 0) + i * 0.09); this.tone('triangle', 520, 780, 0.5, 0.06 * k); }
   roar() {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime, f = c.createBiquadFilter(), g = c.createGain();

@@ -60,7 +60,7 @@ dd { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Camera preview: a corner in play, the whole stage while calibrating. */
 #cam { position: fixed; right: var(--r); bottom: calc(var(--b) + 44px); height: clamp(84px, 20vmin, 170px); border-radius: 6px; border: 3px solid var(--ink); background: var(--ink); }
-body:is([data-state=title], [data-state=intro], [data-state=end]) #cam { display: none; }
+body:is([data-state=title], [data-state=end]) #cam { display: none; }
 body[data-state=calibrate]::before { content: ''; position: fixed; inset: 0; background: #231d3ab3; }
 body[data-state=calibrate] #cam { right: auto; left: 50%; top: calc(var(--t) + 8px); bottom: auto; translate: -50%; height: auto; max-width: 94vw; max-height: calc(100% - var(--t) - var(--b) - var(--u) * 7.5); border-width: 5px; border-color: var(--cream); }
 .calib { flex-direction: column; justify-content: center; gap: calc(var(--u) * .7); left: 0; right: 0; bottom: var(--b); height: calc(var(--u) * 6.4); padding: 0 6vw; text-align: center; color: #fff; }
@@ -68,7 +68,7 @@ body[data-state=calibrate] #cam { right: auto; left: 50%; top: calc(var(--t) + 8
 
 /* In play */
 #hud { position: fixed; inset: 0; visibility: hidden; color: #fff; pointer-events: none; --edge: 0 2px 0 #231d3a, 0 0 10px #231d3aaa; text-shadow: var(--edge); }
-body:is([data-state=ride], [data-state=resume], [data-state=pause]) #hud { visibility: visible; }
+body:is([data-state=play], [data-state=resume], [data-state=pause]) #hud { visibility: visible; }
 body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 .mirror { position: absolute; top: var(--t); left: 50%; translate: -50%; width: min(44vw, 72vh, 400px); text-align: center; }
 #mirror { aspect-ratio: 2.7; border: 5px solid var(--ink); border-radius: 8px; }
@@ -97,6 +97,23 @@ body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -30%) scale(1.08); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%); } }
 #big { position: fixed; left: 0; right: 0; top: 34%; text-align: center; color: #fff; font-size: min(calc(var(--u) * 8), 34vw); text-shadow: 0 4px 0 var(--ink), 0 0 30px #231d3a99; pointer-events: none; }
 #big.say { top: auto; bottom: 9%; padding: 0 5vw; font-size: min(calc(var(--u) * 3.4), 12vw); }
+
+/* One HUD per game */
+body[data-game=jump][data-state=play] #big { top: 15%; }
+body[data-game=jump] #pops { top: 62%; }
+body[data-game=yeti] .jump, body[data-game=jump] .yeti { display: none; }
+#balance { position: absolute; top: calc(var(--t) + 10px); left: 50%; translate: -50%; width: min(44vw, 340px); height: 26px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, var(--red), var(--cheese) 28%, var(--teal) 42% 58%, var(--cheese) 72%, var(--red)); }
+#balance i { position: absolute; top: -9px; width: 14px; height: 36px; margin-left: -7px; border: 3px solid var(--ink); border-radius: 5px; background: #fff; }
+#wind { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font: italic 800 calc(var(--u) * 1.6)/1 'Barlow Condensed', sans-serif; }
+#notes { position: absolute; left: 0; right: 0; bottom: 9%; display: flex; justify-content: center; gap: calc(var(--u) * .7); padding: 0 3vw; text-shadow: none; }
+#notes div { flex: 0 1 calc(var(--u) * 7.5); padding: .5em .4em .6em; text-align: center; color: var(--ink); background: linear-gradient(var(--cream), var(--cream)) 0 8px no-repeat, var(--bib); border-radius: 6px; font-weight: 700; animation: card .35s ease-out backwards; }
+#notes div:nth-child(2) { animation-delay: .35s; } #notes div:nth-child(3) { animation-delay: .7s; }
+#notes b { display: block; font: italic 800 calc(var(--u) * 2.8)/1.1 'Barlow Condensed', sans-serif; }
+@keyframes card { from { opacity: 0; transform: translateY(60%) rotate(-6deg); } }
+body[data-game=jump][data-state=play]:has(#notes:not([hidden])) :is(#cam, #pause) { visibility: hidden; }
+.ranking { grid-template-columns: 1fr auto; }
+.you { background: var(--cheese); padding: 0 .4em; margin: 0 -.4em; font-weight: 700; }
+main button.two { background: #5b3b9a; } main button.two:is(:hover, .aim) { background: #4a2d84; }
 
 /* Hand pointer */
 #hand { position: fixed; left: 0; top: 0; width: 84px; margin: -42px; opacity: 0; pointer-events: none; }

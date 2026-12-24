@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#231d3a">
   <meta name="description" content="Gry 3D w przeglądarce, którymi sterujesz ciałem przez kamerę.">
-  <title>Motion Arcade: Yeti Run</title>
+  <title>Motion Arcade</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23231d3a'/><path d='M16 3l3 5 4 5v6l-4 5-3 5-3-5-4-5v-6l4-5z' fill='%23f2a93b'/><path d='M9 13h14M9 16h14M9 19h14' stroke='%23b8671c' stroke-width='1.6'/></svg>">
 </head>
 <body data-state="title">
@@ -13,13 +13,21 @@
   <div id="danger" aria-hidden="true"></div>
 
   <div id="hud">
+    <div class="yeti">
     <div class="score"><b id="score">0</b><span>pkt</span></div>
     <div class="mirror"><div id="mirror"></div><p id="gap">Yeti 30 m</p></div>
     <div class="cheese"><b id="cheese">0</b><span>oscypki</span><i id="ammo"></i></div>
+    <div class="route" aria-hidden="true"><i id="rYou">Ty</i><em>Meta</em></div>
+    </div>
+    <div class="jump">
+      <div class="score"><b id="jTotal">0</b><span id="jRound"></span></div>
+      <div class="cheese"><b id="jSpeed">0</b><span id="jUnit">km/h</span></div>
+      <div id="balance"><i></i><span id="wind"></span></div>
+    </div>
     <button id="pause" type="button" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
     <div id="prompt" role="status"></div>
     <div id="pops" aria-hidden="true"></div>
-    <div class="route" aria-hidden="true"><i id="rYou">Ty</i><em>Meta</em></div>
+    <div id="notes" hidden></div>
   </div>
 
   <canvas id="cam" aria-label="Podgląd z kamery"></canvas>
@@ -27,9 +35,8 @@
 
   <main>
     <section data-screen="title" class="panel">
-      <p class="over">Motion Arcade</p>
-      <h1>Yeti Run</h1>
-      <p class="lead">Snowboard, którym sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać na stoku je powtarza.</p>
+      <h1>Motion&nbsp;Arcade</h1>
+      <p class="lead">Snowboard i skoki narciarskie, którymi sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać je powtarza.</p>
       <button id="start" class="go" type="button">Włącz kamerę i dźwięk</button>
       <p id="error" class="error" role="alert" hidden></p>
       <p class="note">Obraz z kamery nie opuszcza tego urządzenia.</p>
@@ -49,9 +56,9 @@
     </section>
 
     <section data-screen="menu" class="panel">
-      <h1>Yeti Run</h1>
-      <p class="lead">Ostatni oscypek w schronisku już w Twoim brzuchu. Yeti rezerwował go od roku.</p>
-      <button id="play" class="go" type="button" data-hand>Uciekaj!<small id="best">Trasa: Las</small></button>
+      <h2>W co gramy?</h2>
+      <button id="play" class="go" type="button" data-hand>Yeti Run<small id="bestYeti"></small></button>
+      <button id="playJump" class="go two" type="button" data-hand>Wielki Lot<small id="bestJump"></small></button>
       <div class="pair">
         <button id="recal" type="button" data-hand>Skalibruj</button>
         <button class="sound" type="button" data-hand>Dźwięk: tak</button>

@@ -1,8 +1,8 @@
 import type { Motion } from '../../engine/motion';
-import { HALF_WIDTH, Item, LENGTH, buildCourse, curvature } from './course';
+import { HALF_WIDTH, Item, LENGTH, buildCourse, cliff, curvature } from './course';
 
 export type SimEvent =
-  | { type: 'cheese' | 'land' | 'jump' | 'ramp' | 'throw' | 'near' | 'finish' | 'caught' | 'yeti-close' }
+  | { type: 'cheese' | 'land' | 'jump' | 'ramp' | 'throw' | 'near' | 'finish' | 'caught' | 'yeti-close' | 'fall' | 'back' }
   | { type: 'crash'; by: Item['kind'] }
   | { type: 'trick'; name: 'flip' | 'spin'; points: number };
 
@@ -10,6 +10,7 @@ export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'armsUp' | 'ar
 
 const GRAVITY = 13;
 const JUMP = 6.4;
+const FALL_TIME = 1.7;
 const TRICK_TIME = 0.72;
 export const THROW_COST = 5;
 /** Nobody gets caught while still learning the moves. */
@@ -27,6 +28,8 @@ export class Sim {
   gap = 30;
   cheese = 0; score = 0; tricks = 0; crashes = 0;
   crashT = 0; safeT = 0; boostT = 0; yetiEatT = 0;
+  /** Counts down while the rider tumbles into the valley. */
+  fallT = 0; falls = 0;
   trick: { name: 'flip' | 'spin'; p: number } | null = null;
   over: 'finish' | 'caught' | null = null;
   events: SimEvent[] = [];
@@ -55,6 +58,8 @@ export class Sim {
     this.lean = down ? 0 : c.lean;
     this.crouch = down ? 0 : c.crouch;
 
+    if (this.fallT > 0) { this.falling(dt); return; }
+
     // Speed
     const base = 18.5 + 3.5 * this.progress;
     const off = Math.abs(this.x) > HALF_WIDTH;
@@ -65,10 +70,19 @@ export class Sim {
 
     // Steering, with a little push to the outside of bends
     const grip = this.air ? 1.6 : 6.5;
-    this.vx += (this.lean * (11.5 - this.crouch * 2.5) - this.vx) * Math.min(1, grip * dt);
+    // A crash slides on, so the trees can throw the rider back.
+    this.vx += (this.lean * (11.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
     this.x += (this.vx - curvature(this.d) * this.speed * this.speed * 0.45) * dt;
-    const edge = HALF_WIDTH + 1.2;
-    if (Math.abs(this.x) > edge) { this.x = Math.sign(this.x) * edge; this.vx *= 0.5; }
+    const side = Math.sign(this.x), out = Math.abs(this.x) - HALF_WIDTH;
+    if (out > 1 && cliff(this.d, side) > 0.5) {
+      this.fallT = FALL_TIME; this.falls++; this.crashT = this.boostT = 0; this.trick = null; this.air = false;
+      this.vx = side * Math.min(6, Math.max(4.5, Math.abs(this.vx))); this.events.push({ type: 'fall' });
+      return;
+    }
+    if (out > 2.6) { // into the trees, which throw the rider back towards the piste
+      this.x = side * (HALF_WIDTH + 2.6); this.vx = -side * 7;
+      if (this.safeT === 0) this.crash({ kind: 'tree', d: this.d, x: this.x, h: 0, v: 0, seed: 0 });
+    }
 
     // Air. A jump up to 0.25 s before landing still counts.
     if (!this.air && !down && this.jumpAgo < 0.25) { this.launch(JUMP); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
@@ -96,6 +110,18 @@ export class Sim {
 
     if (this.gap <= 1.5) { this.gap = 1.5; this.end('caught'); }
     else if (this.d >= LENGTH) { this.score += Math.round(this.gap) * 10; this.end('finish'); }
+  }
+
+  /** Over the edge. The Yeti stops to laugh, so it costs a good part of the lead but not the run. */
+  private falling(dt: number) {
+    const side = Math.sign(this.x);
+    this.fallT -= dt; this.h = 0; this.speed += (5 - this.speed) * Math.min(1, 3 * dt);
+    this.d += this.speed * dt; this.x += this.vx * dt;
+    this.gap = Math.max(Math.min(this.gap, 6), this.gap - 7 * dt);
+    if (this.fallT > 0) return;
+    this.fallT = 0; this.x = side * 3.5; this.vx = 0; this.h = 2.6; this.vh = 0; this.air = true; this.speed = 13; this.safeT = 3;
+    while (this.from < this.items.length && this.items[this.from].d < this.d) this.items[this.from++].passed = true;
+    this.events.push({ type: 'back' });
   }
 
   /** Points shown to the player: distance plus everything earned. */

@@ -1,0 +1,45 @@
+import * as THREE from 'three';
+
+/** The one canvas all games draw on, with its automatic quality control. */
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  /** Phones: fewer pixels from the start, because tracking needs the graphics chip too. */
+  readonly light = matchMedia('(pointer: coarse)').matches;
+  w = 1; h = 1;
+  ratio: number;
+  shadows = true;
+  onResize: (() => void)[] = [];
+  private slowT = 0; private slowN = 0; private slowest = 0; private futile = 0;
+
+  constructor(canvas: HTMLCanvasElement, private fixed?: number) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.autoClear = false;
+    this.ratio = fixed ?? Math.min(devicePixelRatio, this.light ? 1.5 : 2);
+    this.resize();
+  }
+
+  resize() {
+    this.w = innerWidth; this.h = innerHeight;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(this.w, this.h, false);
+    this.onResize.forEach((f) => f());
+  }
+
+  /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times. */
+  adapt(dt: number) {
+    if (this.fixed || dt > 0.25) return;
+    this.slowT += dt;
+    if (++this.slowN < 40) return;
+    const avg = this.slowT / this.slowN;
+    this.slowT = this.slowN = 0;
+    if (avg < 0.021 || this.futile > 1) return;
+    // Low-power mode caps the frame rate: then cheaper pictures would gain nothing.
+    this.futile = this.slowest && avg > this.slowest * 0.93 ? this.futile + 1 : 0; this.slowest = avg;
+    if (this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.resize(); }
+    else if (this.shadows) { this.shadows = this.renderer.shadowMap.enabled = false; }
+    else if (this.ratio > 0.7) { this.ratio = 0.7; this.resize(); }
+  }
+  get quality() { return `${this.ratio.toFixed(2)}x${this.shadows ? '' : ' bez cieni'}`; }
+}

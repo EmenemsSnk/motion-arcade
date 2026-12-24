@@ -17,11 +17,13 @@ const rider = (lean = 0, crouch = 0, up = false) => {
   for (let i = 0; i < 40; i++) g.pose(lean, crouch, up ? arm : idle.left, up ? arm : idle.right, 0);
   return g;
 };
+const jumper = (a: number, b: number, c: number) => { const g = new M.Jumper(true); for (let i = 0; i < 40; i++) g.jump(a, b, c, 0, idle.left, idle.right, 0); return g; };
 const yeti = (mode: 'run' | 'roar' | 'eat' | 'stand') => { const y = new M.Yeti(); for (let i = 0; i < 60; i++) y.animate(1.05, mode); return y; };
-const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.flat());
+const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.softMat);
 const all: Record<string, () => THREE.Object3D> = {
   tree: M.makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
   rider: () => rider(), lean: () => rider(1), crouch: () => rider(0, 1), up: () => rider(0, 0, true),
+  jtuck: () => jumper(1, 0, 0), jfly: () => jumper(0, 1, 0), jland: () => jumper(0, 0, 1),
   run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
   hut: M.makeHut, finish: () => M.makeFinish('SCHRONISKO'),
 };

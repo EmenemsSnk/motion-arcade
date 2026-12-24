@@ -1,6 +1,6 @@
 # Motion Arcade: plan
 
-Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz z kamery nie opuszcza urządzenia.
+Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz z kamery nie opuszcza urządzenia.
 
 **Sprzęt:** telefon i komputer. TV przez laptop i HDMI; później tryb „telefon to kamera, TV to ekran".
 **Styl:** kolorowe low-poly, zachód słońca w górach, humor. Interfejs po polsku.
@@ -38,7 +38,23 @@ Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a 
 
 **Finał:** Yeti dogania gracza, ale chce tylko, żeby się podzielił. Odblokowuje się jazda bez końca jako Yeti.
 
-## Gra 2: Last Chance Keeper
+**Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
+
+## Gra 2: Wielki Lot (skoki narciarskie)
+
+**Fabuła:** konkurs skoków, w którym sędziami są Yeti, Babcia Halina i Owca Dolores.
+
+| Ruch gracza | W grze |
+|---|---|
+| Przysiad | Start i niska pozycja na rozbiegu (szybciej) |
+| Podskok lub wyprostowanie na progu | Wybicie, liczy się moment |
+| Ręce szeroko w locie | Dłuższy lot |
+| Przechył ciała | Równowaga przy podmuchach wiatru |
+| Przysiad tuż przed ziemią | Telemark, wyższe noty |
+
+**Zasady:** 3 skoki, suma punktów za odległość (K-110) i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek.
+
+## Gra 3: Last Chance Keeper
 
 **Fabuła:** finał mistrzostw galaktyki. Bramkarz utknął w toalecie, więc trener wskazuje na osobę sprzedającą kiełbaski: na Ciebie.
 
@@ -61,9 +77,10 @@ Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a 
 - [x] 3. Ekrany: start, kalibracja, menu, wynik, pauza
 - [x] 4. Publikacja na GitHub Pages: https://emenemssnk.github.io/motion-arcade/
 - [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
-- [ ] 6. Last Chance Keeper
-- [ ] 7. Wioska, Lodowiec, finał i jazda bez końca
-- [ ] 8. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
+- [x] 6. Płynność, przepaście i ładniejsze modele w Yeti Run; druga gra: Wielki Lot
+- [ ] 7. Last Chance Keeper
+- [ ] 8. Wioska, Lodowiec, finał i jazda bez końca
+- [ ] 9. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 
 Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.
 

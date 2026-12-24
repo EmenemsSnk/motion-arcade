@@ -1,9 +1,10 @@
 /** Draws Yeti Run. Reads the simulation, never changes it. */
 import * as THREE from 'three';
 import type { Motion } from '../../engine/motion';
+import type { Stage } from '../../engine/stage';
 import { HALF_WIDTH, Item, LENGTH, centre } from './course';
 import { Snowfall, Spray, Track } from './fx';
-import { Rider, Yeti, cheeseGeometry, flat, makeArch, makeLog, makeRamp, makeRock, makeSheep, makeTree } from './models';
+import { Rider, Yeti, cheeseGeometry, softMat, makeArch, makeLog, makeRamp, makeRock, makeSheep, makeTree } from './models';
 import type { Sim, SimEvent } from './sim';
 import { FOG, World, place, slope } from './world';
 
@@ -21,7 +22,6 @@ interface Prop { item: Item; obj: THREE.Object3D; flung: number }
 export class YetiView {
   shot: Shot = 'menu';
   intro = 0;
-  readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1600);
   private world = new World();
@@ -34,11 +34,11 @@ export class YetiView {
   private props: Prop[] = [];
   private proto = Object.fromEntries(Object.entries(MAKE).map(([k, f]) => [k, f() as THREE.Mesh])) as unknown as Record<keyof typeof MAKE, THREE.Mesh>;
   private cheeseG = cheeseGeometry();
-  private cheeses = new THREE.InstancedMesh(this.cheeseG, flat(), 90);
+  private cheeses = new THREE.InstancedMesh(this.cheeseG, softMat, 90);
   private thrown: { m: THREE.Mesh; v: THREE.Vector3; life: number }[] = [];
 
   private mirrorCam = new THREE.PerspectiveCamera(30, 3, 0.5, 1600);
-  private mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 2 });
+  private mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   private mirrorQuad: THREE.Mesh;
   private mirrorScene = new THREE.Scene();
   private flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
@@ -46,7 +46,7 @@ export class YetiView {
 
   private t = 0;
   private w = 1; private h = 1;
-  private ratio = 1;
+  private odd = false; private mirrorCold = true;
   private camX = 0; private camAt = new THREE.Vector3(); private camPos = new THREE.Vector3();
   private snap = true;
   private lift = 0;
@@ -55,15 +55,8 @@ export class YetiView {
   private coast = 0; private coastV = 0;
   private endT = 0;
   private path: number[] = [];
-  private slowT = 0; private slowN = 0; private slowest = 0; private futile = 0;
 
-  constructor(canvas: HTMLCanvasElement, private slot: HTMLElement, private fixedRatio?: number) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.autoClear = false;
-    this.ratio = fixedRatio ?? Math.min(devicePixelRatio, 2);
-
+  constructor(private stage: Stage, private slot: HTMLElement) {
     const s = this.scene;
     s.fog = new THREE.Fog(FOG, 45, 235);
     s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses);
@@ -80,14 +73,12 @@ export class YetiView {
   }
 
   resize() {
-    this.w = innerWidth; this.h = innerHeight;
-    this.renderer.setPixelRatio(this.ratio);
-    this.renderer.setSize(this.w, this.h, false);
+    this.w = this.stage.w; this.h = this.stage.h;
     this.cam.aspect = this.w / this.h;
     const b = this.slot.getBoundingClientRect();
     this.mirrorBox = b.width > 4 ? { x: b.left, y: this.h - b.bottom, w: b.width, h: b.height } : null;
     if (this.mirrorBox) {
-      const k = Math.min(this.ratio, 1.5);
+      const k = Math.min(this.stage.ratio, 1.5);
       this.mirrorRT.setSize(Math.round(b.width * k), Math.round(b.height * k));
       this.mirrorCam.aspect = b.width / b.height;
     }
@@ -115,6 +106,8 @@ export class YetiView {
     if (e.type === 'ramp') this.lift = kicker(4.99);
     else if (e.type === 'land') { this.spray.emit(p, new THREE.Vector3(0, 2, -sim.speed * 0.5), 3, 36); this.shake = Math.max(this.shake, 0.18); }
     else if (e.type === 'crash') { this.spray.emit(p, new THREE.Vector3(0, 3.5, -8), 5, 90); this.shake = 0.7; }
+    else if (e.type === 'fall') { this.spray.emit(p, new THREE.Vector3(sim.vx, 4, -8), 5, 90); this.shake = 0.5; }
+    else if (e.type === 'back') this.snap = true;
     else if (e.type === 'yeti-close') this.roarT = 1.1;
     else if (e.type === 'throw') {
       for (let i = 0; i < 5; i++) {
@@ -148,14 +141,20 @@ export class YetiView {
     this.sunlight.target.position.copy(this.rider.position).add(new THREE.Vector3(0, 0, -14));
     this.sunlight.position.copy(this.sunlight.target.position).add(new THREE.Vector3(-26, 40, -30));
 
-    const r = this.renderer;
-    r.shadowMap.needsUpdate = r.shadowMap.enabled;
+    const r = this.stage.renderer;
+    // Shadows and the mirror take turns: nobody sees it, and each frame gets much cheaper.
+    this.odd = !this.odd || dt === 0;
+    this.sunlight.castShadow = this.stage.shadows;
+    r.shadowMap.needsUpdate = this.stage.shadows && (this.odd || this.shot !== 'ride');
     const mirror = this.shot === 'ride' && !over ? this.mirrorBox : null;
-    if (mirror) {
+    if (mirror && (!this.odd || dt === 0 || this.mirrorCold)) {
+      this.mirrorCold = false;
       this.yeti.visible = true; this.rider.visible = false; this.track.mesh.visible = true;
       this.aimMirror(sim);
       r.setRenderTarget(this.mirrorRT); r.clear(); r.render(this.scene, this.mirrorCam); r.setRenderTarget(null);
       this.rider.visible = true;
+    }
+    if (mirror) {
       // Behind the chase camera there is nothing to see; up close he steps into the picture.
       this.yeti.visible = sim.gap < 4.5;
     }
@@ -168,23 +167,6 @@ export class YetiView {
     }
     this.yeti.visible = true;
   }
-
-  /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times. */
-  adapt(dt: number) {
-    if (this.fixedRatio || dt > 0.25) return;
-    this.slowT += dt;
-    if (++this.slowN < 50) return;
-    const avg = this.slowT / this.slowN;
-    this.slowT = this.slowN = 0;
-    if (avg < 0.0235 || this.futile > 1) return;
-    // Low-power mode caps the frame rate: then cheaper pictures would gain nothing.
-    this.futile = this.slowest && avg > this.slowest * 0.93 ? this.futile + 1 : 0; this.slowest = avg;
-    if (this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.resize(); }
-    else if (this.renderer.shadowMap.enabled) {
-      this.renderer.shadowMap.enabled = false; this.sunlight.castShadow = false;
-    } else if (this.ratio > 0.7) { this.ratio = 0.7; this.resize(); }
-  }
-  get quality() { return `${this.ratio.toFixed(2)}x${this.renderer.shadowMap.enabled ? '' : ' bez cieni'}`; }
 
   private moveRider(sim: Sim, m: Motion, d: number, dt: number) {
     const r = this.rider, x = sim.x;
@@ -199,9 +181,10 @@ export class YetiView {
     const heading = (centre(d + 1) - centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
     r.rotation.set(slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
 
-    const down = sim.crashT > 0 && !sim.over, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
+    const down = (sim.crashT > 0 || sim.fallT > 0) && !sim.over, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
     r.spin.rotation.set(0, 0, 0);
-    if (down) r.spin.rotation.x = -Math.PI * 2 * tumble;
+    if (sim.fallT > 0) r.spin.rotation.set(-this.t * 9, 0, this.t * 6);
+    else if (down) r.spin.rotation.x = -Math.PI * 2 * tumble;
     if (sim.trick && !sim.over) {
       const p = smoothstep(sim.trick.p, 0, 1) * Math.PI * 2;
       if (sim.trick.name === 'flip') r.spin.rotation.x = p; else r.spin.rotation.y = -p;
@@ -240,7 +223,7 @@ export class YetiView {
     }
     // Follows the rider's own line, one gap behind.
     const i = Math.floor(sim.d / 2);
-    for (let k = this.path.length; k <= i; k++) this.path.push(sim.x);
+    for (let k = this.path.length; k <= i; k++) this.path.push(clamp(sim.x, -HALF_WIDTH, HALF_WIDTH));
     const x = this.path[clamp(Math.floor(sim.yetiD / 2), 0, i)] ?? 0;
     const beside = (1 - smoothstep(sim.gap, 3, 9)) * (sim.x > 0 ? -2.2 : 2.2);
     const at = place(sim.yetiD, x + beside), k = this.snap ? 1 : 0.2;
@@ -271,7 +254,7 @@ export class YetiView {
   private moveCamera(sim: Sim, d: number, dt: number) {
     const tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75; // 1 on an upright phone
     const pos = new THREE.Vector3(), at = new THREE.Vector3();
-    let fov = 58;
+    let fov = 58, ease = 1;
     const chase = () => {
       const back = 6.6 + tall * 3.2, wide = HALF_WIDTH - 1.5;
       this.camX = this.snap ? sim.x * 0.8 : damp(this.camX, clamp(sim.x * 0.8, -wide, wide), 5, dt);
@@ -279,9 +262,12 @@ export class YetiView {
       pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4) + (sim.h + this.lift) * 0.25;
       place(d + 13, this.camX * 0.75 + sim.x * 0.15, 0.9, at);
       at.y += (sim.h + this.lift) * 0.4;
+      if (sim.fallT > 0) { // swing out over the valley and look back at the tumble
+        const r = this.rider.position;
+        pos.set(r.x + Math.sign(sim.x) * 3.5, r.y + 4.5, r.z + 7.5); at.copy(r); ease = 1 - Math.exp(-7 * dt);
+      }
       fov = lerp(60, 74, tall) + clamp((sim.speed - 18) * 0.9, 0, 9);
     };
-    let ease = 1;
     if (this.shot === 'menu') {
       const a = Math.sin(this.t * 0.12) * 0.16;
       place(9.5 + tall * 3, 4.6 - tall * 3.5 + a * 9, 1.9, pos); place(-6, lerp(1.2, -2.4, tall), 2.3 - tall * 1.2, at); fov = lerp(48, 62, tall);
@@ -316,7 +302,7 @@ export class YetiView {
   }
 
   private aimMirror(sim: Sim) {
-    const c = this.mirrorCam, y = this.yeti.position, r = this.rider.position;
+    const c = this.mirrorCam, y = this.yeti.position, r = sim.fallT > 0 ? place(sim.d, Math.sign(sim.x) * 7) : this.rider.position;
     c.position.set(lerp(r.x, y.x, 0.35), r.y + 3 + (sim.air ? 0 : 0.2), r.z + 0.4);
     c.lookAt(lerp(r.x, y.x, 0.8), y.y + 1.7, y.z);
     // Zooms with distance so he is always readable, and still grows as he closes in.

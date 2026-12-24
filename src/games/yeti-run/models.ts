@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Arm } from '../../engine/motion';
 import { mulberry } from './course';
@@ -6,6 +7,28 @@ import { mulberry } from './course';
 type G = THREE.BufferGeometry;
 export const flat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
 const mat = flat();
+
+/** Smooth material for characters, with a sunset glow around the outline that makes them stand out as solid. */
+export const softMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
+softMat.onBeforeCompile = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+    float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+    outgoingLight += vec3(1., .62, .5) * rim * .42 * (.35 + .65 * clamp(normal.y * .5 + .6, 0., 1.));
+    #include <opaque_fragment>`);
+};
+/** Like tint, but keeps the rounded normals. */
+function soft(g: G, color: number): G {
+  const n = g.index ? g.toNonIndexed() : g;
+  n.deleteAttribute('uv');
+  const c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3);
+  for (let i = 0; i < a.length; i += 3) a.set([c.r, c.g, c.b], i);
+  n.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return n;
+}
+const softMesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(parts), softMat); m.castShadow = m.receiveShadow = true; return m; };
+const pill = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 4, 10);
+const ball = (r: number, s = 14) => new THREE.SphereGeometry(r, s, Math.round(s * 0.7));
+const rbox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
 
 /** Colours a primitive and drops attributes that would stop it merging. */
 function tint(g: G, color: number, jitter = 0, seed = 1): G {
@@ -30,12 +53,22 @@ export const mesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(p
 
 const WOOD = 0x6b4430, SNOW = 0xf3ecff, SPRUCE = 0x1f5a55;
 
+/** A cone whose rim is cut into drooping branches. */
+function bough(r: number, h: number, dip: number): G {
+  const g = new THREE.ConeGeometry(r, h, 12, 1, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > 0) continue;
+    const a = Math.round((Math.atan2(p.getX(i), p.getZ(i)) / Math.PI) * 6), tip = a & 1;
+    p.setXYZ(i, p.getX(i) * (tip ? 1.08 : 0.74), p.getY(i) + (tip ? -dip : dip * 0.7), p.getZ(i) * (tip ? 1.08 : 0.74));
+  }
+  return g;
+}
 export function treeGeometry(): G {
-  const parts = [tint(at(cyl(0.2, 0.3, 1.2, 5), 0, 0.6), WOOD)];
+  const parts = [tint(at(cyl(0.18, 0.3, 1.3, 5), 0, 0.6), WOOD)];
   for (let i = 0; i < 4; i++) {
-    const r = 1.75 - i * 0.38, y = 1.5 + i * 1.05;
-    parts.push(tint(at(new THREE.ConeGeometry(r, 1.7, 7), 0, y, 0, 0, i * 0.6), SPRUCE, 0.25, i + 1));
-    parts.push(tint(at(new THREE.ConeGeometry(r * 0.66, 1.05, 7), 0, y + 0.38, 0, 0, i * 0.6), SNOW, 0.05, i));
+    const r = 1.8 - i * 0.4, y = 1.55 + i * 1.05;
+    parts.push(tint(at(bough(r, 1.75, 0.2), 0, y, 0, 0, i * 0.8), [0x174a4a, 0x1c5551, 0x216059, 0x276b61][i], 0.2, i + 1));
+    parts.push(tint(at(bough(r * 0.74, 1.2, 0.13), 0, y + 0.36, 0, 0, i * 0.8 + 0.26), SNOW, 0.05, i));
   }
   return mergeGeometries(parts);
 }
@@ -83,21 +116,25 @@ export function makeRamp() {
 }
 
 export function makeSheep() {
-  const wool = 0xfff6e6;
-  return mesh([
-    tint(at(ico(0.62, 1), 0, 0.85, 0).scale(1.3, 1, 1), wool, 0.08),
-    tint(at(ico(0.36, 0), -0.5, 1.2, 0.12), wool), tint(at(ico(0.32, 0), 0.3, 1.3, -0.1), wool),
-    tint(at(box(0.36, 0.42, 0.34), 0.98, 1.08, 0, 0, 0, -0.2), 0x2b2438),
-    tint(at(box(0.08, 0.1, 0.62), 0.9, 1.26, 0), 0x2b2438),
-    ...[-1, 1].map((s) => tint(at(box(0.05, 0.12, 0.1), 1.17, 1.14, s * 0.12), 0xffffff)),
-    ...[[-0.45, -0.25], [-0.45, 0.25], [0.45, -0.25], [0.45, 0.25]].map(([x, z]) => tint(at(box(0.13, 0.55, 0.13), x, 0.27, z), 0x2b2438)),
-  ]);
+  const wool = 0xfff6e6, dark = 0x2b2438, parts = [soft(at(ball(0.6).scale(1.25, 1, 1), 0, 0.85, 0), wool)];
+  for (let i = 0; i < 26; i++) { // curls
+    const y = 1 - (i / 25) * 1.7, q = Math.sqrt(1 - y * y), a = i * 2.4;
+    parts.push(soft(at(ball(0.2 + (i % 3) * 0.03, 8), Math.cos(a) * q * 0.68, 0.87 + y * 0.52, Math.sin(a) * q * 0.54), i % 4 ? wool : 0xf0e2d8));
+  }
+  parts.push(
+    soft(at(ball(0.27).scale(1.25, 1, 0.9), 0.98, 1.08, 0, 0, 0, -0.35), dark), soft(at(ball(0.24, 10), 0.82, 1.36, 0), wool),
+    ...[-1, 1].flatMap((s) => [
+      soft(at(ball(0.1, 8).scale(0.7, 0.6, 1.8), 0.84, 1.22, s * 0.32, s * 0.4), dark),
+      soft(at(ball(0.085, 10), 1.13, 1.18, s * 0.14), 0xffffff), soft(at(ball(0.042, 8), 1.2, 1.18, s * 0.15), 0x120d20),
+    ]),
+    ...[[-0.42, -0.24], [-0.42, 0.24], [0.42, -0.24], [0.42, 0.24]].map(([x, z]) => soft(at(pill(0.075, 0.4), x, 0.27, z), dark)));
+  return softMesh(parts);
 }
 
 export function cheeseGeometry(): G {
   const pts = [[0, -0.52], [0.09, -0.46], [0.16, -0.3], [0.3, -0.1], [0.3, 0.1], [0.16, 0.3], [0.09, 0.46], [0, 0.52]].map(([x, y]) => new THREE.Vector2(x, y));
-  const parts = [tint(new THREE.LatheGeometry(pts, 9), 0xf2a93b, 0.12)];
-  for (const y of [-0.13, 0, 0.13]) parts.push(tint(at(new THREE.TorusGeometry(0.29, 0.03, 4, 9), 0, y, 0, Math.PI / 2), 0xb8671c));
+  const parts = [soft(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(14), 14), 0xf5ad3f)];
+  for (const y of [-0.13, 0, 0.13]) parts.push(soft(at(new THREE.TorusGeometry(0.295, 0.026, 5, 14), 0, y, 0, Math.PI / 2), 0xb8671c));
   return mergeGeometries(parts);
 }
 
@@ -107,7 +144,7 @@ class Limb extends THREE.Group {
   private b = new THREE.Group();
   constructor(len: number, up: G, low: G) {
     super();
-    this.a.add(mesh([up])); this.b.add(mesh([low])); this.b.position.y = -len;
+    this.a.add(softMesh([up])); this.b.add(softMesh([low])); this.b.position.y = -len;
     this.a.add(this.b); this.add(this.a);
   }
   pose(arm: Arm) {
@@ -120,44 +157,55 @@ export class Rider extends THREE.Group {
   /** Rotates for tricks around the rider's middle. */
   readonly spin = new THREE.Group();
   private body = new THREE.Group();
-  private torso = new THREE.Group();
-  private legs: THREE.Mesh[] = [];
-  private board: THREE.Mesh;
+  protected torso = new THREE.Group();
+  protected legs: THREE.Mesh[] = [];
+  protected board: THREE.Mesh;
   private armL: Limb; private armR: Limb;
-  private head: THREE.Mesh;
+  protected head: THREE.Mesh;
   private crouch = 0;
 
-  constructor() {
+  constructor(private skis = false) {
     super();
     const JACKET = 0xff5a36, PANTS = 0x2a2f5b, SKIN = 0xf0b58c, HAT = 0xffc93c, DARK = 0x231d3a;
-    this.board = mesh([
-      tint(at(box(0.46, 0.07, 1.7), 0, 0.06, 0), 0x18c2b2),
-      tint(at(box(0.44, 0.07, 0.34), 0, 0.12, -0.98, 0.42), 0x18c2b2),
-      tint(at(box(0.44, 0.07, 0.34), 0, 0.12, 0.98, -0.42), 0xffc93c),
-      tint(at(box(0.47, 0.02, 0.4), 0, 0.105, 0), 0xffc93c),
-      ...[-0.42, 0.42].map((z) => tint(at(box(0.4, 0.2, 0.26), 0, 0.2, z), DARK)),
-    ]);
+    // Both plank ends curl up, like the real thing.
+    const plank = (w: number, len: number, x = 0, yaw = 0, colour = 0x18c2b2, tip = 0xffc93c) => {
+      const g = new THREE.BoxGeometry(w, 0.07, len, 1, 1, 24), p = g.attributes.position;
+      const f = new THREE.PlaneGeometry(w * 0.97, len, 1, 24).rotateX(-Math.PI / 2);
+      for (const q of [p, f.attributes.position]) for (let i = 0; i < q.count; i++) {
+        const k = Math.max(0, Math.abs(q.getZ(i)) / (len / 2) - 0.72) / 0.28;
+        q.setY(i, q.getY(i) + k * k * 0.2 + (q === p ? 0 : 0.038)); q.setX(i, q.getX(i) * (1 - k * k * 0.35));
+      }
+      return [soft(at(g, x, 0.06, 0, 0, yaw), colour), soft(at(f, x, 0.06, 0, 0, yaw), tip)];
+    };
+    this.board = softMesh(skis
+      ? [-1, 1].flatMap((s) => [...plank(0.13, 2.5, s * 0.17, 0, 0xffc93c, 0xe23d3d), soft(at(rbox(0.17, 0.24, 0.36, 0.06), s * 0.17, 0.2, 0.05), DARK)])
+      : [...plank(0.46, 2.15), ...[-0.42, 0.42].map((z) => soft(at(rbox(0.42, 0.24, 0.26, 0.08), 0, 0.2, z), DARK))]);
     for (let i = 0; i < 2; i++) {
-      const leg = mesh([tint(at(box(0.25, 1, 0.27), 0, -0.5, 0), PANTS, 0.1)]);
+      const leg = softMesh([soft(at(pill(0.145, 0.74), 0, -0.5, 0), PANTS)]);
       this.legs.push(leg); this.body.add(leg);
     }
-    this.torso.add(mesh([
-      tint(at(box(0.62, 0.68, 0.36), 0, 0.4, 0), JACKET, 0.1),
-      tint(at(box(0.64, 0.14, 0.38), 0, 0.42, 0), 0xfff1d6),
-      tint(at(box(0.5, 0.2, 0.34), 0, 0.02, 0), PANTS),
-      tint(at(box(0.42, 0.46, 0.2), 0, 0.42, 0.27), 0x6b3fa0, 0.1),
-      tint(at(box(0.44, 0.12, 0.22), 0, 0.62, 0.27), 0xffc93c),
+    this.torso.add(softMesh([
+      soft(at(rbox(0.62, 0.72, 0.4, 0.17), 0, 0.4, 0), JACKET),
+      soft(at(rbox(0.635, 0.13, 0.415, 0.06), 0, 0.42, 0), 0xfff1d6),
+      soft(at(rbox(0.5, 0.3, 0.38, 0.13), 0, 0.04, 0), PANTS),
+      ...(skis ? [soft(at(rbox(0.3, 0.3, 0.03, 0.01), 0, 0.42, 0.21), 0xffffff)] : [
+        soft(at(rbox(0.44, 0.5, 0.24, 0.1), 0, 0.42, 0.28), 0x6b3fa0),
+        soft(at(pill(0.09, 0.34), 0, 0.72, 0.29, 0, 0, Math.PI / 2), 0xffc93c),
+        ...[-1, 1].map((s) => soft(at(rbox(0.08, 0.52, 0.46, 0.035), s * 0.19, 0.46, 0.02), 0x6b3fa0))]),
     ]));
-    this.head = mesh([
-      tint(at(box(0.36, 0.36, 0.36), 0, 0.2, 0), SKIN),
-      tint(at(box(0.41, 0.2, 0.41), 0, 0.38, 0), HAT, 0.08),
-      tint(at(ico(0.13), 0, 0.56, 0), 0xffffff),
-      tint(at(box(0.4, 0.13, 0.08), 0, 0.22, -0.18), DARK),
-      tint(at(box(0.44, 0.13, 0.42), 0, 0.02, 0), 0x18c2b2),
+    this.head = softMesh([
+      soft(at(ball(0.21), 0, 0.2, 0), SKIN),
+      ...(skis ? [soft(at(new THREE.SphereGeometry(0.245, 18, 10, 0, Math.PI * 2, 0, 1.75), 0, 0.23, 0.01), HAT), soft(at(rbox(0.05, 0.03, 0.42, 0.01), 0, 0.47, 0.03), 0xe23d3d)] : [
+        soft(at(new THREE.SphereGeometry(0.235, 18, 9, 0, Math.PI * 2, 0, 1.5), 0, 0.25, 0.01), HAT),
+        soft(at(new THREE.TorusGeometry(0.215, 0.055, 8, 20), 0, 0.29, 0.01, Math.PI / 2), 0xe8a92a), soft(at(ball(0.1, 10), 0, 0.53, 0), 0xffffff)]),
+      soft(at(new THREE.TorusGeometry(0.205, 0.03, 6, 20), 0, 0.21, 0, Math.PI / 2), DARK),
+      soft(at(rbox(0.33, 0.14, 0.12, 0.055), 0, 0.21, -0.17), DARK), soft(at(rbox(0.28, 0.09, 0.05, 0.022), 0, 0.215, -0.22), 0xff8a4c),
+      soft(at(ball(0.04, 8), 0, 0.12, -0.215), 0xe59a74),
+      soft(at(new THREE.TorusGeometry(0.17, 0.075, 8, 18), 0, 0.03, 0, Math.PI / 2), 0x18c2b2),
     ]);
     this.head.position.y = 0.8; this.torso.add(this.head);
-    const limb = () => new Limb(0.36, tint(at(box(0.19, 0.42, 0.2), 0, -0.17, 0), JACKET),
-      mergeGeometries([tint(at(box(0.17, 0.32, 0.18), 0, -0.15, 0), JACKET), tint(at(box(0.21, 0.2, 0.22), 0, -0.38, 0), DARK)]));
+    const limb = () => new Limb(0.36, soft(at(pill(0.105, 0.27), 0, -0.17, 0), JACKET),
+      mergeGeometries([soft(at(pill(0.09, 0.2), 0, -0.13, 0), JACKET), soft(at(new THREE.TorusGeometry(0.085, 0.035, 6, 12), 0, -0.27, 0, Math.PI / 2), 0xfff1d6), soft(at(ball(0.125, 10), 0, -0.37, 0), DARK)]));
     this.armL = limb(); this.armR = limb();
     this.armL.position.set(-0.38, 0.66, 0); this.armR.position.set(0.38, 0.66, 0);
     this.torso.add(this.armL, this.armR);
@@ -175,12 +223,25 @@ export class Rider extends THREE.Group {
     this.torso.rotation.set(-0.18 - this.crouch * 0.5 + sit * 0.4, -lean * 0.25, -lean * 0.12);
     this.head.rotation.set(this.crouch * 0.45, 0, lean * 0.2);
     this.legs.forEach((leg, i) => {
-      const z = i ? 0.42 : -0.42, foot = 0.25, len = Math.hypot(z, hip - foot);
-      leg.position.set(0, hip, 0); leg.scale.y = len; leg.rotation.x = Math.atan2(-z, hip - foot);
+      const z = this.skis ? 0 : i ? 0.42 : -0.42, foot = 0.25, len = Math.hypot(z, hip - foot);
+      leg.position.set(this.skis ? (i ? 0.17 : -0.17) : 0, hip, 0); leg.scale.y = len; leg.rotation.x = Math.atan2(-z, hip - foot);
     });
     this.board.rotation.set(0, -lean * 0.5, -lean * 0.42);
     this.legs[0].rotation.y = Math.sin(t * 20) * 0.01;
     this.armL.pose(left); this.armR.pose(right);
+  }
+}
+
+/** Ski jumper's body positions. */
+export class Jumper extends Rider {
+  /** tuck: crouched on the in-run. fly: leaning out over the skis. telemark: one foot forward on landing. */
+  jump(tuck: number, fly: number, telemark: number, tilt: number, left: Arm, right: Arm, t: number) {
+    this.pose(0, Math.max(tuck, telemark * 0.55), left, right, t);
+    this.spin.rotation.set(-fly * 0.62, 0, -tilt * 0.7);
+    this.torso.rotation.x = -0.12 - tuck * 1.05 - fly * 0.35;
+    this.head.rotation.x = tuck * 0.95 + fly * 0.75;
+    this.board.rotation.set(fly * 0.8, 0, 0);
+    this.legs[0].rotation.x += telemark * 0.45; this.legs[1].rotation.x -= telemark * 0.45;
   }
 }
 
@@ -193,42 +254,51 @@ export class Yeti extends THREE.Group {
   constructor() {
     super();
     const FUR = 0xe9e4ff, FACE = 0x6f8fd8, DARK = 0x231d3a;
-    const tufts: G[] = [];
-    const rnd = mulberry(5);
-    for (let i = 0; i < 46; i++) {
-      const y = 1 - (i / 45) * 1.75, r = Math.sqrt(Math.max(0.05, 1 - y * y)), a = i * 2.4;
+    const tufts: G[] = [], rnd = mulberry(5), N = 150;
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 1.85, r = Math.sqrt(Math.max(0.03, 1 - y * y)), a = i * 2.39996;
       const v = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-      const g = new THREE.ConeGeometry(0.2, 0.55 + rnd() * 0.25, 4); g.rotateX(Math.PI);
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3(0, -1.5, 0)).normalize());
-      g.applyQuaternion(q); g.translate(v.x * 0.98, v.y * 1.12, v.z * 0.8);
-      tufts.push(tint(g, i % 3 ? FUR : 0xcfc6f7));
+      if (v.z < -0.45 && y > -0.1 && Math.abs(v.x) < 0.62) continue; // leave the face free
+      const g = new THREE.ConeGeometry(0.17, 0.5 + rnd() * 0.22, 6, 1, true); g.rotateX(Math.PI);
+      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3(0, -1.35, 0)).normalize());
+      g.applyQuaternion(q); g.translate(v.x * 0.98, v.y * 1.12, v.z * 0.82);
+      tufts.push(soft(g, [FUR, 0xf6f2ff, 0xd8cff8][i % 3]));
     }
-    this.body.add(mesh([
-      tint(ico(1, 1).scale(1, 1.15, 0.82), FUR, 0.08), ...tufts,
-      tint(at(ico(0.62, 1).scale(1, 0.95, 0.5), 0, 0.62, -0.68), FACE, 0.08),
+    this.body.add(softMesh([
+      soft(ball(1, 24).scale(1, 1.15, 0.84), FUR), ...tufts,
+      soft(at(ball(0.62, 22).scale(1.02, 0.95, 0.5), 0, 0.62, -0.68), FACE),
+      soft(at(ball(0.3, 14).scale(1.35, 0.7, 0.6), 0, 0.5, -0.9), 0x86a4e6), soft(at(ball(0.1, 10).scale(1.3, 0.8, 0.8), 0, 0.68, -1.08), 0x3f5597),
       ...[-1, 1].flatMap((s) => [
-        tint(at(ico(0.17, 1), s * 0.24, 0.82, -0.98), 0xffffff), tint(at(ico(0.08), s * 0.22, 0.82, -1.13), DARK),
-        tint(at(box(0.34, 0.09, 0.12), s * 0.24, 1.03, -1.02, 0, 0, -s * -0.35), DARK),
-        tint(at(new THREE.ConeGeometry(0.13, 0.5, 5), s * 0.5, 1.45, -0.1, 0, 0, -s * 0.4), 0xd9a066),
+        soft(at(ball(0.185, 16), s * 0.24, 0.88, -0.95), 0xffffff), soft(at(ball(0.085, 12), s * 0.215, 0.87, -1.09), DARK), soft(at(ball(0.03, 8), s * 0.215 + 0.03, 0.91, -1.16), 0xffffff),
+        soft(at(pill(0.06, 0.26), s * 0.25, 1.09, -1.02, 0, 0, Math.PI / 2 + s * 0.35), DARK),
+        // Curved horns
+        soft(at(new THREE.TorusGeometry(0.3, 0.1, 8, 10, 1.5).rotateZ(s > 0 ? -0.2 : 1.84), s * 0.36, 1.2, -0.1), 0xd9a066),
+        soft(at(new THREE.ConeGeometry(0.1, 0.24, 8), s * 0.36 + s * (s > 0 ? Math.cos(1.3) : Math.cos(1.3)) * 0.3, 1.2 + Math.sin(1.3) * 0.3 + 0.03, -0.1, 0, 0, s * 1.3), 0xf6dcb0),
       ]),
       // He came for dinner: a bib.
-      ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => tint(at(box(0.27, 0.23, 0.06), (i % 3 - 1) * 0.27, 0.02 - Math.floor(i / 3) * 0.22, -0.95, 0.12), i % 2 ? 0xffffff : 0xe23d3d)),
+      ...Array.from({ length: 16 }, (_, i) => { const x = i % 4 - 1.5, y = Math.floor(i / 4); return soft(at(rbox(0.205, 0.205, 0.05, 0.015), x * 0.2, 0.1 - y * 0.2, -0.97 + Math.abs(x) * 0.035 + (y > 2 ? 0.03 : 0), 0.05 + y * 0.03, -x * 0.12), (i + y) % 2 ? 0xffffff : 0xe23d3d); }),
     ]));
-    this.jaw = mesh([
-      tint(at(box(0.56, 0.24, 0.16), 0, 0, 0), 0x3b1230),
-      ...[-0.18, 0, 0.18].map((x) => tint(at(new THREE.ConeGeometry(0.06, 0.14, 4), x, 0.12, -0.08, Math.PI), 0xffffff)),
+    this.jaw = softMesh([
+      soft(rbox(0.56, 0.24, 0.16, 0.07), 0x3b1230), soft(at(ball(0.12, 10).scale(1.3, 0.4, 0.6), 0, -0.07, -0.05), 0xe2607a),
+      ...[-0.18, 0.18].map((x) => soft(at(new THREE.ConeGeometry(0.06, 0.15, 7), x, 0.1, -0.08, Math.PI), 0xffffff)),
     ]);
-    this.jaw.position.set(0, 0.42, -0.98); this.body.add(this.jaw);
+    this.jaw.position.set(0, 0.36, -1.0); this.body.add(this.jaw);
     this.body.position.y = 1.75; this.add(this.body);
+    const sleeve = (n: number, top: number, len: number, r: number) => Array.from({ length: n }, (_, i) => {
+      const a = i * 2.39996, y = top - (i / n) * len;
+      return soft(at(new THREE.ConeGeometry(0.13, 0.36, 5, 1, true), Math.cos(a) * r, y, Math.sin(a) * r, Math.PI + Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35), i % 3 ? FUR : 0xd8cff8);
+    });
     for (const s of [-1, 1]) {
-      const arm = mesh([
-        tint(at(cyl(0.24, 0.34, 1.35, 6), 0, -0.6, 0), FUR, 0.12), tint(at(ico(0.36), 0, -1.35, 0), FACE),
+      const arm = softMesh([
+        soft(at(pill(0.25, 0.95), 0, -0.6, 0), FUR), ...sleeve(22, -0.1, 1.05, 0.25), soft(at(ball(0.3, 14).scale(1, 1.05, 0.8), 0, -1.35, 0), FACE),
+        ...[-0.16, 0, 0.16].map((x) => soft(at(pill(0.08, 0.14), x, -1.6, -0.06, 0.3), FACE)),
         ...(s > 0 ? [ // and a fork
-          tint(at(cyl(0.05, 0.05, 1.3, 5), 0, -1.45, -0.55, Math.PI / 2), 0xd8dcf0), tint(at(box(0.36, 0.06, 0.08), 0, -1.45, -1.2), 0xd8dcf0),
-          ...[-0.15, 0, 0.15].map((x) => tint(at(box(0.05, 0.05, 0.36), x, -1.45, -1.4), 0xd8dcf0))] : []),
+          soft(at(pill(0.045, 1.3), 0, -1.45, -0.55, Math.PI / 2), 0xd8dcf0), soft(at(pill(0.045, 0.3), 0, -1.45, -1.2, 0, 0, Math.PI / 2), 0xd8dcf0),
+          ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, -1.45, -1.4, Math.PI / 2), 0xd8dcf0))] : []),
       ]);
       arm.position.set(s * 0.95, 0.45, 0); this.body.add(arm); this.arms.push(arm);
-      const leg = mesh([tint(at(cyl(0.34, 0.3, 0.8, 6), 0, -0.4, 0), FUR, 0.1), tint(at(box(0.5, 0.2, 0.85), 0, -0.78, -0.18), FACE)]);
+      const leg = softMesh([soft(at(pill(0.31, 0.4), 0, -0.36, 0), FUR), ...sleeve(12, -0.2, 0.4, 0.3), soft(at(ball(0.3, 14).scale(0.95, 0.42, 1.5), 0, -0.77, -0.18), FACE),
+        ...[-0.16, 0, 0.16].map((x) => soft(at(ball(0.1, 8), x, -0.79, -0.6), 0x86a4e6))]);
       leg.position.set(s * 0.45, 0.88, 0); this.add(leg); this.legs.push(leg);
     }
   }
@@ -238,7 +308,7 @@ export class Yeti extends THREE.Group {
     this.legs.forEach((l, i) => { l.rotation.x = Math.sin(w + i * Math.PI) * 0.95 * k; });
     this.body.position.y = 1.75 + Math.abs(Math.sin(w)) * 0.24 * k + (k ? 0 : Math.sin(t * 2.4) * 0.03);
     this.body.rotation.set(mode === 'run' ? -0.22 : mode === 'roar' ? 0.2 : 0, 0, Math.sin(w) * 0.09 * k);
-    const [x, z] = mode === 'run' ? [-1.75, 0.25] : mode === 'roar' ? [-0.2, 2.35] : mode === 'eat' ? [-2.05, -0.45] : [0, 0.22];
+    const [x, z] = mode === 'run' ? [1.75, 0.25] : mode === 'roar' ? [0.2, 2.35] : mode === 'eat' ? [1.9, -0.4] : [0, 0.22];
     this.arms.forEach((a, i) => {
       const s = i ? 1 : -1;
       a.rotation.x += (x + Math.sin(w + i * Math.PI) * 0.45 * k + (mode === 'eat' ? Math.sin(t * 16) * 0.12 : 0) - a.rotation.x) * 0.25;
@@ -290,4 +360,20 @@ export function makeFinish(text: string) {
   b.position.y = 5.6;
   const back = b.clone(); back.rotation.y = Math.PI; g.add(b, back);
   return g;
+}
+
+/** The same tree from far away, at a fifth of the triangles. */
+export function treeGeometryFar(): G {
+  return mergeGeometries([
+    tint(at(new THREE.ConeGeometry(1.6, 3, 5), 0, 2, 0), SPRUCE, 0.2, 2),
+    tint(at(new THREE.ConeGeometry(1.05, 2.9, 5), 0, 4, 0, 0, 0.6), 0x86a5ad, 0.15, 3),
+  ]);
+}
+
+/** Marks the edge above a drop. */
+export function warningPost(): G {
+  return mergeGeometries([
+    ...[0, 1, 2, 3].map((i) => tint(at(box(0.14, 0.32, 0.14), 0, 0.1 + i * 0.32), i % 2 ? 0x231d3a : 0xffc93c)),
+    tint(at(box(0.05, 0.1, 4), 0, 1.05, -2), 0xe23d3d), tint(at(box(0.05, 0.1, 4), 0, 0.6, -2), 0xffc93c),
+  ]);
 }

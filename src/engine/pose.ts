@@ -57,7 +57,7 @@ export async function openCamera(): Promise<HTMLVideoElement> {
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('no camera API', 'NotSupportedError');
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, min: 15 } },
+    video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, min: 15 } },
   }).catch((e) => {
     if (e?.name === 'OverconstrainedError') return navigator.mediaDevices.getUserMedia({ video: true });
     throw e;
@@ -86,16 +86,18 @@ export async function startCameraPose(video: HTMLVideoElement, listener: PoseLis
   };
   await connect();
 
-  let lastTime = -1;
+  // Some cameras ignore the 30 fps wish; tracking faster than that only slows the picture down.
+  let lastTime = -1, lastRun = 0;
   const loop = async () => {
     if (stopped) return;
     requestAnimationFrame(loop);
-    if (busy || !det || video.readyState < 2 || video.currentTime === lastTime) return;
+    if (busy || !det || video.readyState < 2 || video.currentTime === lastTime || performance.now() - lastRun < 27) return;
+    lastRun = performance.now();
     lastTime = video.currentTime;
     busy = true;
     const t = performance.now();
     try {
-      const w = 384, h = Math.round((w * video.videoHeight) / video.videoWidth);
+      const w = 320, h = Math.round((w * video.videoHeight) / video.videoWidth);
       const frame = await createImageBitmap(video, { resizeWidth: w, resizeHeight: h })
         .catch(() => createImageBitmap(video));
       if (det) det.detect(frame, t); else { frame.close(); busy = false; }

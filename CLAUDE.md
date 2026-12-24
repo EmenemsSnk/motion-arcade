@@ -11,6 +11,7 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - `src/engine/audio.ts`: synthesised sound and music. Not listened to yet.
 - `src/games/yeti-run/`: `course.ts` + `sim.ts` are the rules (played by `dev/bot.ts` in tests); `world.ts` is the static slope, `fx.ts` snow and track, `view.ts` cameras, mirror and characters. The view only reads the sim.
 - `src/games/ski-jump/`: `hill.ts` profiles (`HILLS.big` K110 at night, `HILLS.mammoth` K200 by day), `sim.ts` rules (tested), `view.ts` (one per hill; camera behind the back or `eyes`), `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
+- `src/games/last-chance-keeper/`: `sim.ts` rules (tested), `models.ts` characters on one rig (`Person`), `stadium.ts`, `view.ts` (keeper's eyes, replays from the sim's `tape`), `game.ts`.
 - `src/games/game.ts`: the `Game` interface between the shell and a game; each game's `game.ts` implements it (HUD, prompts, sounds, outcome).
 - `src/engine/outdoors.ts`: day and night weather, sky and mountains baked once into a cube texture, lights, snow material. `src/engine/textures.ts`: snow, spruce and board textures drawn at start-up.
 - `src/engine/stage.ts`: the shared renderer and automatic quality. Shadows and the Yeti mirror render on alternate frames; tracking is capped near 30/s to leave the GPU to the picture.
@@ -24,7 +25,8 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 
 ## To do
 1. Player tested Yeti Run on a real phone: works, slightly laggy (since then reworked for speed). Next: feedback on Wielki Lot and on lag, tune thresholds (stage 5). Look follows the player's reference photos: real daylight, blue sky, rocky peaks, sideways stance, helmet and goggles; ski jumping at night under floodlights. The turn (`motion.turns`, from shoulder width) is untested on a real person.
-2. Then Last Chance Keeper.
+2. Last Chance Keeper is built but no real person has played it: tune `help`, `flight` and `reach` in its `sim.ts`. Same for flapping, telemark step and early push in Wielki Lot.
+3. Then stage 9: Yeti Run routes Wioska and Lodowiec.
 
 ## Story
 - Yeti Run: you ate the last oscypek, the Yeti had reserved it. Route 1 is the forest; village and glacier come later. Tricks: arms up = flip, arms wide = 360, turning sideways = 180 (rides backwards after), crouch in a big jump = grab, rails to slide. One arm up on the snow throws 5 cheeses to delay him.

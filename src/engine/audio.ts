@@ -74,6 +74,12 @@ export class Audio {
   tick(last = false) { this.tone('square', last ? 880 : 440, last ? 880 : 440, last ? 0.4 : 0.12, 0.12); }
   select() { this.tone('triangle', 520, 780, 0.16, 0.2); }
   sheep() { for (let i = 0; i < 6; i++) this.tone('sawtooth', 430 - i * 8, 390 - i * 8, 0.07, 0.1, (this.ctx?.currentTime ?? 0) + i * 0.065); }
+  beep(f: number, at = 0) { this.tone('square', f, f, 0.1, 0.09, (this.ctx?.currentTime ?? 0) + at); }
+  kick() { this.tone('sine', 170, 55, 0.14, 0.5); this.hiss(1400, 0.07, 0.35); }
+  slap() { this.tone('sine', 230, 90, 0.1, 0.4); this.hiss(1900, 0.09, 0.55); }
+  net() { this.hiss(3200, 0.35, 0.3); this.tone('triangle', 330, 150, 0.6, 0.18); }
+  /** A pea whistle: a trembling high note. */
+  referee() { for (let i = 0; i < 9; i++) this.tone('square', 2150 + (i % 2) * 170, 2150 + (i % 2) * 170, 0.045, 0.045, (this.ctx?.currentTime ?? 0) + i * 0.034); }
   whistle() { this.tone('sine', 1100, 130, 1.4, 0.2); }
   crowd(k: number) { for (let i = 0; i < 5; i++) this.hiss(700 + i * 260, 1.4 + k, 0.1 + 0.16 * k, (this.ctx?.currentTime ?? 0) + i * 0.09); this.tone('triangle', 520, 780, 0.5, 0.06 * k); }
   roar() {

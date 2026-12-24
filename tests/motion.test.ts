@@ -84,7 +84,7 @@ describe('motion', () => {
     const { m, run } = rig();
     run(0.6, () => ({ wide: 1 })); expect(m.motion.handR.x).toBeGreaterThan(1.7); expect(m.motion.handL.x).toBeLessThan(-1.7);
     run(0.6, () => ({ up: 1 })); expect(m.motion.handR.y).toBeGreaterThan(1.2);
-    run(0.6, () => ({ lean: 1, wide: 1 })); expect(m.motion.handR.x).toBeGreaterThan(2.1);
+    run(0.6, () => ({ lean: 1, wide: 1 })); expect(m.motion.handR.x).toBeGreaterThan(2.1); expect(m.motion.chest.x).toBeGreaterThan(0.4);
   });
   it('reports when the player leaves', () => {
     const { m } = rig();

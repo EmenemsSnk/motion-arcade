@@ -69,12 +69,12 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 **Rywale:**
 1. **Babcia Halina:** wolna, ale podkręca.
 2. **Robot RX-9:** strzela mocno, kierunek zdradza światełko.
-3. **Kosmita:** trzy piłki, tylko jedna prawdziwa.
-4. **Trener:** finał, bo obstawił przeciwko własnej drużynie.
+3. **Kosmita:** trzy piłki, tylko jedna prawdziwa. Na początku świeci na złoto, potem piłki zamieniają się miejscami.
+4. **Trener:** finał, bo obstawił przeciwko własnej drużynie. Patrzy i pokazuje w przeciwną stronę, niż strzeli.
 
-**Zasady (propozycja):** 5 strzałów na rywala, trzeba obronić 3. Celowanie lekko pomaga graczowi, żeby wyrównać opóźnienie kamery.
+**Zasady:** 5 strzałów na rywala, trzeba obronić 3. Raz na mecz przegraną rundę można powtórzyć (sędzia dostaje kiełbaskę). Rękawica bliska piłce jest do niej lekko przyciągana, żeby wyrównać opóźnienie kamery, a złoty pierścień pokazuje pod koniec lotu, dokąd zmierza piłka. Punkty: złapanie oburącz 150, końcami palców 130, odbicie 100, na klatę 80, do tego premia za serię.
 
-**Widok:** z oczu bramkarza, po obronie powtórka w zwolnionym tempie.
+**Widok:** z oczu bramkarza, po najlepszych obronach powtórka w zwolnionym tempie z boku.
 
 ## Etapy
 
@@ -85,7 +85,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 - [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
 - [x] 6. Płynność, przepaście i ładniejsze modele w Yeti Run; druga gra: Wielki Lot
 - [x] 7. Grafika według zdjęć gracza (dzień, góry, śnieg, nocna skocznia), obrót 180, grab, rury do ślizgu
-- [ ] 8. Last Chance Keeper
+- [x] 8. Last Chance Keeper
 - [ ] 9. Wioska, Lodowiec, finał i jazda bez końca
 - [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 

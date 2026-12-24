@@ -34,5 +34,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          # A name per attempt, or a re-run finds two packages and refuses both.
+          name: github-pages-${{ github.run_attempt }}
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

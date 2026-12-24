@@ -2,6 +2,8 @@
 
 Browser 3D games (Three.js, TypeScript, Vite) steered by the player's body through the camera (MediaPipe Pose, on-device). UI language: Polish.
 
+Full game design and stages: see `PLAN.md`. Tick stages off there as they are finished.
+
 ## Done
 - `src/engine/motion.ts`: landmarks -> lean, crouch, jump, arms, hand pointer, calibration. Pure and tested.
 - `src/engine/pose.ts` + worker: camera and tracking, falling back GPU worker -> CPU worker -> main thread. Each attempt needs a fresh worker: MediaPipe fails with "ModuleFactory not set" if initialised twice in one realm. Not yet run in a browser inside the app.

@@ -1,6 +1,6 @@
 /** Turns raw pose landmarks into game controls. Pure logic: no DOM, no camera. */
 
-export interface Landmark { x: number; y: number; visibility?: number }
+export interface Landmark { x: number; y: number; z?: number; visibility?: number }
 export interface Vec2 { x: number; y: number }
 export interface Arm { upper: Vec2; lower: Vec2 }
 
@@ -13,6 +13,12 @@ export interface Motion {
   crouch: number;
   /** Goes up by one on every detected jump. */
   jumps: number;
+  /** How far the body is turned from the screen: 0 = facing it, 1 = sideways, 2 = back to it. */
+  turn: number;
+  /** Goes up by one each time the player swings sideways or further. Coming back does not count. */
+  turns: number;
+  /** 1 or -1: which way the last turn went. */
+  turnDir: number;
   armsUp: boolean;
   armsWide: boolean;
   oneArmUp: boolean;
@@ -50,7 +56,7 @@ export class OneEuro {
 const restArm = (side: number): Arm => ({ upper: { x: side * 0.35, y: -0.94 }, lower: { x: side * 0.2, y: -0.98 } });
 
 export const idleMotion = (): Motion => ({
-  present: false, lean: 0, crouch: 0, jumps: 0, armsUp: false, armsWide: false, oneArmUp: false,
+  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false,
   left: restArm(-1), right: restArm(1), cursor: null,
 });
 
@@ -64,6 +70,9 @@ export class MotionTracker {
   private scale = 0.2;
   private base: Vec2 = { x: 0, y: 0 };
   private torsoLean0 = 0;
+  /** Shoulder width when facing the screen. */
+  private front = 0.15;
+  private face = 1; private turnArmed = true;
   private f = [new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro()];
   private lastT = -1;
   private lastY = 0;
@@ -86,7 +95,9 @@ export class MotionTracker {
   update(lm: Landmark[] | null, aspect: number, t: number): Motion {
     const m = this.motion;
     const vis = (i: number) => lm?.[i]?.visibility ?? 1;
-    if (!lm || lm.length < 25 || vis(SH_L) < 0.5 || vis(SH_R) < 0.5) {
+    if (!lm || lm.length < 25 
+      // A player turned sideways hides one shoulder.
+      || (this.calibrated ? Math.max(vis(SH_L), vis(SH_R)) : Math.min(vis(SH_L), vis(SH_R))) < 0.5) {
       // Ride out single dropped frames.
       if (t - this.seenT > 0.35) {
         m.present = false; m.lean *= 0.8; m.crouch = 0; m.cursor = null;
@@ -111,9 +122,10 @@ export class MotionTracker {
     this.lastY = sh.y;
 
     // Torso tilt, or shoulder-line tilt when only the upper body is visible.
+    this.turning(sl, sr, (lm[SH_R].z ?? 0) - (lm[SH_L].z ?? 0), dt);
     const tilt = hasHips && hip.y - sh.y > 0.03
       ? Math.atan2(sh.x - hip.x, hip.y - sh.y)
-      : Math.atan2(sr.y - sl.y, Math.max(0.02, sr.x - sl.x));
+      : m.turn > 0.4 ? this.torsoLean0 : Math.atan2(sr.y - sl.y, Math.max(0.02, sr.x - sl.x));
 
     if (!this.calibrated) {
       const width = Math.max(dist(sl, sr), hasHips ? dist(sh, hip) * 0.62 : 0);
@@ -139,6 +151,19 @@ export class MotionTracker {
 
     this.arms(p, vis, nose, sh, s, dt);
     return m;
+  }
+
+  /** Seen from the front the shoulders are wide apart, from the side they overlap, from the back they swap over. */
+  private turning(sl: Vec2, sr: Vec2, depth: number, dt: number) {
+    const m = this.motion, wide = dist(sl, sr) * Math.sign(sr.x - sl.x);
+    if (!this.calibrated) { this.front += (Math.max(0.03, wide) - this.front) * 0.15; this.face = 1; m.turn = 0; this.turnArmed = true; return; }
+    this.face += (clamp(wide / this.front, -1, 1) - this.face) * Math.min(1, dt * 22);
+    m.turn = clamp(Math.acos(clamp(this.face, -1, 1)) / (Math.PI / 2), 0, 2);
+    if (this.face > 0.8) this.front += (wide - this.front) * dt * 0.2; // stepping closer or further
+    if (this.turnArmed && this.face < 0.42) {
+      this.turnArmed = false; m.turns++;
+      if (Math.abs(depth) > 0.02) m.turnDir = Math.sign(depth);
+    } else if (this.face > 0.72) this.turnArmed = true;
   }
 
   private arms(p: (i: number) => Vec2, vis: (i: number) => number, nose: Vec2, sh: Vec2, s: number, dt: number) {

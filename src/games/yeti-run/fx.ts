@@ -11,7 +11,7 @@ function flake() {
 const points = (n: number, size: number, opacity: number) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-1e5), 3).setUsage(THREE.DynamicDrawUsage));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ map: flake(), size, opacity, transparent: true, depthWrite: false, color: 0xfff4ff }));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ map: flake(), size, opacity, transparent: true, depthWrite: false, color: 0xffffff }));
   p.frustumCulled = false;
   return p;
 };
@@ -73,7 +73,7 @@ export class Track {
     for (let i = 1; i < TRACK; i++) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: 0x9a86cf, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      color: 0x8fabd4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }

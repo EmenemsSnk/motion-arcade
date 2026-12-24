@@ -3,12 +3,14 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
-import { CLIFFS, LENGTH } from './course';
-import { Sim, SimEvent, THROW_COST } from './sim';
+import { CLIFFS, LENGTH, RAIL } from './course';
+import { Sim, SimEvent, THROW_COST, Trick } from './sim';
 import { YetiView } from './view';
 
 const INTRO = 4.8;
-const NAMES = { flip: 'Salto', spin: 'Obrót' };
+const NAMES: Record<Trick, string> = { flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' };
+
+const TRICKS: Prompt[] = [['up', 'Ręce w górę: salto!', true], ['turn', 'Obróć się: 180!', true], ['wide', 'Ręce szeroko: 360!', true], ['crouch', 'Przysiądź: grab!', true]];
 
 export class YetiRun implements Game {
   readonly id = 'yeti';
@@ -90,6 +92,8 @@ export class YetiRun implements Game {
       case 'land': audio.land(); break;
       case 'near': audio.near(); pop('O włos! +50'); break;
       case 'trick': audio.trick(); pop(`${NAMES[e.name]} +${e.points}`, 'gold'); break;
+      case 'rail': audio.land(); pop('Ślizg!', 'gold'); break;
+      case 'railed': audio.near(); if (e.points) pop(`Rura +${e.points}`, 'gold'); break;
       case 'throw': audio.throwIt(); pop('Smacznego, Yeti!', 'gold'); break;
       case 'yeti-close': audio.roar(); if (sim.cheese < THROW_COST) pop('Yeti tuż za Tobą!', 'bad'); break;
       case 'fall': audio.whistle(); pop('Poza trasą!', 'bad'); break;
@@ -104,7 +108,8 @@ export class YetiRun implements Game {
   private lesson(): Prompt {
     const { sim } = this, d = sim.d;
     if (sim.crashT > 0 || sim.fallT > 0) return null;
-    if (d > 12 && d < 125) return ['lean', 'Przechyl się, żeby skręcać'];
+    if (d > 84 && d < 128) return ['turn', 'Podskocz i obróć się bokiem', d > 96];
+    if (d > 12 && d < 84) return ['lean', 'Przechyl się, żeby skręcać'];
     // The camera adds a delay, so "now" comes a little before the best moment.
     if (d > 140 && d < 190) return d > 171 && !sim.air ? ['jump', 'Teraz!', true] : ['jump', 'Kłoda: podskocz'];
     if (d > 212 && d < 266) return d > 240 ? ['crouch', 'Teraz!', true] : ['crouch', 'Gałąź: przysiądź'];
@@ -113,6 +118,9 @@ export class YetiRun implements Game {
     if (d > 372 && d < 425 && sim.cheese >= THROW_COST) return ['one', 'Jedna ręka w górę: rzut serem'];
     this.wasClose = sim.gap < 12 || (this.wasClose && sim.gap < 17);
     if (d > 425 && this.wasClose && sim.cheese >= THROW_COST && sim.yetiEatT === 0) return ['one', 'Rzuć mu oscypki!', true];
+    if (sim.air && sim.h > 1.5 && !sim.trick && sim.vh > 2) return TRICKS[Math.floor(d / 60) % TRICKS.length];
+    const rail = sim.items.find((o) => o.kind === 'rail' && o.d > d - RAIL && o.d < d + 34);
+    if (rail) return sim.rail ? ['turn', 'Obróć się albo zeskocz'] : ['lean', 'Rura! Najedź na nią'];
     const drop = CLIFFS.find((c) => d > c.from - 45 && d < c.from + 25);
     if (drop) return ['lean', drop.side < 0 ? 'Przepaść z lewej!' : 'Przepaść z prawej!', true];
     return null;

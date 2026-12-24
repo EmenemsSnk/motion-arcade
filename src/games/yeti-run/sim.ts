@@ -1,17 +1,22 @@
 import type { Motion } from '../../engine/motion';
-import { HALF_WIDTH, Item, LENGTH, buildCourse, cliff, curvature } from './course';
+import { HALF_WIDTH, Item, LENGTH, RAIL, RAIL_H, buildCourse, cliff, curvature } from './course';
 
+/** half = 180 (lands riding backwards), spin = 360. */
+export type Trick = 'flip' | 'spin' | 'half' | 'grab';
 export type SimEvent =
   | { type: 'cheese' | 'land' | 'jump' | 'ramp' | 'throw' | 'near' | 'finish' | 'caught' | 'yeti-close' | 'fall' | 'back' }
   | { type: 'crash'; by: Item['kind'] }
-  | { type: 'trick'; name: 'flip' | 'spin'; points: number };
+  | { type: 'trick'; name: Trick; points: number }
+  | { type: 'rail' }
+  | { type: 'railed'; points: number };
 
-export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
+export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'turn' | 'turns' | 'turnDir' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
 
 const GRAVITY = 13;
 const JUMP = 6.4;
 const FALL_TIME = 1.7;
 const TRICK_TIME = 0.72;
+const PRIZE: Record<Trick, number> = { flip: 200, spin: 250, half: 120, grab: 100 };
 export const THROW_COST = 5;
 /** Nobody gets caught while still learning the moves. */
 const LESSON_END = 420;
@@ -30,7 +35,13 @@ export class Sim {
   crashT = 0; safeT = 0; boostT = 0; yetiEatT = 0;
   /** Counts down while the rider tumbles into the valley. */
   fallT = 0; falls = 0;
-  trick: { name: 'flip' | 'spin'; p: number } | null = null;
+  trick: { name: Trick; p: number; dir: number; time: number; back?: boolean } | null = null;
+  /** Riding backwards after a 180. */
+  backwards = false;
+  /** The rail being ridden. */
+  rail: Item | null = null;
+  private railT = 0; private offT = 0; private tuckT = 0; private grabbed = false;
+  private turnSeen = -1; private turnAgo = 9; private bigAir = false;
   over: 'finish' | 'caught' | null = null;
   events: SimEvent[] = [];
   private combo = 0;
@@ -54,6 +65,9 @@ export class Sim {
     const wantsJump = c.jumps !== this.jumpSeen;
     this.jumpSeen = c.jumps;
     this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt;
+    if (this.turnSeen < 0) this.turnSeen = c.turns;
+    this.turnAgo = c.turns !== this.turnSeen ? 0 : this.turnAgo + dt;
+    this.turnSeen = c.turns;
     const down = this.crashT > 0;
     this.lean = down ? 0 : c.lean;
     this.crouch = down ? 0 : c.crouch;
@@ -75,7 +89,7 @@ export class Sim {
     this.x += (this.vx - curvature(this.d) * this.speed * this.speed * 0.45) * dt;
     const side = Math.sign(this.x), out = Math.abs(this.x) - HALF_WIDTH;
     if (out > 1 && cliff(this.d, side) > 0.5) {
-      this.fallT = FALL_TIME; this.falls++; this.crashT = this.boostT = 0; this.trick = null; this.air = false;
+      this.fallT = FALL_TIME; this.falls++; this.crashT = this.boostT = 0; this.trick = null; this.air = false; this.rail = null;
       this.vx = side * Math.min(6, Math.max(4.5, Math.abs(this.vx))); this.events.push({ type: 'fall' });
       return;
     }
@@ -84,6 +98,9 @@ export class Sim {
       if (this.safeT === 0) this.crash({ kind: 'tree', d: this.d, x: this.x, h: 0, v: 0, seed: 0 });
     }
 
+    if (this.rail) this.grind(dt, c);
+    // A turn on the snow is a hop with a 180, even if the hop itself was too small to see.
+    if (!this.air && !down && this.turnAgo < 0.25) { this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
     // Air. A jump up to 0.25 s before landing still counts.
     if (!this.air && !down && this.jumpAgo < 0.25) { this.launch(JUMP); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
     if (this.air) {
@@ -91,7 +108,7 @@ export class Sim {
       this.h += this.vh * dt;
       this.runTrick(dt, c);
       if (this.h <= 0) this.land();
-    } else this.throwCheese(dt, c);
+    } else if (!this.rail) this.throwCheese(dt, c);
 
     this.collide(dt);
 
@@ -129,28 +146,52 @@ export class Sim {
 
   private end(how: 'finish' | 'caught') { this.over = how; this.events.push({ type: how }); }
 
-  private launch(v: number) { this.air = true; this.vh = v; this.h = Math.max(this.h, 0.01); this.combo = 0; }
+  private launch(v: number) { this.air = true; this.rail = null; this.vh = v; this.bigAir = v > 8; this.grabbed = false; this.tuckT = 0; this.h = Math.max(this.h, 0.01); this.combo = 0; }
 
   private land() {
     this.h = 0; this.vh = 0; this.air = false; this.trick = null;
     this.events.push({ type: 'land' });
   }
 
+  private grind(dt: number, c: Controls) {
+    const r = this.rail!;
+    this.x += (r.x - this.x) * Math.min(1, 12 * dt); this.vx = 0; this.h = RAIL_H; this.railT += dt;
+    this.offT = Math.abs(c.lean) > 0.75 ? this.offT + dt : 0;
+    const end = this.d >= r.d + RAIL;
+    if (!end && this.offT < 0.25) return;
+    const points = Math.round(Math.min(1, (this.d - r.d) / RAIL) * 15) * 10;
+    this.score += points; this.events.push({ type: 'railed', points });
+    this.launch(end ? 5.4 : 2);
+  }
+
   private timeLeft() { return (this.vh + Math.sqrt(this.vh * this.vh + 2 * GRAVITY * Math.max(0, this.h))) / GRAVITY; }
 
   private runTrick(dt: number, c: Controls) {
     if (this.trick) {
-      this.trick.p += dt / TRICK_TIME;
-      if (this.trick.p >= 1) {
+      const k = this.trick;
+      // Going on past the back and round to the front again makes it a 360.
+      if (c.turn > 1.45) k.back = true;
+      if (k.name === 'half' && k.back && c.turn < 0.6 && this.timeLeft() > (1 - k.p / 2) * TRICK_TIME) { k.name = 'spin'; k.p /= 2; k.time = TRICK_TIME; }
+      k.p += dt / k.time;
+      if (k.p >= 1) {
         this.combo++; this.tricks++;
-        const points = 200 * this.combo;
+        if (k.name === 'half') this.backwards = !this.backwards;
+        const points = PRIZE[k.name] * this.combo;
         this.score += points; this.boostT = 1.6;
         this.events.push({ type: 'trick', name: this.trick.name, points });
         this.trick = null;
       }
-    } else if ((c.armsUp || c.armsWide) && this.timeLeft() > TRICK_TIME + 0.03) {
+      return;
+    }
+    const left = this.timeLeft();
+    this.tuckT = c.crouch > 0.5 ? this.tuckT + dt : 0;
+    if (this.turnAgo < 0.35 && left > 0.3) {
+      this.turnAgo = 9; this.trick = { name: 'half', p: 0, dir: c.turnDir, time: Math.min(0.55, left - 0.05) };
+    } else if (this.bigAir && !this.grabbed && this.tuckT > 0.15 && left > 0.55) {
+      this.grabbed = true; this.trick = { name: 'grab', p: 0, dir: 1, time: 0.5 };
+    } else if ((c.armsUp || c.armsWide) && left > TRICK_TIME + 0.03) {
       // Only starts when it can finish, so a trick never ends in a crash.
-      this.trick = { name: c.armsUp ? 'flip' : 'spin', p: 0 };
+      this.trick = { name: c.armsUp ? 'flip' : 'spin', p: 0, dir: 1, time: TRICK_TIME };
     }
   }
 
@@ -187,6 +228,12 @@ export class Sim {
         }
         continue;
       }
+      if (o.kind === 'rail') {
+        if (dx < 1.5 && this.h < 1.7 && this.crashT === 0) {
+          this.rail = o; this.railT = this.offT = 0; this.air = false; this.trick = null; this.vh = 0; this.h = RAIL_H; this.events.push({ type: 'rail' });
+        }
+        continue;
+      }
       const hit = o.kind === 'log' ? this.h < 0.55
         : o.kind === 'arch' ? this.crouch < 0.3 && this.h < 2.6
         : o.kind === 'sheep' ? dx < 1.15 && this.h < 1.1
@@ -203,6 +250,7 @@ export class Sim {
     o.hit = true; this.crashes++;
     this.crashT = 0.9; this.safeT = 2.4; this.boostT = 0; this.trick = null;
     this.speed = Math.min(this.speed, 8);
+    this.rail = null;
     if (this.air) this.vh = Math.min(this.vh, 0);
     this.events.push({ type: 'crash', by: o.kind });
   }

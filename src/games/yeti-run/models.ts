@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { boardTexture, spruceTexture } from '../../engine/textures';
 import type { Arm } from '../../engine/motion';
-import { mulberry } from './course';
+import { RAIL, RAIL_H, mulberry } from './course';
 
 type G = THREE.BufferGeometry;
-export const flat = () => new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
+export const flat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 const mat = flat();
 
-/** Smooth material for characters, with a sunset glow around the outline that makes them stand out as solid. */
+/** Smooth material for characters, with light from the snow around the outline that makes them stand out as solid. */
 export const softMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 });
 softMat.onBeforeCompile = (sh) => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
     float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-    outgoingLight += vec3(1., .62, .5) * rim * .42 * (.35 + .65 * clamp(normal.y * .5 + .6, 0., 1.));
+    outgoingLight += vec3(.75, .87, 1.) * rim * .3 * (.35 + .65 * clamp(normal.y * .5 + .6, 0., 1.));
     #include <opaque_fragment>`);
 };
 /** Like tint, but keeps the rounded normals. */
@@ -51,36 +52,52 @@ const cyl = (a: number, b: number, h: number, s = 7) => new THREE.CylinderGeomet
 const ico = (r: number, d = 0) => new THREE.IcosahedronGeometry(r, d);
 export const mesh = (parts: G[]) => { const m = new THREE.Mesh(mergeGeometries(parts), mat); m.castShadow = m.receiveShadow = true; return m; };
 
-const WOOD = 0x6b4430, SNOW = 0xf3ecff, SPRUCE = 0x1f5a55;
+const WOOD = 0x86613f, SNOW = 0xffffff;
 
-/** A cone whose rim is cut into drooping branches. */
-function bough(r: number, h: number, dip: number): G {
-  const g = new THREE.ConeGeometry(r, h, 12, 1, true), p = g.attributes.position;
+/** Spruce: rings of painted branches around a dark core. */
+export const treeMat = () => new THREE.MeshLambertMaterial({ map: spruceTexture(), alphaTest: 0.45, vertexColors: true });
+function spruce(rings: number, seg: number): G {
+  const list: G[] = [], H = 6.6;
+  const paint = (g: G, color: number, u?: number) => {
+    const n = g.index ? g.toNonIndexed() : g, uv = n.attributes.uv, c = new THREE.Color(color), a = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) { a.set([c.r, c.g, c.b], i * 3); if (u === undefined) uv.setXY(i, 0.012, 0.024); else uv.setX(i, uv.getX(i) + u); }
+    n.setAttribute('color', new THREE.BufferAttribute(a, 3)); list.push(n);
+  };
+  paint(at(cyl(0.12, 0.24, 1.6, 5), 0, 0.6), 0x4a3527);
+  paint(at(new THREE.ConeGeometry(0.95, H - 1.3, seg > 8 ? 7 : 5), 0, 0.9 + (H - 1.3) / 2), 0x14291f);
+  for (let i = 0; i < rings; i++) {
+    const t = i / (rings - 1), r = 1.95 * (1 - t) ** 0.85 + 0.42, h = 1.5 * (1 - t * 0.35) * (rings < 6 ? 1.95 : 1.08);
+    const g = new THREE.ConeGeometry(r, h, seg, 1, true);
+    // Light the branches like a rounded crown, not like a paper cone.
+    const p = g.attributes.position, n = g.attributes.normal;
+    for (let k = 0; k < p.count; k++) { const v = new THREE.Vector3(p.getX(k), p.getY(k) < 0 ? r * 0.35 : r * 1.2, p.getZ(k)).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
+    paint(at(g, 0, 0.85 + t * (H - 1.55) + h / 2 - 0.2, 0, 0, i * 1.3), 0xffffff, i * 0.37);
+  }
+  return mergeGeometries(list);
+}
+export const treeGeometry = () => spruce(7, 10);
+/** The same tree from far away. */
+export const treeGeometryFar = () => spruce(3, 6);
+export const makeTree = () => { const m = new THREE.Mesh(treeGeometry(), treeMat()); m.castShadow = true; return m; };
+
+/** Craggy stone, with snow lying wherever it is flat enough. */
+function boulder(r: number, seed: number, x: number, y: number, z: number): G {
+  const g = ico(r, 4), p = g.attributes.position, v = new THREE.Vector3(), rnd = mulberry(seed);
+  // Cutting planes give it faces and edges.
+  const cuts = Array.from({ length: 15 }, () => ({ n: new THREE.Vector3(rnd() - 0.5, rnd() - 0.4, rnd() - 0.5).normalize(), d: r * (0.62 + rnd() * 0.25) }));
   for (let i = 0; i < p.count; i++) {
-    if (p.getY(i) > 0) continue;
-    const a = Math.round((Math.atan2(p.getX(i), p.getZ(i)) / Math.PI) * 6), tip = a & 1;
-    p.setXYZ(i, p.getX(i) * (tip ? 1.08 : 0.74), p.getY(i) + (tip ? -dip : dip * 0.7), p.getZ(i) * (tip ? 1.08 : 0.74));
+    v.fromBufferAttribute(p, i);
+    for (const c of cuts) { const o = v.dot(c.n) - c.d; if (o > 0) v.addScaledVector(c.n, -o); }
+    v.multiplyScalar(1 + 0.03 * Math.sin(v.x * 17 + v.y * 23) * Math.sin(v.z * 19)); p.setXYZ(i, v.x, v.y, v.z);
   }
-  return g;
+  g.computeVertexNormals();
+  const n = tint(g, 0x6b6660, 0.25, seed), nn = n.attributes.normal, col = n.attributes.color, q = n.attributes.position;
+  for (let i = 0; i < q.count; i += 3) if (nn.getY(i) > 0.62) for (let k = i; k < i + 3; k++) { col.setXYZ(k, 1, 1, 1); q.setY(k, q.getY(k) + 0.05 * r); }
+  return n.translate(x, y, z);
 }
-export function treeGeometry(): G {
-  const parts = [tint(at(cyl(0.18, 0.3, 1.3, 5), 0, 0.6), WOOD)];
-  for (let i = 0; i < 4; i++) {
-    const r = 1.8 - i * 0.4, y = 1.55 + i * 1.05;
-    parts.push(tint(at(bough(r, 1.75, 0.2), 0, y, 0, 0, i * 0.8), [0x174a4a, 0x1c5551, 0x216059, 0x276b61][i], 0.2, i + 1));
-    parts.push(tint(at(bough(r * 0.74, 1.2, 0.13), 0, y + 0.36, 0, 0, i * 0.8 + 0.26), SNOW, 0.05, i));
-  }
-  return mergeGeometries(parts);
-}
-
-export const makeTree = () => mesh([treeGeometry()]);
-
 export function makeRock() {
   return mesh([
-    tint(at(new THREE.DodecahedronGeometry(1.15), 0, 0.45, 0, 0.4, 0.3), 0x5d5876, 0.2, 3),
-    tint(at(new THREE.DodecahedronGeometry(0.7), 0.8, 0.25, 0.3, 0.9), 0x6a6485, 0.2, 5),
-    tint(at(ico(0.92, 1).scale(1, 0.42, 1), -0.05, 1.32, 0, 0, 0, 0.1), SNOW),
-    tint(at(ico(0.55, 1).scale(1, 0.4, 1), 0.88, 0.82, 0.3, 0, 0, -0.2), SNOW),
+    boulder(1.25, 3, 0, 0.5, 0), boulder(0.75, 8, 0.95, 0.25, 0.35),
   ]);
 }
 
@@ -107,12 +124,32 @@ export function makeRamp() {
   const s = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(5, 0), new THREE.Vector2(5, 1.35), new THREE.Vector2(3, 0.55)]);
   const g = new THREE.ExtrudeGeometry(s, { depth: 3.6, bevelEnabled: false });
   g.rotateY(Math.PI / 2); g.translate(-1.8, -0.1, 5);
-  const parts = [tint(g, 0xc9c0ff, 0.06)];
+  const parts = [tint(g, 0xe6eefb, 0.06)];
   for (const x of [-1.9, 1.9]) {
     for (let i = 0; i < 4; i++) parts.push(tint(at(box(0.14, 0.22, 0.75), x, 0.3 + i * 0.32, 2.9 - i * 0.92, 0.33), i % 2 ? SNOW : 0xe23d3d));
   }
   parts.push(tint(at(box(3.7, 0.12, 0.16), 0, 1.3, 0), 0xe23d3d));
   return mesh(parts);
+}
+
+/** A slide rail like the ones in a snow park. Starts at the origin and runs downhill. */
+export function makeRail() {
+  const v = (y: number, z: number) => new THREE.Vector3(0, y, -z), L = RAIL, y = RAIL_H - 0.14, tube = (p: THREE.Vector3[], n: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, false, 'catmullrom', 0.1), n, 0.17, 10);
+  const m = softMesh([
+    soft(tube([v(-0.4, -0.5), v(y - 0.25, 0.05), v(y, 0.7)], 10), 0xff7a1a), soft(tube([v(y, 0.7), v(y, L - 0.7)], 2), 0x20242c), soft(tube([v(y, L - 0.7), v(y - 0.25, L - 0.05), v(-0.4, L + 0.5)], 10), 0xff7a1a),
+    ...[2.5, L / 2, L - 2.5].map((z) => soft(at(cyl(0.09, 0.09, y + 0.5), 0, (y - 0.5) / 2, -z), 0x20242c)),
+    soft(at(new THREE.SphereGeometry(1, 16, 8).scale(1, 0.42, 2.4), 0, -0.12, 1.5, 0.12), 0xffffff), // the kicker of snow in front
+  ]);
+  return m;
+}
+
+/** One metre of lift tower, stretched to fit. */
+export const pylonGeometry = () => cyl(0.32, 0.5, 1, 8).translate(0, 0.5, 0);
+export function chairGeometry() {
+  return mergeGeometries([
+    soft(at(cyl(0.05, 0.05, 2.6, 5), 0, -1.3, 0), 0x39414f), soft(at(rbox(2, 0.12, 0.6, 0.05), 0, -3, -0.1), 0xd8342f), soft(at(rbox(2, 0.75, 0.1, 0.04), 0, -2.65, 0.22), 0xd8342f),
+    ...[-0.95, 0.95].map((x) => soft(at(cyl(0.04, 0.04, 0.9, 5), x, -2.75, 0.05), 0x39414f)), soft(at(cyl(0.04, 0.04, 2, 5), 0, -2.35, 0.05, 0, 0, Math.PI / 2), 0x39414f),
+  ]);
 }
 
 export function makeSheep() {
@@ -153,82 +190,148 @@ class Limb extends THREE.Group {
   }
 }
 
+/** A tube through elliptical rings [y, half width, half depth, z shift], with folds like in cloth. */
+function loft(rings: number[][], folds = 0, seg = 16): G {
+  const pos: number[] = [], idx: number[] = [], n = rings.length;
+  rings.forEach(([y, rx, rz, cz = 0], r) => {
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2, k = 1 + folds * (Math.sin(a * 3 + y * 19) * 0.6 + Math.sin(a * 2 - y * 33 + r) * 0.4);
+      pos.push(Math.sin(a) * rx * k, y, cz + Math.cos(a) * rz * k);
+      if (r) { const j = (i + 1) % seg, b = (r - 1) * seg; idx.push(b + i, b + j, r * seg + i, b + j, r * seg + j, r * seg + i); }
+    }
+  });
+  if (rings[0][0] > rings[n - 1][0]) for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+const DOWN = new THREE.Vector3(0, -1, 0), THIGH = 0.46, SHIN = 0.45;
+
 export class Rider extends THREE.Group {
   /** Rotates for tricks around the rider's middle. */
   readonly spin = new THREE.Group();
+  /** 0..1: hand on the board; board across a rail. */
+  grab = 0; slide = 0;
   private body = new THREE.Group();
+  private rig = new THREE.Group();
   protected torso = new THREE.Group();
-  protected legs: THREE.Mesh[] = [];
-  protected board: THREE.Mesh;
+  protected board = new THREE.Group();
+  protected head: THREE.Object3D;
+  private thighs: THREE.Mesh[] = []; private shins: THREE.Mesh[] = [];
   private armL: Limb; private armR: Limb;
-  protected head: THREE.Mesh;
   private crouch = 0;
+  private boardYaw = 0; private hipYaw = 0;
+  /** Skis: how far each foot is moved forward. */
+  protected step = 0;
 
   constructor(private skis = false) {
     super();
-    const JACKET = 0xff5a36, PANTS = 0x2a2f5b, SKIN = 0xf0b58c, HAT = 0xffc93c, DARK = 0x231d3a;
-    // Both plank ends curl up, like the real thing.
-    const plank = (w: number, len: number, x = 0, yaw = 0, colour = 0x18c2b2, tip = 0xffc93c) => {
-      const g = new THREE.BoxGeometry(w, 0.07, len, 1, 1, 24), p = g.attributes.position;
-      const f = new THREE.PlaneGeometry(w * 0.97, len, 1, 24).rotateX(-Math.PI / 2);
-      for (const q of [p, f.attributes.position]) for (let i = 0; i < q.count; i++) {
-        const k = Math.max(0, Math.abs(q.getZ(i)) / (len / 2) - 0.72) / 0.28;
-        q.setY(i, q.getY(i) + k * k * 0.2 + (q === p ? 0 : 0.038)); q.setX(i, q.getX(i) * (1 - k * k * 0.35));
+    const JACKET = skis ? 0x1e63d6 : 0x7a4231, TRIM = skis ? 0xffffff : 0xff5f57, PANTS = skis ? 0x1e63d6 : 0x20232b, DARK = 0x16181f, HELMET = skis ? 0xff7a1a : 0x1b1d24, SKIN = 0xe5a981, BOOT = skis ? 0xf0f2f6 : 0xe9ecf2;
+    // Rounded outline, both ends curling up.
+    const plank = (w: number, len: number, x: number, color: number) => {
+      const g = new THREE.BoxGeometry(w, 0.035, len, 2, 1, 40), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const z = p.getZ(i) / (len / 2), k = Math.max(0, Math.abs(z) - 0.74) / 0.26, waist = skis ? 1 : 0.88 + 0.12 * Math.min(1, z * z * 1.6);
+        p.setY(i, p.getY(i) + k * k * (skis ? 0.16 : 0.19)); p.setX(i, x + p.getX(i) * waist * Math.sqrt(Math.max(0.02, 1 - k ** 2.6)));
       }
-      return [soft(at(g, x, 0.06, 0, 0, yaw), colour), soft(at(f, x, 0.06, 0, 0, yaw), tip)];
+      return g;
     };
-    this.board = softMesh(skis
-      ? [-1, 1].flatMap((s) => [...plank(0.13, 2.5, s * 0.17, 0, 0xffc93c, 0xe23d3d), soft(at(rbox(0.17, 0.24, 0.36, 0.06), s * 0.17, 0.2, 0.05), DARK)])
-      : [...plank(0.46, 2.15), ...[-0.42, 0.42].map((z) => soft(at(rbox(0.42, 0.24, 0.26, 0.08), 0, 0.2, z), DARK))]);
-    for (let i = 0; i < 2; i++) {
-      const leg = softMesh([soft(at(pill(0.145, 0.74), 0, -0.5, 0), PANTS)]);
-      this.legs.push(leg); this.body.add(leg);
+    if (skis) this.board.add(softMesh([-1, 1].flatMap((s) => [soft(at(plank(0.13, 2.5, s * 0.17, 0), 0, 0.05), 0xffd21f), soft(at(rbox(0.15, 0.2, 0.34, 0.06), s * 0.17, 0.17, 0.03), BOOT)])));
+    else {
+      const g = plank(0.42, 2.05, 0, 0), p = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 - p.getZ(i) / 2.05, 0.5 - p.getX(i) / 0.46);
+      g.translate(0, 0.05, 0);
+      const deck = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.35 })); deck.castShadow = deck.receiveShadow = true;
+      this.board.add(deck, softMesh([-0.42, 0.42].flatMap((z) => [
+        soft(at(rbox(0.34, 0.05, 0.2, 0.02), 0, 0.09, z), DARK), soft(at(rbox(0.36, 0.13, 0.17, 0.06), 0.02, 0.16, z), BOOT), soft(at(loft([[0.12, 0.1, 0.095], [0.36, 0.085, 0.085]], 0, 12), -0.07, 0, z), BOOT),
+        soft(at(rbox(0.07, 0.035, 0.21, 0.015), 0.07, 0.215, z), DARK), soft(at(rbox(0.05, 0.26, 0.2, 0.03), -0.17, 0.24, z), DARK),
+      ])));
     }
+    const W = skis ? 0.8 : 1;
+    for (let i = 0; i < 2; i++) {
+      const thigh = softMesh([soft(loft([[0.06, 0.05, 0.05], [0, 0.135 * W, 0.14 * W], [-0.2, 0.128 * W, 0.135 * W], [-THIGH, 0.1 * W, 0.105 * W], [-THIGH - 0.07, 0.05, 0.05]], 0.05), PANTS)]);
+      const shin = softMesh([soft(loft([[0.08, 0.05, 0.05], [0, 0.102 * W, 0.105 * W], [-0.18, 0.105 * W, 0.11 * W], [-SHIN + 0.09, 0.125 * W, 0.125 * W], [-SHIN + 0.04, 0.118 * W, 0.118 * W]], 0.06), PANTS)]);
+      this.thighs.push(thigh); this.shins.push(shin); this.rig.add(thigh, shin);
+    }
+    const coat = skis
+      ? [[-0.1, 0.15, 0.13], [0, 0.185, 0.15], [0.2, 0.17, 0.125], [0.42, 0.215, 0.14], [0.55, 0.225, 0.13], [0.64, 0.15, 0.11], [0.72, 0.08, 0.08]]
+      : [[-0.15, 0.02, 0.02], [-0.17, 0.25, 0.2], [-0.12, 0.262, 0.212], [0.02, 0.25, 0.2], [0.18, 0.238, 0.178], [0.36, 0.262, 0.182], [0.5, 0.278, 0.176], [0.6, 0.245, 0.16], [0.67, 0.16, 0.135], [0.73, 0.1, 0.1]];
     this.torso.add(softMesh([
-      soft(at(rbox(0.62, 0.72, 0.4, 0.17), 0, 0.4, 0), JACKET),
-      soft(at(rbox(0.635, 0.13, 0.415, 0.06), 0, 0.42, 0), 0xfff1d6),
-      soft(at(rbox(0.5, 0.3, 0.38, 0.13), 0, 0.04, 0), PANTS),
-      ...(skis ? [soft(at(rbox(0.3, 0.3, 0.03, 0.01), 0, 0.42, 0.21), 0xffffff)] : [
-        soft(at(rbox(0.44, 0.5, 0.24, 0.1), 0, 0.42, 0.28), 0x6b3fa0),
-        soft(at(pill(0.09, 0.34), 0, 0.72, 0.29, 0, 0, Math.PI / 2), 0xffc93c),
-        ...[-1, 1].map((s) => soft(at(rbox(0.08, 0.52, 0.46, 0.035), s * 0.19, 0.46, 0.02), 0x6b3fa0))]),
+      soft(loft(coat, skis ? 0.03 : 0.055, 22), JACKET), soft(at(ball(0.17).scale(1, 0.8, 0.85), 0, -0.04, 0), PANTS),
+      ...(skis ? [soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, 0.14, -0.05), 0xffffff), soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, -0.145, 0.05), 0xffffff), soft(at(rbox(0.16, 0.16, 0.02, 0.005), 0, 0.4, 0.152, -0.05), 0xd8342f)] : [
+        soft(loft([[-0.215, 0.235, 0.187], [-0.21, 0.258, 0.21], [-0.15, 0.262, 0.214], [-0.14, 0.24, 0.2]], 0.03, 20), TRIM),
+        // Hood lying on the back, zip and pockets.
+        soft(at(ball(0.17, 16).scale(1.12, 0.85, 0.62), 0, 0.62, 0.15, -0.35), TRIM), soft(at(ball(0.12, 14).scale(1.1, 0.7, 0.5), 0, 0.7, 0.16, -0.35), 0xc23f3d),
+        soft(at(rbox(0.022, 0.72, 0.02, 0.008), 0, 0.22, -0.196, 0.03), TRIM), ...[-1, 1].map((s) => soft(at(rbox(0.016, 0.16, 0.02, 0.006), s * 0.14, 0.06, -0.178, 0, -s * 0.5, s * 0.35), TRIM))]),
     ]));
-    this.head = softMesh([
-      soft(at(ball(0.21), 0, 0.2, 0), SKIN),
-      ...(skis ? [soft(at(new THREE.SphereGeometry(0.245, 18, 10, 0, Math.PI * 2, 0, 1.75), 0, 0.23, 0.01), HAT), soft(at(rbox(0.05, 0.03, 0.42, 0.01), 0, 0.47, 0.03), 0xe23d3d)] : [
-        soft(at(new THREE.SphereGeometry(0.235, 18, 9, 0, Math.PI * 2, 0, 1.5), 0, 0.25, 0.01), HAT),
-        soft(at(new THREE.TorusGeometry(0.215, 0.055, 8, 20), 0, 0.29, 0.01, Math.PI / 2), 0xe8a92a), soft(at(ball(0.1, 10), 0, 0.53, 0), 0xffffff)]),
-      soft(at(new THREE.TorusGeometry(0.205, 0.03, 6, 20), 0, 0.21, 0, Math.PI / 2), DARK),
-      soft(at(rbox(0.33, 0.14, 0.12, 0.055), 0, 0.21, -0.17), DARK), soft(at(rbox(0.28, 0.09, 0.05, 0.022), 0, 0.215, -0.22), 0xff8a4c),
-      soft(at(ball(0.04, 8), 0, 0.12, -0.215), 0xe59a74),
-      soft(at(new THREE.TorusGeometry(0.17, 0.075, 8, 18), 0, 0.03, 0, Math.PI / 2), 0x18c2b2),
-    ]);
-    this.head.position.y = 0.8; this.torso.add(this.head);
-    const limb = () => new Limb(0.36, soft(at(pill(0.105, 0.27), 0, -0.17, 0), JACKET),
-      mergeGeometries([soft(at(pill(0.09, 0.2), 0, -0.13, 0), JACKET), soft(at(new THREE.TorusGeometry(0.085, 0.035, 6, 12), 0, -0.27, 0, Math.PI / 2), 0xfff1d6), soft(at(ball(0.125, 10), 0, -0.37, 0), DARK)]));
+    const shell = new THREE.SphereGeometry(0.2, 22, 14, 0, Math.PI * 2, 0, 2.05).scale(0.96, 1.06, 1.12);
+    this.head = new THREE.Group();
+    const lens = new THREE.SphereGeometry(0.19, 18, 10, Math.PI * 1.13, Math.PI * 0.74, 1.18, 0.62).scale(0.98, 0.95, 1.16), lp = lens.attributes.position, lc = new Float32Array(lp.count * 3), c = new THREE.Color();
+    for (let i = 0; i < lp.count; i++) c.setHSL(0.05 + 0.1 * THREE.MathUtils.smoothstep(lp.getY(i) + lp.getX(i) * 0.3, -0.07, 0.07), 0.9, 0.5).toArray(lc, i * 3);
+    lens.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+    this.head.add(softMesh([
+      soft(at(ball(0.168, 18).scale(0.92, 1.12, 1), 0, 0.2, -0.01), SKIN), soft(at(ball(0.03, 8), 0, 0.165, -0.18), 0xd9966f),
+      soft(at(shell, 0, 0.245, 0.02, -0.16), HELMET), soft(at(new THREE.TorusGeometry(0.2, 0.021, 6, 26).scale(0.99, 1.12, 1.5), 0, 0.225, 0.012, Math.PI / 2 - 0.1), skis ? 0xffffff : TRIM),
+      ...[-1, 1].map((s) => soft(at(ball(0.07, 10).scale(0.5, 1.1, 0.9), s * 0.175, 0.16, 0.02), DARK)),
+      soft(at(loft([[-0.03, 0.12, 0.12], [0.04, 0.135, 0.135], [0.1, 0.125, 0.135, -0.01], [0.13, 0.1, 0.11, -0.01]], 0.06), 0, 0, 0), TRIM),
+    ]), new THREE.Mesh(at(lens, 0, 0.225, -0.012), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, side: THREE.DoubleSide })));
+    this.head.position.y = 0.72; this.torso.add(this.head);
+    const limb = () => new Limb(0.34, soft(loft([[0.07, 0.05, 0.05], [0.02, 0.092, 0.096], [-0.15, 0.088, 0.09], [-0.34, 0.075, 0.078], [-0.39, 0.04, 0.04]], 0.07, 12), JACKET),
+      mergeGeometries([soft(loft([[0.05, 0.04, 0.04], [0, 0.075, 0.077], [-0.14, 0.078, 0.08], [-0.25, 0.07, 0.072], [-0.27, 0.05, 0.05]], 0.07, 12), JACKET),
+        soft(at(new THREE.TorusGeometry(0.06, 0.02, 6, 12), 0, -0.265, 0, Math.PI / 2), TRIM), soft(at(ball(0.068, 12).scale(0.8, 1.35, 1.05), 0, -0.35, 0), DARK), soft(at(pill(0.024, 0.05), 0, -0.33, -0.07, 0.6), DARK)]));
     this.armL = limb(); this.armR = limb();
-    this.armL.position.set(-0.38, 0.66, 0); this.armR.position.set(0.38, 0.66, 0);
+    this.armL.position.set(skis ? -0.215 : -0.25, 0.55, 0); this.armR.position.set(skis ? 0.215 : 0.25, 0.55, 0);
     this.torso.add(this.armL, this.armR);
-    this.body.add(this.torso);
-    this.body.position.y = this.board.position.y = -0.9;
-    this.spin.add(this.body, this.board); this.spin.position.y = 0.9;
+    this.body.add(this.torso); this.rig.add(this.body, this.board); this.rig.position.y = -0.9;
+    this.spin.add(this.rig); this.spin.position.y = 0.9;
     this.add(this.spin);
+    this.stance(1);
+  }
+
+  /** Which foot leads: 1 normal, -1 riding backwards. `p` runs through a 180 to the other side, `dir` says which way round. */
+  stance(side: number, p = 0, dir = 1) {
+    if (this.skis) return;
+    this.boardYaw = (side > 0 ? 0 : Math.PI) + dir * Math.PI * p;
+    // Hips stand sideways on the board. One way round the body has much further to go.
+    const from = -side * 1.05, to = side * 1.05 + (dir > 0 ? (side < 0 ? Math.PI * 2 : 0) : (side > 0 ? -Math.PI * 2 : 0));
+    this.hipYaw = THREE.MathUtils.lerp(from, to, p);
   }
 
   pose(lean: number, crouch: number, left: Arm, right: Arm, t: number, sit = 0) {
     this.crouch += (crouch - this.crouch) * 0.3;
-    const hip = THREE.MathUtils.lerp(1.0 - this.crouch * 0.42, 0.45, sit);
-    this.body.rotation.z = -lean * 0.32;
+    const { lerp, clamp } = THREE.MathUtils, c = this.crouch, hip = lerp((this.skis ? 1.02 : 0.97) - c * 0.4, 0.4, sit), yaw = this.hipYaw;
+    // On edge the whole body tips into the turn and the board swings with it.
+    this.body.rotation.z = -lean * 0.36; this.body.position.x = lean * 0.1;
+    this.board.rotation.set(0, this.boardYaw - lean * 0.45 + this.slide * 1.25, -lean * 0.42);
+    const turned = this.skis ? 0 : yaw * 0.62 + this.slide * 0.5 - lean * 0.25;
     this.torso.position.set(0, hip, 0);
-    this.torso.rotation.set(-0.18 - this.crouch * 0.5 + sit * 0.4, -lean * 0.25, -lean * 0.12);
-    this.head.rotation.set(this.crouch * 0.45, 0, lean * 0.2);
-    this.legs.forEach((leg, i) => {
-      const z = this.skis ? 0 : i ? 0.42 : -0.42, foot = 0.25, len = Math.hypot(z, hip - foot);
-      leg.position.set(this.skis ? (i ? 0.17 : -0.17) : 0, hip, 0); leg.scale.y = len; leg.rotation.x = Math.atan2(-z, hip - foot);
-    });
-    this.board.rotation.set(0, -lean * 0.5, -lean * 0.42);
-    this.legs[0].rotation.y = Math.sin(t * 20) * 0.01;
+    this.torso.rotation.set(-0.16 - c * 0.55 + sit * 0.4 - this.grab * 0.3, turned, -lean * 0.1 + this.grab * 0.35, 'YXZ');
+    this.head.rotation.set(c * 0.45 + this.grab * 0.3, clamp(-turned, -1.35, 1.35), lean * 0.2, 'YXZ');
+    this.head.position.x = Math.sin(t * 2.1) * 0.004;
     this.armL.pose(left); this.armR.pose(right);
+    if (this.grab > 0.02) { // one hand down to the edge, the other out for balance
+      const g = this.grab;
+      this.armR.pose({ upper: { x: lerp(right.upper.x, 0.1, g), y: lerp(right.upper.y, -1, g) }, lower: { x: lerp(right.lower.x, -0.1, g), y: lerp(right.lower.y, -1, g) } });
+      this.armL.pose({ upper: { x: lerp(left.upper.x, -0.9, g), y: lerp(left.upper.y, 0.45, g) }, lower: { x: lerp(left.lower.x, -0.7, g), y: lerp(left.lower.y, 0.7, g) } });
+    }
+    this.legs(hip);
+  }
+
+  /** Bends the knees so the boots stay in the bindings. */
+  protected legs(hip: number) {
+    this.board.updateMatrix(); this.body.updateMatrix();
+    const face = new THREE.Vector3(-Math.sin(this.hipYaw), 0, -Math.cos(this.hipYaw)); // where the hips point
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1;
+      const foot = new THREE.Vector3(this.skis ? s * 0.17 : -0.05, 0.24, this.skis ? s * this.step * 0.42 : s * 0.42).applyMatrix4(this.board.matrix);
+      const top = new THREE.Vector3(s * 0.1, hip - 0.04, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.skis ? 0 : this.hipYaw).applyMatrix4(this.body.matrix);
+      const line = foot.clone().sub(top), len = Math.min(line.length(), THIGH + SHIN - 0.09 - 0.01), low = SHIN - 0.09; line.normalize();
+      const a = (THIGH * THIGH - low * low + len * len) / (2 * len), out = Math.sqrt(Math.max(0, THIGH * THIGH - a * a));
+      // Knees go where the toes point, and apart a little.
+      const bend = face.clone().addScaledVector(line, -face.dot(line)).normalize(), knee = top.clone().addScaledVector(line, a).addScaledVector(bend, out);
+      this.thighs[i].position.copy(top); this.thighs[i].quaternion.setFromUnitVectors(DOWN, knee.clone().sub(top).normalize());
+      this.shins[i].position.copy(knee); this.shins[i].quaternion.setFromUnitVectors(DOWN, foot.clone().sub(knee).normalize());
+    }
   }
 }
 
@@ -236,12 +339,13 @@ export class Rider extends THREE.Group {
 export class Jumper extends Rider {
   /** tuck: crouched on the in-run. fly: leaning out over the skis. telemark: one foot forward on landing. */
   jump(tuck: number, fly: number, telemark: number, tilt: number, left: Arm, right: Arm, t: number) {
-    this.pose(0, Math.max(tuck, telemark * 0.55), left, right, t);
+    const c = Math.max(tuck, telemark * 0.5);
+    this.pose(0, c, left, right, t);
     this.spin.rotation.set(-fly * 0.62, 0, -tilt * 0.7);
     this.torso.rotation.x = -0.12 - tuck * 1.05 - fly * 0.35;
     this.head.rotation.x = tuck * 0.95 + fly * 0.75;
-    this.board.rotation.set(fly * 0.8, 0, 0);
-    this.legs[0].rotation.x += telemark * 0.45; this.legs[1].rotation.x -= telemark * 0.45;
+    this.board.rotation.set(fly * 0.5, 0, 0); this.step = -telemark;
+    this.legs(this.torso.position.y);
   }
 }
 
@@ -253,7 +357,7 @@ export class Yeti extends THREE.Group {
 
   constructor() {
     super();
-    const FUR = 0xe9e4ff, FACE = 0x6f8fd8, DARK = 0x231d3a;
+    const FUR = 0xf4f7ff, FACE = 0x6f8fd8, DARK = 0x231d3a;
     const tufts: G[] = [], rnd = mulberry(5), N = 150;
     for (let i = 0; i < N; i++) {
       const y = 1 - (i / (N - 1)) * 1.85, r = Math.sqrt(Math.max(0.03, 1 - y * y)), a = i * 2.39996;
@@ -262,7 +366,7 @@ export class Yeti extends THREE.Group {
       const g = new THREE.ConeGeometry(0.17, 0.5 + rnd() * 0.22, 6, 1, true); g.rotateX(Math.PI);
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3(0, -1.35, 0)).normalize());
       g.applyQuaternion(q); g.translate(v.x * 0.98, v.y * 1.12, v.z * 0.82);
-      tufts.push(soft(g, [FUR, 0xf6f2ff, 0xd8cff8][i % 3]));
+      tufts.push(soft(g, [FUR, 0xffffff, 0xcfdcf2][i % 3]));
     }
     this.body.add(softMesh([
       soft(ball(1, 24).scale(1, 1.15, 0.84), FUR), ...tufts,
@@ -286,7 +390,7 @@ export class Yeti extends THREE.Group {
     this.body.position.y = 1.75; this.add(this.body);
     const sleeve = (n: number, top: number, len: number, r: number) => Array.from({ length: n }, (_, i) => {
       const a = i * 2.39996, y = top - (i / n) * len;
-      return soft(at(new THREE.ConeGeometry(0.13, 0.36, 5, 1, true), Math.cos(a) * r, y, Math.sin(a) * r, Math.PI + Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35), i % 3 ? FUR : 0xd8cff8);
+      return soft(at(new THREE.ConeGeometry(0.13, 0.36, 5, 1, true), Math.cos(a) * r, y, Math.sin(a) * r, Math.PI + Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35), i % 3 ? FUR : 0xcfdcf2);
     });
     for (const s of [-1, 1]) {
       const arm = softMesh([
@@ -320,7 +424,7 @@ export class Yeti extends THREE.Group {
 
 export function makeHut() {
   const g = new THREE.Group();
-  const walls: G[] = [tint(at(box(9.4, 1.6, 6.6), 0, 0.5, 0), 0x6d6788, 0.25, 8)];
+  const walls: G[] = [tint(at(box(9.4, 1.6, 6.6), 0, 0.5, 0), 0x6f7179, 0.25, 8)];
   for (let i = 0; i < 7; i++) walls.push(tint(at(box(9, 0.44, 6.2), 0, 1.5 + i * 0.46, 0), i % 2 ? 0x8a5636 : 0x7a4a2e, 0.1, i));
   for (const s of [-1, 1]) {
     walls.push(tint(at(box(11, 0.28, 6.6), 0, 6.55, s * 2.05, s * 0.98), 0x4d3040, 0.15));
@@ -330,7 +434,7 @@ export function makeHut() {
   const gable = new THREE.ExtrudeGeometry(tri, { depth: 9, bevelEnabled: false });
   gable.rotateY(Math.PI / 2); gable.translate(-4.5, 4.4, 0);
   walls.push(tint(gable, 0x7a4a2e, 0.1));
-  walls.push(tint(at(box(1, 2.6, 1), 2.7, 8.6, 1), 0x6d6788, 0.2), tint(at(box(1.3, 0.3, 1.3), 2.7, 9.95, 1), SNOW));
+  walls.push(tint(at(box(1, 2.6, 1), 2.7, 8.6, 1), 0x6f7179, 0.2), tint(at(box(1.3, 0.3, 1.3), 2.7, 9.95, 1), SNOW));
   walls.push(tint(at(box(1.7, 2.7, 0.2), 0, 1.7, -3.28), 0x3d2433));
   g.add(mesh(walls));
   const glow = new THREE.MeshBasicMaterial({ color: 0xffd27a });
@@ -360,14 +464,6 @@ export function makeFinish(text: string) {
   b.position.y = 5.6;
   const back = b.clone(); back.rotation.y = Math.PI; g.add(b, back);
   return g;
-}
-
-/** The same tree from far away, at a fifth of the triangles. */
-export function treeGeometryFar(): G {
-  return mergeGeometries([
-    tint(at(new THREE.ConeGeometry(1.6, 3, 5), 0, 2, 0), SPRUCE, 0.2, 2),
-    tint(at(new THREE.ConeGeometry(1.05, 2.9, 5), 0, 4, 0, 0, 0.6), 0x86a5ad, 0.15, 3),
-  ]);
 }
 
 /** Marks the edge above a drop. */

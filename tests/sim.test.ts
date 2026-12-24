@@ -32,6 +32,29 @@ describe('Yeti Run', () => {
     while (s.d < 150 && !s.crashes) s.step(1 / 60, { ...none, lean: 1 });
     expect(s.crashes).toBe(1); expect(s.falls).toBe(0);
   });
+  it('a turn on the snow is a hop with a 180 that lands backwards', () => {
+    const s = new Sim(1); s.t = 5; s.step(1 / 60, none);
+    for (let i = 0; i < 90; i++) s.step(1 / 60, { ...none, turns: 1, turn: i < 20 ? 1 : 0 });
+    expect(s.tricks).toBe(1); expect(s.backwards).toBe(true); expect(s.air).toBe(false); expect(s.crashes).toBe(0);
+  });
+  it('turning right round off a jump is a 360', () => {
+    const s = new Sim(1); s.t = 5; s.step(1 / 60, none);
+    const names: string[] = [];
+    for (let i = 0; i < 100; i++) { s.step(1 / 60, { ...none, jumps: 1, turns: i > 5 ? 1 : 0, turn: i > 8 && i < 20 ? 1.9 : 0 }); s.events.splice(0).forEach((e) => e.type === 'trick' && names.push(e.name)); }
+    expect(names).toEqual(['spin']); expect(s.backwards).toBe(false);
+  });
+  it('a rail carries the rider, pays, and lets go at the end', () => {
+    for (let seed = 1; seed < 20; seed++) {
+      const s = new Sim(seed), r = s.items.find((o) => o.kind === 'rail');
+      if (!r) continue;
+      s.d = r.d - 1; s.x = r.x; s.speed = 19; s.t = 5; s.step(1 / 60, none);
+      const got: string[] = [];
+      for (let i = 0; i < 90; i++) { s.step(1 / 60, none); s.events.splice(0).forEach((e) => got.push(e.type)); }
+      expect(got).toContain('rail'); expect(got).toContain('railed'); expect(s.rail).toBeNull();
+      return;
+    }
+    throw new Error('no rail on any course');
+  });
   it('standing still loses', () => {
     const s = play(7, () => none);
     console.log('idle', s.over, s.t.toFixed(0), s.d.toFixed(0));

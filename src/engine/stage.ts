@@ -14,6 +14,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, private fixed?: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
     this.ratio = fixed ?? Math.min(devicePixelRatio, this.light ? 1.5 : 2);

@@ -1,6 +1,6 @@
 /** Deterministic layout of the slope. Distances in metres down the run. */
 
-export type Kind = 'tree' | 'rock' | 'sheep' | 'log' | 'arch' | 'ramp' | 'cheese';
+export type Kind = 'tree' | 'rock' | 'sheep' | 'log' | 'arch' | 'ramp' | 'cheese' | 'rail';
 export interface Item {
   kind: Kind; d: number; x: number;
   /** Height above the snow (cheese in ramp arcs). */
@@ -14,6 +14,8 @@ export interface Item {
 export const LENGTH = 1900;
 export const HALF_WIDTH = 8.5;
 const LANE = 3.2;
+/** Length of a slide rail and its height above the snow. */
+export const RAIL = 17, RAIL_H = 0.95;
 
 export function mulberry(seed: number) {
   return () => {
@@ -71,7 +73,7 @@ export function buildCourse(seed: number): Item[] {
     const p = d / LENGTH;
     const gap = 34 - 13 * p;
     const r = rnd();
-    let pick = r < 0.42 ? 'trees' : r < 0.55 ? 'log' : r < 0.68 ? 'arch' : r < 0.82 ? 'ramp' : 'sheep';
+    let pick = r < 0.42 ? 'trees' : r < 0.55 ? 'log' : r < 0.68 ? 'arch' : r < 0.78 ? 'ramp' : r < 0.9 ? 'rail' : 'sheep';
     // An arch needs firm ground on both sides.
     if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(cliff(d, 1), cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;
@@ -85,7 +87,11 @@ export function buildCourse(seed: number): Item[] {
       open = next; d += gap;
     } else if (pick === 'log') { add('log', d, 0); d += gap + 8; }
     else if (pick === 'arch') { add('arch', d, 0); d += gap + 8; }
-    else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); ramp(d, open); d += 58; }
+    else if (pick === 'rail') {
+      open = 1 + Math.floor(rnd() * 3); add('rail', d, lane(open));
+      for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(open), RAIL_H);
+      d += 58;
+    } else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); ramp(d, open); d += 58; }
     else {
       const dir = rnd() < 0.5 ? -1 : 1;
       for (let i = 0; i < 3; i++) add('sheep', d + i * 7, -dir * (6 - i * 2.4), 0, dir * (0.9 + rnd() * 0.7));

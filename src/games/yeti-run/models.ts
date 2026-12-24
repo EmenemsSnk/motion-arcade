@@ -46,7 +46,8 @@ export function makeRock() {
   return mesh([
     tint(at(new THREE.DodecahedronGeometry(1.15), 0, 0.45, 0, 0.4, 0.3), 0x5d5876, 0.2, 3),
     tint(at(new THREE.DodecahedronGeometry(0.7), 0.8, 0.25, 0.3, 0.9), 0x6a6485, 0.2, 5),
-    tint(at(ico(0.85), -0.05, 1.05, 0).scale(1, 0.75, 1), SNOW),
+    tint(at(ico(0.92, 1).scale(1, 0.42, 1), -0.05, 1.32, 0, 0, 0, 0.1), SNOW),
+    tint(at(ico(0.55, 1).scale(1, 0.4, 1), 0.88, 0.82, 0.3, 0, 0, -0.2), SNOW),
   ]);
 }
 
@@ -255,16 +256,22 @@ export function makeHut() {
     walls.push(tint(at(box(11, 0.28, 6.6), 0, 6.55, s * 2.05, s * 0.98), 0x4d3040, 0.15));
     walls.push(tint(at(box(11.2, 0.34, 6.4), 0, 6.82, s * 2.12, s * 0.98), SNOW, 0.04));
   }
-  const gable = new THREE.CylinderGeometry(3.5, 3.5, 8.8, 3); gable.rotateZ(Math.PI / 2); gable.rotateX(-Math.PI / 6 + Math.PI / 3 * 2);
-  walls.push(tint(at(gable, 0, 6.1, 0), 0x7a4a2e, 0.1));
+  const tri = new THREE.Shape([new THREE.Vector2(-3.1, 0), new THREE.Vector2(3.1, 0), new THREE.Vector2(0, 4.55)]);
+  const gable = new THREE.ExtrudeGeometry(tri, { depth: 9, bevelEnabled: false });
+  gable.rotateY(Math.PI / 2); gable.translate(-4.5, 4.4, 0);
+  walls.push(tint(gable, 0x7a4a2e, 0.1));
   walls.push(tint(at(box(1, 2.6, 1), 2.7, 8.6, 1), 0x6d6788, 0.2), tint(at(box(1.3, 0.3, 1.3), 2.7, 9.95, 1), SNOW));
-  walls.push(tint(at(box(1.7, 2.7, 0.2), 0, 1.7, -3.2), 0x3d2433));
+  walls.push(tint(at(box(1.7, 2.7, 0.2), 0, 1.7, -3.28), 0x3d2433));
   g.add(mesh(walls));
   const glow = new THREE.MeshBasicMaterial({ color: 0xffd27a });
-  for (const [x, y] of [[-3, 3], [3, 3], [-1.1, 5.4], [1.1, 5.4]]) {
-    const w = new THREE.Mesh(box(1.3, 1.1, 0.12), glow); w.position.set(x, y, y > 4 ? -3.0 : -3.14); g.add(w);
-    const bar = mesh([tint(at(box(0.1, 1.2, 0.1), 0, 0, 0), 0x3d2433), tint(at(box(1.4, 0.1, 0.1), 0, 0, 0), 0x3d2433)]); bar.position.copy(w.position); bar.position.z -= 0.08; g.add(bar);
-  }
+  const pane = (x: number, y: number, z: number, ry = 0) => {
+    const f = new THREE.Group(); f.position.set(x, y, z); f.rotation.y = ry;
+    f.add(new THREE.Mesh(box(1.3, 1.1, 0.12), glow), mesh([
+      tint(at(box(0.1, 1.2, 0.1), 0, 0, -0.08), 0x3d2433), tint(at(box(1.4, 0.1, 0.1), 0, 0, -0.08), 0x3d2433)]));
+    g.add(f);
+  };
+  for (const x of [-3, 3]) pane(x, 3, -3.14);
+  for (const s of [-1, 1]) for (const [y, z] of [[3, -1.4], [3, 1.4], [5.5, 0]]) pane(s * 4.55, y, z, -s * Math.PI / 2);
   return g;
 }
 
@@ -279,7 +286,8 @@ export function makeFinish(text: string) {
   x.fillText(text, 512, 70);
   for (let i = 0; i < 16; i++) for (const s of [0, 1]) if ((i + s) % 2) { x.fillRect(i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); x.fillRect(1008 - i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const b = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.25), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-  b.position.y = 5.6; g.add(b);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.25), new THREE.MeshBasicMaterial({ map: tex }));
+  b.position.y = 5.6;
+  const back = b.clone(); back.rotation.y = Math.PI; g.add(b, back);
   return g;
 }

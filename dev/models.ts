@@ -1,0 +1,40 @@
+import * as THREE from 'three';
+import * as M from '../src/games/yeti-run/models';
+import { idleMotion } from '../src/engine/motion';
+
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
+r.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8f86b8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.6));
+const sun = new THREE.DirectionalLight(0xffe0c0, 2.4); sun.position.set(-4, 8, -6); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(4, 6, 8); scene.add(fill);
+
+const idle = idleMotion();
+const rider = (lean = 0, crouch = 0, up = false) => {
+  const g = new M.Rider(), arm = { upper: { x: 0, y: 1 }, lower: { x: 0, y: 1 } };
+  for (let i = 0; i < 40; i++) g.pose(lean, crouch, up ? arm : idle.left, up ? arm : idle.right, 0);
+  return g;
+};
+const yeti = (mode: 'run' | 'roar' | 'eat' | 'stand') => { const y = new M.Yeti(); for (let i = 0; i < 60; i++) y.animate(1.05, mode); return y; };
+const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.flat());
+const all: Record<string, () => THREE.Object3D> = {
+  tree: M.makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
+  rider: () => rider(), lean: () => rider(1), crouch: () => rider(0, 1), up: () => rider(0, 0, true),
+  run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
+  hut: M.makeHut, finish: () => M.makeFinish('SCHRONISKO'),
+};
+const names = q.get('m')?.split(',') ?? Object.keys(all);
+const cols = Math.ceil(Math.sqrt(names.length * 1.6)), rows = Math.ceil(names.length / cols);
+const w = innerWidth / cols, h = innerHeight / rows, a = (Number(q.get('a') ?? 30) * Math.PI) / 180;
+r.setScissorTest(true);
+names.forEach((n, i) => {
+  const o = all[n](); scene.add(o);
+  const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere());
+  const cam = new THREE.PerspectiveCamera(35, w / h, 0.1, 200);
+  cam.position.set(Math.sin(a), 0.3, Math.cos(a)).multiplyScalar(s.radius * 3.4).add(s.center); cam.lookAt(s.center);
+  const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h;
+  r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, cam); scene.remove(o);
+});
+document.title = 'ok';

@@ -1,0 +1,319 @@
+/** Draws Yeti Run. Reads the simulation, never changes it. */
+import * as THREE from 'three';
+import type { Motion } from '../../engine/motion';
+import { HALF_WIDTH, Item, LENGTH, centre } from './course';
+import { Snowfall, Spray, Track } from './fx';
+import { Rider, Yeti, cheeseGeometry, flat, makeArch, makeLog, makeRamp, makeRock, makeSheep, makeTree } from './models';
+import type { Sim, SimEvent } from './sim';
+import { FOG, World, place, slope } from './world';
+
+/** menu: at the hut. intro: the Yeti finds out (0..1 in `intro`). ride: chase camera. end: camera circles. */
+export type Shot = 'menu' | 'intro' | 'ride' | 'end';
+
+const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
+const MAKE = { tree: makeTree, rock: makeRock, log: makeLog, arch: makeArch, ramp: makeRamp, sheep: makeSheep };
+
+/** Height of the kicker's surface s metres after its start. */
+const kicker = (s: number) => (s <= 0 || s > 5 ? 0 : s < 3 ? (s / 3) * 0.55 : 0.55 + ((s - 3) / 2) * 0.8);
+
+interface Prop { item: Item; obj: THREE.Object3D; flung: number }
+
+export class YetiView {
+  shot: Shot = 'menu';
+  intro = 0;
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1600);
+  private world = new World();
+  private rider = new Rider();
+  private yeti = new Yeti();
+  private sunlight = new THREE.DirectionalLight(0xffc48a, 2.5);
+  private snow = new Snowfall();
+  private spray = new Spray();
+  private track = new Track();
+  private props: Prop[] = [];
+  private proto = Object.fromEntries(Object.entries(MAKE).map(([k, f]) => [k, f() as THREE.Mesh])) as unknown as Record<keyof typeof MAKE, THREE.Mesh>;
+  private cheeseG = cheeseGeometry();
+  private cheeses = new THREE.InstancedMesh(this.cheeseG, flat(), 90);
+  private thrown: { m: THREE.Mesh; v: THREE.Vector3; life: number }[] = [];
+
+  private mirrorCam = new THREE.PerspectiveCamera(30, 3, 0.5, 1600);
+  private mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 2 });
+  private mirrorQuad: THREE.Mesh;
+  private mirrorScene = new THREE.Scene();
+  private flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  private mirrorBox: { x: number; y: number; w: number; h: number } | null = null;
+
+  private t = 0;
+  private w = 1; private h = 1;
+  private ratio = 1;
+  private camX = 0; private camAt = new THREE.Vector3(); private camPos = new THREE.Vector3();
+  private snap = true;
+  private lift = 0;
+  private shake = 0;
+  private roarT = 0;
+  private coast = 0; private coastV = 0;
+  private endT = 0;
+  private path: number[] = [];
+  private slowT = 0; private slowN = 0;
+
+  constructor(canvas: HTMLCanvasElement, private slot: HTMLElement, private fixedRatio?: number) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.autoClear = false;
+    this.ratio = fixedRatio ?? Math.min(devicePixelRatio, 2);
+
+    const s = this.scene;
+    s.fog = new THREE.Fog(FOG, 45, 235);
+    s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses);
+    s.add(new THREE.HemisphereLight(0xe2d2ff, 0xb486b8, 1.75), this.sunlight, this.sunlight.target);
+    const l = this.sunlight, c = l.shadow.camera;
+    l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0008; l.shadow.normalBias = 0.05;
+    c.left = -24; c.right = 24; c.top = 30; c.bottom = -30; c.near = 1; c.far = 130;
+    this.cheeses.frustumCulled = false; this.cheeses.castShadow = true;
+
+    this.mirrorQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: this.mirrorRT.texture, side: THREE.DoubleSide, depthTest: false }));
+    this.mirrorQuad.scale.x = -1; // a mirror swaps left and right
+    this.mirrorScene.add(this.mirrorQuad);
+    this.resize();
+  }
+
+  resize() {
+    this.w = innerWidth; this.h = innerHeight;
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(this.w, this.h, false);
+    this.cam.aspect = this.w / this.h;
+    const b = this.slot.getBoundingClientRect();
+    this.mirrorBox = b.width > 4 ? { x: b.left, y: this.h - b.bottom, w: b.width, h: b.height } : null;
+    if (this.mirrorBox) {
+      const k = Math.min(this.ratio, 1.5);
+      this.mirrorRT.setSize(Math.round(b.width * k), Math.round(b.height * k));
+      this.mirrorCam.aspect = b.width / b.height;
+    }
+  }
+
+  reset(sim: Sim) {
+    for (const p of this.props) this.scene.remove(p.obj);
+    this.props = sim.items.filter((i) => i.kind !== 'cheese').map((item) => {
+      const obj = this.proto[item.kind as keyof typeof MAKE].clone();
+      place(item.d, item.x, 0, obj.position);
+      if (item.kind === 'tree') { obj.scale.setScalar(0.95 + item.seed * 0.3); obj.rotation.y = item.seed * 6; }
+      else if (item.kind === 'rock') obj.rotation.y = item.seed * 6;
+      else obj.rotation.x = slope(item.d, item.x);
+      obj.visible = false; this.scene.add(obj);
+      return { item, obj, flung: 0 };
+    });
+    for (const c of this.thrown) this.scene.remove(c.m);
+    this.thrown = []; this.track.clear(); this.path = [];
+    this.lift = this.shake = this.roarT = this.coast = this.endT = 0; this.coastV = 0;
+    this.camX = 0; this.snap = true;
+  }
+
+  handle(e: SimEvent, sim: Sim) {
+    const p = this.rider.position;
+    if (e.type === 'ramp') this.lift = kicker(4.99);
+    else if (e.type === 'land') { this.spray.emit(p, new THREE.Vector3(0, 2, -sim.speed * 0.5), 3, 36); this.shake = Math.max(this.shake, 0.18); }
+    else if (e.type === 'crash') { this.spray.emit(p, new THREE.Vector3(0, 3.5, -8), 5, 90); this.shake = 0.7; }
+    else if (e.type === 'yeti-close') this.roarT = 1.1;
+    else if (e.type === 'throw') {
+      for (let i = 0; i < 5; i++) {
+        const m = new THREE.Mesh(this.cheeseG, this.cheeses.material); m.position.copy(p); m.position.y += 1.9;
+        // Lands near the Yeti, wherever he is.
+        const time = 0.95, to = this.yeti.position.clone().sub(m.position).multiplyScalar(1 / time);
+        this.scene.add(m);
+        this.thrown.push({ m, life: 1.7, v: new THREE.Vector3(to.x + (Math.random() - 0.5) * 3, to.y + 5.5, to.z - sim.speed * 0.4 + (Math.random() - 0.5) * 3) });
+      }
+    } else if (e.type === 'finish' || e.type === 'caught') { this.coastV = e.type === 'finish' ? sim.speed : 5; this.endT = 0; }
+  }
+
+  render(sim: Sim, motion: Motion, dt: number) {
+    this.t += dt;
+    const over = sim.over !== null;
+    if (over) { this.endT += dt; this.coast += this.coastV * dt; this.coastV = Math.max(0, this.coastV - (sim.over === 'finish' ? 6.5 : 7) * dt); }
+    const d = sim.d + this.coast;
+    this.moveRider(sim, motion, d, dt);
+    this.moveYeti(sim, d);
+    this.moveProps(sim, d, dt);
+    this.moveCamera(sim, d, dt);
+    this.world.update(this.cam.position, d);
+    this.snow.update(this.cam.position, this.t);
+    this.spray.update(dt);
+    for (const c of this.thrown) {
+      c.life -= dt; c.v.y -= 11 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += 9 * dt; c.m.rotation.z += 6 * dt;
+      if (c.life <= 0) this.scene.remove(c.m);
+    }
+    this.thrown = this.thrown.filter((c) => c.life > 0);
+
+    this.sunlight.target.position.copy(this.rider.position).add(new THREE.Vector3(0, 0, -14));
+    this.sunlight.position.copy(this.sunlight.target.position).add(new THREE.Vector3(-26, 40, -30));
+
+    const r = this.renderer;
+    r.shadowMap.needsUpdate = r.shadowMap.enabled;
+    const mirror = this.shot === 'ride' && !over ? this.mirrorBox : null;
+    if (mirror) {
+      this.yeti.visible = true; this.rider.visible = false; this.track.mesh.visible = true;
+      this.aimMirror(sim);
+      r.setRenderTarget(this.mirrorRT); r.clear(); r.render(this.scene, this.mirrorCam); r.setRenderTarget(null);
+      this.rider.visible = true;
+      // Behind the chase camera there is nothing to see; up close he steps into the picture.
+      this.yeti.visible = sim.gap < 4.5;
+    }
+    r.setViewport(0, 0, this.w, this.h);
+    r.clear(); r.render(this.scene, this.cam);
+    if (mirror) {
+      r.setViewport(mirror.x, mirror.y, mirror.w, mirror.h);
+      r.render(this.mirrorScene, this.flatCam);
+      r.setViewport(0, 0, this.w, this.h);
+    }
+    this.yeti.visible = true;
+  }
+
+  /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times. */
+  adapt(dt: number) {
+    if (this.fixedRatio || dt > 0.25) return;
+    this.slowT += dt;
+    if (++this.slowN < 50) return;
+    const avg = this.slowT / this.slowN;
+    this.slowT = this.slowN = 0;
+    if (avg < 0.0235) return;
+    if (this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.resize(); }
+    else if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false; this.sunlight.castShadow = false;
+    } else if (this.ratio > 0.7) { this.ratio = 0.7; this.resize(); }
+  }
+  get quality() { return `${this.ratio.toFixed(2)}x${this.renderer.shadowMap.enabled ? '' : ' bez cieni'}`; }
+
+  private moveRider(sim: Sim, m: Motion, d: number, dt: number) {
+    const r = this.rider, x = sim.x;
+    // The rules treat a kicker as a point, so ride up its surface here.
+    if (!sim.air) {
+      const ramp = this.props.find((p) => p.item.kind === 'ramp' && d > p.item.d - 5 && d <= p.item.d && Math.abs(x - p.item.x) < 1.9);
+      this.lift = ramp ? kicker(d - ramp.item.d + 5) : damp(this.lift, 0, 14, dt);
+    } else this.lift = damp(this.lift, 0, 1.6, dt);
+    place(d, x, sim.h + this.lift, r.position);
+    const heading = (centre(d + 1) - centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
+    r.rotation.set(slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
+
+    const down = sim.crashT > 0, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
+    r.spin.rotation.set(0, 0, 0);
+    if (down) r.spin.rotation.x = -Math.PI * 2 * tumble;
+    if (sim.trick) {
+      const p = smoothstep(sim.trick.p, 0, 1) * Math.PI * 2;
+      if (sim.trick.name === 'flip') r.spin.rotation.x = p; else r.spin.rotation.y = -p;
+    }
+    const tuck = sim.trick?.name === 'flip' ? 0.7 : sim.air ? 0.35 : 0;
+    r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? 1 : sim.over === 'caught' ? Math.min(1, this.endT * 2) : 0);
+
+    const ride = this.shot === 'ride' || this.shot === 'end';
+    if (!ride) return;
+    const speed = sim.over ? this.coastV : sim.speed, carve = Math.abs(sim.over ? 0 : sim.lean);
+    this.track.add(d, sim.air || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => place(d, x + dx, 0.04));
+    if (!sim.air && speed > 3 && (carve > 0.25 || Math.random() < 0.3)) {
+      const tail = place(d - 0.7, x, 0.05);
+      this.spray.emit(tail, new THREE.Vector3(-Math.sign(sim.lean) * carve * 4.5, 1.2 + carve * 2, -speed * 0.45), 0.8 + carve, carve > 0.25 ? 2 + Math.round(carve * 3) : 1);
+    }
+  }
+
+  private moveYeti(sim: Sim, d: number) {
+    const y = this.yeti;
+    this.roarT = Math.max(0, this.roarT - 1 / 60);
+    if (this.shot === 'menu' || this.shot === 'intro') {
+      // Waiting by the hut door, bib on, fork ready.
+      const k = this.shot === 'intro' ? smoothstep(this.intro, 0.62, 1) : 0;
+      place(lerp(-7, -26, k), lerp(-7.6, 0, k), 0, y.position); y.rotation.y = lerp(-0.35, 0, k);
+      y.animate(this.t, this.shot === 'intro' ? (k > 0.3 ? 'run' : this.intro > 0.12 ? 'roar' : 'stand') : 'stand');
+      return;
+    }
+    if (sim.over) {
+      const stop = sim.over === 'finish' ? LENGTH - 7 : d - 0.4;
+      const from = sim.d - sim.gap, at = Math.min(stop, from + this.endT * (sim.over === 'finish' ? 20 : 9)), there = at >= stop - 0.05;
+      const side = sim.over === 'finish' ? 0 : lerp(0, sim.x > 0 ? -2.3 : 2.3, smoothstep(this.endT, 0, 0.8));
+      place(at, lerp(this.path[0] ?? 0, sim.x, sim.over === 'finish' ? 0 : 1) + side, 0, y.position);
+      y.rotation.y = there && sim.over === 'caught' ? damp(y.rotation.y, Math.sign(side) * 0.9, 5, 1 / 60) : 0;
+      y.animate(this.t, !there ? 'run' : sim.over === 'caught' && this.endT > 1.9 ? 'eat' : 'roar');
+      return;
+    }
+    // Follows the rider's own line, one gap behind.
+    const i = Math.floor(sim.d / 2);
+    for (let k = this.path.length; k <= i; k++) this.path.push(sim.x);
+    const x = this.path[clamp(Math.floor(sim.yetiD / 2), 0, i)] ?? 0;
+    const beside = (1 - smoothstep(sim.gap, 3, 9)) * (sim.x > 0 ? -2.2 : 2.2);
+    const at = place(sim.yetiD, x + beside), k = this.snap ? 1 : 0.2;
+    y.position.set(lerp(y.position.x, at.x, k), at.y, at.z); y.rotation.y = 0;
+    y.animate(this.t, sim.yetiEatT > 0 ? 'eat' : this.roarT > 0 ? 'roar' : 'run');
+  }
+
+  private moveProps(sim: Sim, d: number, dt: number) {
+    for (const p of this.props) {
+      const o = p.item;
+      p.obj.visible = o.d > d - 70 && o.d < d + 215;
+      if (!p.obj.visible || o.kind !== 'sheep') continue;
+      if (o.hit) p.flung += dt;
+      const f = p.flung, hop = f ? Math.max(0, 7 * f - 6 * f * f) : Math.abs(Math.sin(this.t * 7 + o.seed * 9)) * 0.22;
+      place(o.d, o.x, hop, p.obj.position);
+      p.obj.rotation.set(slope(o.d, o.x), o.v > 0 ? 0 : Math.PI, f && hop > 0 ? f * 9 : 0, 'YXZ');
+    }
+    let n = 0;
+    const q = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3(1.15, 1.15, 1.15), pos = new THREE.Vector3();
+    for (const o of sim.items) {
+      if (o.kind !== 'cheese' || o.hit || o.d < d - 9 || o.d > d + 150 || n >= 90) continue;
+      q.setFromEuler(new THREE.Euler(0, this.t * 2.6 + o.d, 0.5));
+      this.cheeses.setMatrixAt(n++, m.compose(place(o.d, o.x, o.h + 0.95 + Math.sin(this.t * 3 + o.d) * 0.1, pos), q, s));
+    }
+    this.cheeses.count = n; this.cheeses.instanceMatrix.needsUpdate = true;
+  }
+
+  private moveCamera(sim: Sim, d: number, dt: number) {
+    const tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75; // 1 on an upright phone
+    const pos = new THREE.Vector3(), at = new THREE.Vector3();
+    let fov = 58;
+    const chase = () => {
+      const back = 6.6 + tall * 3.2, wide = HALF_WIDTH - 1.5;
+      this.camX = this.snap ? sim.x * 0.8 : damp(this.camX, clamp(sim.x * 0.8, -wide, wide), 5, dt);
+      place(d - back, this.camX, 2.5 + tall * 1.3, pos);
+      pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4) + (sim.h + this.lift) * 0.25;
+      place(d + 13, this.camX * 0.75 + sim.x * 0.15, 0.9, at);
+      at.y += (sim.h + this.lift) * 0.4;
+      fov = lerp(60, 74, tall) + clamp((sim.speed - 18) * 0.9, 0, 9);
+    };
+    let ease = 1;
+    if (this.shot === 'menu') {
+      const a = Math.sin(this.t * 0.12) * 0.16;
+      place(9.5 + tall * 3, 4.6 - tall * 3.5 + a * 9, 1.9, pos); place(-6, lerp(1.2, -2.4, tall), 2.3 - tall * 1.2, at); fov = lerp(48, 62, tall);
+    } else if (this.shot === 'intro') {
+      const k = smoothstep(this.intro, 0.5, 0.95);
+      chase();
+      const p2 = place(1.5, -5.4, 2.1), a2 = place(-7, -7.6, 2.4), swing = Math.sin(k * Math.PI);
+      const f2 = lerp(42, 58, tall);
+      pos.lerpVectors(p2, pos, k); pos.x += swing * 4; pos.y += swing * 1.2;
+      at.lerpVectors(a2, at, k); at.x += swing * 7; fov = lerp(f2, fov, k);
+    } else if (this.shot === 'end') {
+      const k = smoothstep(this.endT, 0, 2.2), a = lerp(0, sim.over === 'finish' ? 2.7 : 3.5, k) + this.endT * 0.05, R = lerp(7, 5.6, k) + tall * 2.5;
+      const c = this.rider.position;
+      pos.set(c.x + Math.sin(a) * R, c.y + lerp(2.8, 1.7, k), c.z + Math.cos(a) * R);
+      const floor = place(-pos.z, pos.x - centre(-pos.z)).y + 1;
+      pos.y = Math.max(pos.y, floor); at.copy(c); at.y += 1.3 - tall * 0.5; fov = lerp(60, 52 + tall * 14, k); ease = this.snap ? 1 : 1 - Math.exp(-7 * dt);
+    } else chase();
+    if (this.snap) { this.camPos.copy(pos); this.camAt.copy(at); this.snap = false; }
+    this.camPos.lerp(pos, ease); this.camAt.lerp(at, ease);
+    this.shake = damp(this.shake, 0, 6, dt);
+    this.cam.position.copy(this.camPos);
+    this.cam.position.y += Math.sin(this.t * 61) * this.shake * 0.35; this.cam.position.x += Math.sin(this.t * 47) * this.shake * 0.25;
+    this.cam.up.set(this.shot === 'ride' ? sim.lean * 0.045 : 0, 1, 0);
+    this.cam.lookAt(this.camAt);
+    if (Math.abs(this.cam.fov - fov) > 0.01) this.cam.fov = this.shot === 'ride' ? damp(this.cam.fov, fov, 4, dt) : fov;
+    this.cam.updateProjectionMatrix();
+  }
+
+  private aimMirror(sim: Sim) {
+    const c = this.mirrorCam, y = this.yeti.position, r = this.rider.position;
+    c.position.set(lerp(r.x, y.x, 0.35), r.y + 3 + (sim.air ? 0 : 0.2), r.z + 0.4);
+    c.lookAt(lerp(r.x, y.x, 0.8), y.y + 1.7, y.z);
+    // Zooms with distance so he is always readable, and still grows as he closes in.
+    const dist = c.position.distanceTo(y);
+    c.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(lerp(3.6, 4.1, clamp(dist / 45, 0, 1)) / dist)), 9, 62);
+    c.near = clamp(sim.gap * 0.5, 0.5, 7); // a log just passed would fill the mirror
+    c.updateProjectionMatrix();
+  }
+}

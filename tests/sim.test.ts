@@ -1,32 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { bot, none } from '../dev/bot';
 import { Controls, Sim } from '../src/games/yeti-run/sim';
-
-const none: Controls = { lean: 0, crouch: 0, jumps: 0, armsUp: false, armsWide: false, oneArmUp: false };
-
-/** Sees 40 m ahead and reacts `lag` seconds late, like a player behind a camera. */
-export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { throws: true }): Controls {
-  const c = { ...none, jumps: state.jumps };
-  let goal = 0;
-  const ahead = s.items.filter((o) => !o.passed && o.d > s.d && o.d < s.d + 34);
-  const hard = ahead.filter((o) => o.kind === 'tree' || o.kind === 'rock' || o.kind === 'sheep');
-  const near = hard.filter((o) => o.d < (hard[0]?.d ?? 0) + 6);
-  let best = 1e9;
-  for (let x = -8; x <= 8; x += 0.5) {
-    const clear = near.reduce((a, o) => Math.min(a, Math.abs(x - (o.x + o.v * (o.d - s.d) / s.speed))), 9);
-    const treat = ahead.find((o) => o.kind === 'cheese' || o.kind === 'ramp');
-    const cost = (clear < 2 ? (2 - clear) * 100 : 0) + Math.abs(x - s.x) + (treat ? Math.abs(x - treat.x) * 0.8 : Math.abs(x) * 0.2);
-    if (cost < best) { best = cost; goal = x; }
-  }
-  c.lean = Math.max(-1, Math.min(1, (goal - s.x) * 0.5));
-  for (const o of ahead) {
-    const eta = (o.d - s.d) / s.speed;
-    if (o.kind === 'log' && eta < 0.42 && state.armed !== o) { state.armed = o; c.jumps = ++state.jumps; }
-    if (o.kind === 'arch' && eta < 0.5) c.crouch = 1;
-  }
-  c.armsUp = s.air && s.h > 0.5;
-  c.oneArmUp = opts.throws && !s.air && s.cheese >= 5 && s.gap < 25;
-  return c;
-}
 
 const play = (seed: number, drive: (s: Sim) => Controls) => {
   const s = new Sim(seed);

@@ -1,0 +1,29 @@
+import { idleMotion } from '../src/engine/motion';
+import { Sim } from '../src/games/yeti-run/sim';
+import { Shot, YetiView } from '../src/games/yeti-run/view';
+import { bot, none } from './bot';
+
+const q = new URLSearchParams(location.search), num = (k: string, v: number) => Number(q.get(k) ?? v);
+const v = new YetiView(document.querySelector('#c')!, document.querySelector('#m')!, 1);
+const sim = new Sim(num('seed', 7)), st = { jumps: 0 }, m = idleMotion();
+v.reset(sim); v.shot = (q.get('shot') as Shot) ?? 'ride'; v.intro = num('intro', 0);
+const real = v.renderer.render.bind(v.renderer);
+let draw = false;
+v.renderer.render = (...a) => { if (draw) real(...a); };
+const until: Record<string, () => boolean> = {
+  air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.6, trick: () => (sim.trick?.p ?? 0) > 0.35,
+  eat: () => sim.yetiEatT > 0 && sim.yetiEatT < 0.8, close: () => sim.gap < num('gap', 9), over: () => sim.over !== null,
+};
+const stop = until[q.get('until') ?? ''] ?? (() => true);
+let extra = num('after', 0);
+for (let i = 0; i < 20000; i++) {
+  if (sim.d >= num('d', 0) && stop()) { if (sim.over) v.shot = 'end'; if ((extra -= 1 / 60) < 0) break; }
+  const c = q.has('idle') ? none : bot(sim, st);
+  if (v.shot === 'ride') sim.step(1 / 60, c);
+  if (c.armsUp) m.left = m.right = { upper: { x: 0, y: 1 }, lower: { x: 0, y: 1 } }; else Object.assign(m, { left: idleMotion().left, right: idleMotion().right });
+  sim.events.splice(0).forEach((e) => v.handle(e, sim));
+  v.render(sim, m, 1 / 60);
+}
+draw = true; v.render(sim, m, 1 / 60); await new Promise(requestAnimationFrame); v.render(sim, m, 1 / 60);
+console.log('d', sim.d.toFixed(0), 'gap', sim.gap.toFixed(1), 'tri', v.renderer.info.render.triangles, 'calls', v.renderer.info.render.calls);
+document.title = 'ok';

@@ -57,7 +57,7 @@ Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a 
 ## Etapy
 
 - [x] 1. Rozpoznawanie ruchu, zasady i trasa Yeti Run, testy z botem
-- [ ] 2. Widok 3D: teren, niebo, kamera, lusterko, śnieg (modele i dźwięk są napisane, ale niesprawdzone)
+- [x] 2. Widok 3D: teren, niebo, kamera, lusterko, śnieg, ślad deski
 - [ ] 3. Ekrany: start, kalibracja, menu, wynik, pauza
 - [ ] 4. Publikacja na GitHub Pages
 - [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości

@@ -3,7 +3,7 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
-import { measured } from './hill';
+import { HILLS, Hill } from './hill';
 import { JumpEvent, JumpSim, ROUNDS } from './sim';
 import { JumpView } from './view';
 
@@ -13,16 +13,31 @@ export class SkiJump implements Game {
   readonly id = 'jump';
   sim = new JumpSim(1);
   outcome: Outcome | null = null;
-  private view: JumpView;
+  private view!: JumpView;
   private ticked = false;
 
-  constructor(stage: Stage, private audio: Audio, private seed?: number) { this.view = new JumpView(stage); }
+  /** Built when first needed: each hill is a lot of snow. */
+  private views = new Map<Hill, JumpView>();
+  private hill = HILLS.big;
+
+  constructor(private stage: Stage, private audio: Audio, private seed?: number) {}
+
+  /** Chooses the hill for the next contest. */
+  pick(id: keyof typeof HILLS) {
+    this.hill = HILLS[id];
+    let v = this.views.get(this.hill);
+    if (!v) this.views.set(this.hill, v = new JumpView(this.stage, this.hill));
+    v.eyes = this.eyes; return this.view = v;
+  }
+  private eyes = false;
+  setEyes(on: boolean) { this.eyes = on; this.views.forEach((v) => { v.eyes = on; }); }
+  get record() { return this.hill === HILLS.big ? 'jump' : 'fly'; }
 
   get active() { return !this.sim.over; }
   resized() { this.view.resized(); }
 
   begin() {
-    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6));
+    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6), this.hill);
     this.outcome = null; this.ticked = false; $('#notes').hidden = true; big('');
     this.hud();
   }
@@ -45,8 +60,9 @@ export class SkiJump implements Game {
     if (sim.phase === 'gate') return ['crouch', 'Przysiądź, żeby ruszyć', sim.t > 1];
     if (sim.phase === 'run') return sim.toLip < 0.62 ? ['jump', 'Wybij się!', true] : ['crouch', 'Nisko! Czekaj na próg'];
     if (sim.phase !== 'fly') return null;
-    if (sim.height < 7 && sim.t > 1.1 && sim.vy < 0) return ['crouch', 'Lądowanie: przysiądź!', true];
-    if (Math.abs(sim.tilt) > 0.22) return ['lean', sim.tilt > 0 ? 'Przechyl się w lewo' : 'Przechyl się w prawo', Math.abs(sim.tilt) > 0.5];
+    if (sim.toGround < 1.15 && sim.t > 1.2) return ['lunge', 'Telemark: wykrok, ręce na boki!', true];
+    if (Math.abs(sim.tilt) > 0.5) return ['flap', 'Machaj rękami!', true];
+    if (Math.abs(sim.tilt) > 0.22) return ['lean', sim.tilt > 0 ? 'Przechyl się w lewo' : 'Przechyl się w prawo'];
     return sim.wide < 0.5 || first ? ['wide', 'Ręce szeroko: leć!'] : null;
   }
 
@@ -57,10 +73,12 @@ export class SkiJump implements Game {
     else if (e === 'takeoff') {
       audio.jump();
       if (sim.push !== null) pop(sim.push > 0.9 ? 'Idealne wybicie!' : sim.push > 0.6 ? 'Dobre wybicie' : 'Słabe wybicie', sim.push > 0.9 ? 'gold' : '');
-    } else if (e === 'early') pop('Za wcześnie!', 'bad');
+    } else if (e === 'early') { audio.jump(); pop('Za wcześnie!', 'bad'); }
+    else if (e === 'touchdown') { audio.land(); pop('Z powrotem na tor', 'bad'); }
+    else if (e === 'flap') audio.throwIt();
     else if (e === 'missed') pop('Bez wybicia!', 'bad');
     else if (e === 'gust') { audio.near(); }
-    else if (e === 'land') { audio.land(); audio.crowd(Math.min(1, sim.last!.length / 125)); pop(sim.last!.telemark ? 'Telemark!' : 'Lądowanie na dwie nogi', sim.last!.telemark ? 'gold' : ''); big(num(sim.last!.length, 1) + ' m'); }
+    else if (e === 'land') { audio.land(); audio.crowd(Math.min(1, sim.last!.length / sim.hill.k / 1.1)); const k = sim.last!.telemark; pop(k === 1 ? 'Telemark!' : k ? 'Prawie telemark' : 'Lądowanie na dwie nogi', k === 1 ? 'gold' : ''); big(num(sim.last!.length, 1) + ' m'); }
     else if (e === 'fall') { audio.crash(); pop('Gleba!', 'bad'); big(num(sim.last!.length, 1) + ' m'); }
     else if (e === 'scores') {
       big(''); audio.select();
@@ -89,7 +107,7 @@ export class SkiJump implements Game {
     text('#jRound', `Skok ${Math.min(ROUNDS, sim.round + (sim.phase === 'slide' || sim.phase === 'scores' ? 0 : 1))} z ${ROUNDS}`);
     text('#jTotal', num(sim.total));
     const landed = sim.phase === 'slide' || sim.phase === 'scores' || sim.over;
-    text('#jSpeed', landed ? num(sim.last!.length, 1) : fly ? num(measured(sim.s)) : num(sim.speed * 3.6)); text('#jUnit', landed || fly ? 'metrów' : 'km/h');
+    text('#jSpeed', landed ? num(sim.last!.length, 1) : fly ? num(sim.hill.measured(sim.s)) : num(sim.speed * 3.6)); text('#jUnit', landed || fly ? 'metrów' : 'km/h');
     $('#balance').style.opacity = fly ? '1' : '0';
     $('#balance i').style.left = `${50 + sim.tilt * 46}%`; $('#balance i').className = Math.abs(sim.tilt) > 0.6 ? 'bad' : '';
     text('#wind', fly && Math.abs(sim.wind) > 0.2 ? (sim.wind > 0 ? 'wiatr →' : '← wiatr') : '');

@@ -49,12 +49,16 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 | Ruch gracza | W grze |
 |---|---|
 | Przysiad | Start i niska pozycja na rozbiegu (szybciej) |
-| Podskok lub wyprostowanie na progu | Wybicie, liczy się moment |
+| Podskok lub wyprostowanie na progu | Wybicie, liczy się moment. Za wczesne naprawdę odrywa skoczka od toru: traci prędkość, a przy dużym pośpiechu spada na tor i może spróbować jeszcze raz |
 | Ręce szeroko w locie | Dłuższy lot |
-| Przechył ciała | Równowaga przy podmuchach wiatru |
-| Przysiad tuż przed ziemią | Telemark, wyższe noty |
+| Przechył ciała lub rąk | Równowaga przy podmuchach wiatru |
+| Machanie rękami | Ratuje równowagę i lekko podnosi, z każdym machnięciem słabiej; powyżej 3 machnięć sędziowie odejmują noty |
+| Wykrok jedną nogą tuż przed ziemią (albo przysiad z rękami na boki, gdy nie widać stóp) | Telemark, pełne noty |
+| Sam przysiad | Prawie telemark, połowa premii |
 
-**Zasady:** 3 skoki, suma punktów za odległość (K-110) i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek.
+**Skocznie:** duża (K-110, nocą) i mamut do lotów (K-200, w dzień, loty ponad 200 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
+
+**Zasady:** 3 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek.
 
 ## Gra 3: Last Chance Keeper
 

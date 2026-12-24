@@ -18,7 +18,7 @@ body { font: 500 var(--u)/1.3 'Barlow Condensed', 'Arial Narrow', sans-serif; co
 main { position: fixed; inset: 0; pointer-events: none; }
 section { display: none; position: absolute; pointer-events: auto; }
 body[data-state=title] [data-screen=title], body[data-state=loading] [data-screen=loading], body[data-state=calibrate] [data-screen=calibrate],
-body[data-state=menu] [data-screen=menu], body[data-state=pause] [data-screen=pause], body[data-state=result] [data-screen=result] { display: flex; }
+body[data-state=menu] [data-screen=menu], body[data-state=hills] [data-screen=hills], body[data-state=pause] [data-screen=pause], body[data-state=result] [data-screen=result] { display: flex; }
 .panel {
   flex-direction: column; gap: calc(var(--u) * .7); left: max(var(--l), 5vw); top: 50%; translate: 0 -50%;
   width: min(calc(var(--u) * 21), 46vw); max-height: calc(100% - var(--t) - var(--b)); overflow: auto;
@@ -115,6 +115,8 @@ body[data-game=jump][data-state=play]:has(#notes:not([hidden])) :is(#cam, #pause
 .you { background: var(--cheese); padding: 0 .4em; margin: 0 -.4em; font-weight: 700; }
 main button.two { background: #5b3b9a; } main button.two:is(:hover, .aim) { background: #4a2d84; }
 
+main button.sky { background: #1d6fb8; } main button.sky:is(:hover, .aim) { background: #155a99; }
+
 /* Hand pointer */
 #hand { position: fixed; left: 0; top: 0; width: 84px; margin: -42px; opacity: 0; pointer-events: none; }
 #hand svg { display: block; rotate: -90deg; }
@@ -127,7 +129,7 @@ main button.two { background: #5b3b9a; } main button.two:is(:hover, .aim) { back
 }
 @media (max-aspect-ratio: 1/1) {
   .panel { left: 50%; top: auto; bottom: calc(var(--b) + 4px); translate: -50%; width: min(94vw, 34rem); max-height: 74%; }
-  body:is([data-state=menu], [data-state=pause], [data-state=result], [data-state=loading]) #cam { bottom: auto; top: var(--t); }
+  body:is([data-state=menu], [data-state=hills], [data-state=pause], [data-state=result], [data-state=loading]) #cam { bottom: auto; top: var(--t); }
   body[data-state=pause] #cam { top: auto; bottom: 62%; }
   body[data-state=calibrate] #cam { top: calc(var(--t) + 8px); }
 }

@@ -337,6 +337,11 @@ export class Rider extends THREE.Group {
 
 /** Ski jumper's body positions. */
 export class Jumper extends Rider {
+  /** Where the eyes are in the world. */
+  eye(out: THREE.Vector3) { return this.head.localToWorld(out.set(0, 0.24, -0.16)); }
+  /** Seen from inside, the head would be in the way. */
+  show(head: boolean) { this.head.visible = head; }
+
   /** tuck: crouched on the in-run. fly: leaning out over the skis. telemark: one foot forward on landing. */
   jump(tuck: number, fly: number, telemark: number, tilt: number, left: Arm, right: Arm, t: number) {
     const c = Math.max(tuck, telemark * 0.5);

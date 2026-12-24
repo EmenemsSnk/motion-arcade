@@ -68,6 +68,24 @@ describe('motion', () => {
     expect(o.cursor).not.toBeNull();
     expect(run(0.5, () => ({})).cursor).toBeNull();
   });
+  it('counts wing beats, but not raising the arms once', () => {
+    const { m, run } = rig();
+    run(0.5, (u) => ({ wide: u })); run(1, () => ({ wide: 1 }));
+    expect(m.motion.flaps).toBe(0);
+    run(2, (u) => ({ wide: 0.65 + 0.5 * Math.cos(u * Math.PI * 8) }));
+    expect(m.motion.flaps).toBeGreaterThanOrEqual(3); expect(m.motion.flaps).toBeLessThanOrEqual(5);
+  });
+  it('sees a foot put forward, not a squat', () => {
+    const { m, run } = rig();
+    run(0.6, () => ({ crouch: 1 })); expect(m.motion.lunge).toBeLessThan(0.2);
+    run(0.5, () => ({ crouch: 0.4, lunge: 1 })); expect(m.motion.lunge).toBeGreaterThan(0.7);
+  });
+  it('knows where the hands are', () => {
+    const { m, run } = rig();
+    run(0.6, () => ({ wide: 1 })); expect(m.motion.handR.x).toBeGreaterThan(1.7); expect(m.motion.handL.x).toBeLessThan(-1.7);
+    run(0.6, () => ({ up: 1 })); expect(m.motion.handR.y).toBeGreaterThan(1.2);
+    run(0.6, () => ({ lean: 1, wide: 1 })); expect(m.motion.handR.x).toBeGreaterThan(2.1);
+  });
   it('reports when the player leaves', () => {
     const { m } = rig();
     m.update(null, 1, 100);

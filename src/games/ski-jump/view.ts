@@ -6,12 +6,11 @@ import type { Stage } from '../../engine/stage';
 import { mulberry } from '../yeti-run/course';
 import { Snowfall, Spray } from '../yeti-run/fx';
 import { Jumper, Yeti, makeHut, makeSheep, softMat, treeGeometry, treeGeometryFar, treeMat } from '../yeti-run/models';
-import { NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
-import { END, GATE, K, WIDTH, angleAt, atLength, landing, surface, terrain, track } from './hill';
+import { DAY, NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
+import type { Hill } from './hill';
 import type { JumpEvent, JumpSim } from './sim';
 
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
-const at = (x: number, s: number, h = 0) => new THREE.Vector3(x, terrain(x, s) + h, -s);
 const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
 
 function board(text: string, bg: string, w = 256, h = 128) {
@@ -24,13 +23,16 @@ function board(text: string, bg: string, w = 256, h = 128) {
 }
 
 /** Everything that never moves: hill, track, forest, stands. */
-function scenery() {
+function scenery(hill: Hill) {
+  const { gate: GATE, end: END, k: K, width: WIDTH } = hill, { out: [OUT], marks, step, night } = hill.shape;
+  const track = (s: number) => hill.track(s), landing = (s: number) => hill.landing(s), terrain = (x: number, s: number) => hill.terrain(x, s);
+  const at = (x: number, s: number, h = 0) => new THREE.Vector3(x, terrain(x, s) + h, -s);
   const g = new THREE.Group();
   const cols = [0, 2, 4, 6, 8, 10, WIDTH + 1, 14, 17, 21, 27, 35, 48, 66, 90], xs = [...cols.slice(1).reverse().map((v) => -v), ...cols];
-  const snowM = snowMaterial(WIDTH, 17);
-  const S0 = GATE - 40, ROW = 3;
-  for (let part = 0; part < 4; part++) { // four pieces, so the unseen ones are skipped
-    const len = (END - S0) / 4, rows = Math.ceil(len / ROW) + 1, n = xs.length;
+  const snowM = snowMaterial(WIDTH, night ? WIDTH + 6 : 0);
+  const S0 = GATE - 40, ROW = 3, PARTS = Math.round((END - S0) / 115);
+  for (let part = 0; part < PARTS; part++) { // in pieces, so the unseen ones are skipped
+    const len = (END - S0) / PARTS, rows = Math.ceil(len / ROW) + 1, n = xs.length;
     const pos: number[] = [], col: number[] = [], side: number[] = [], idx: number[] = [], c = new THREE.Color();
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) {
       const s = S0 + part * len + Math.min(len, r * ROW), x = xs[k], p = at(x, s), inside = Math.abs(x) <= WIDTH;
@@ -73,30 +75,31 @@ function scenery() {
 
   // Distance lines and their boards
   const line = (m: number, color: number, w: number) => {
-    const s = atLength(m), q = new THREE.PlaneGeometry(WIDTH * 2, w); q.rotateX(-Math.PI / 2 - angleAt(s));
+    const s = hill.atLength(m), q = new THREE.PlaneGeometry(WIDTH * 2, w); q.rotateX(-Math.PI / 2 - hill.angleAt(s));
     const o = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     o.position.set(0, landing(s) + 0.07, -s); g.add(o);
   };
-  for (let m = 60; m <= 140; m += 10) if (m !== K) line(m, 0x7f9bea, 0.35);
+  for (let m = marks[0]; m <= marks[marks.length - 1]; m += step) if (m !== K) line(m, 0x7f9bea, 0.35);
   line(K, 0xe23d3d, 0.7);
-  for (const m of [60, 80, 100, K, 120, 140]) for (const x of [-1, 1]) {
-    const s = atLength(m), b = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.12), board(String(m), m === K ? '#e23d3d' : '#231d3a'));
-    b.position.copy(at(x * (WIDTH + 1.6), s, 1.1)); b.rotation.y = -x * 0.35; g.add(b);
+  for (const m of marks) for (const x of [-1, 1]) {
+    const s = hill.atLength(m), b = new THREE.Mesh(new THREE.BoxGeometry(K > 150 ? 4 : 2.6, K > 150 ? 2 : 1.3, 0.12), board(String(m), m === K ? '#e23d3d' : '#231d3a'));
+    b.position.copy(at(x * (WIDTH + 1.6), s, K > 150 ? 1.5 : 1.1)); b.rotation.y = -x * 0.35; g.add(b);
   }
 
   // Forest
   const rnd = mulberry(31), spots: THREE.Matrix4[][] = [[], []];
-  for (let i = 0; i < 520; i++) {
-    const s = S0 + rnd() * (END - S0 - 6), x = (rnd() < 0.5 ? -1 : 1) * (19 + rnd() ** 1.4 * 66), k = 0.9 + rnd() * 1.1;
-    if (s > 130 && s < 262 && Math.abs(x) < 40) continue;
+  for (let i = 0; i < (END - S0) * 1.12; i++) {
+    const s = S0 + rnd() * (END - S0 - 6), x = (rnd() < 0.5 ? -1 : 1) * (WIDTH + 8 + rnd() ** 1.4 * 66), k = 0.9 + rnd() * 1.1;
+    if (s > OUT + 26 && s < OUT + 158 && Math.abs(x) < 40) continue;
     spots[i % 5 < 2 ? 0 : 1].push(new THREE.Matrix4().compose(at(x, s, -0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(k, k * 1.15, k)));
   }
-  spots.forEach((l, i) => { const t = new THREE.InstancedMesh(i ? treeGeometryFar() : treeGeometry(), treeMat(), l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9))); }); t.castShadow = !i; g.add(t); });
+  spots.forEach((l, i) => { const t = new THREE.InstancedMesh(i ? treeGeometryFar() : treeGeometry(), treeMat(), l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(night ? clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9) : 1)); }); t.castShadow = !i; g.add(t); });
   // The far end closes with trees too
   const wall = new THREE.InstancedMesh(treeGeometryFar(), treeMat(), 46);
-  for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3))), wall.setColorAt(i, new THREE.Color().setScalar(0.22));
+  for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3))), wall.setColorAt(i, new THREE.Color().setScalar(night ? 0.22 : 1));
   g.add(wall);
 
+  if (night) {
   // Floodlights: masts with a glow, brightest thing in the picture
   const masts: THREE.BufferGeometry[] = [], heads: THREE.Vector3[] = [];
   for (let s = -84; s < END - 40; s += 46) for (const x of [-1, 1]) {
@@ -108,32 +111,36 @@ function scenery() {
   gr.addColorStop(0, '#fff'); gr.addColorStop(0.14, '#eef4ff'); gr.addColorStop(0.3, '#a9c4ff55'); gr.addColorStop(1, '#a9c4ff00'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64);
   const glow = new THREE.Points(new THREE.BufferGeometry().setFromPoints(heads), new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 11, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   glow.frustumCulled = false; g.add(glow);
+  }
 
   // Judges' tower: a hut on stilts beside the knoll
-  const jury = makeHut(); jury.scale.setScalar(0.62); jury.position.copy(at(WIDTH + 14, 92, 1.5)); jury.rotation.y = Math.PI / 2 - 0.2; g.add(jury);
+  const jury = makeHut(); jury.scale.setScalar(0.62); jury.position.copy(at(WIDTH + 14, OUT - 12, 1.5)); jury.rotation.y = Math.PI / 2 - 0.2; g.add(jury);
   return g;
 }
 
 export class JumpView {
+  /** Through the jumper's eyes instead of over the shoulder. */
+  eyes = false;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600);
   private man = new Jumper(true);
   private yeti = new Yeti();
   private sheep = makeSheep();
-  private lamps = lights(NIGHT, 26);
-  private sun = this.lamps.sun;
+  private lamps; private sun;
   private snow = new Snowfall();
   private spray = new Spray();
   private crowd: THREE.InstancedMesh;
   private fans: { p: THREE.Vector3; k: number }[] = [];
   private flags: THREE.Mesh[] = [];
   private t = 0; private cheer = 0; private shake = 0;
-  private tuck = 0; private fly = 0; private fall = 0;
+  private tuck = 0; private fly = 0; private fall = 0; private beat = 0;
   private pos = new THREE.Vector3(); private look = new THREE.Vector3(); private phase = ''; private phaseT = 0; private snap = true;
 
-  constructor(private stage: Stage) {
-    const s = this.scene; s.background = backdrop(stage.renderer, NIGHT); s.fog = new THREE.Fog(NIGHT.fog, 90, 460);
-    s.add(scenery(), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, this.lamps.fill, this.sun, this.sun.target);
+  constructor(private stage: Stage, private hill: Hill) {
+    const WIDTH = hill.width, OUT = hill.shape.out[0], weather = hill.shape.night ? NIGHT : DAY, at = (x: number, s: number) => new THREE.Vector3(x, hill.terrain(x, s), -s);
+    this.lamps = lights(weather, 26); this.sun = this.lamps.sun;
+    const s = this.scene; s.background = backdrop(stage.renderer, weather); s.fog = new THREE.Fog(weather.fog, 90, hill.shape.night ? 460 : 620);
+    s.add(scenery(hill), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, this.lamps.fill, this.sun, this.sun.target);
     // The crowd: hats, scarves and coats, bouncing when it goes well.
     const body = new THREE.CapsuleGeometry(0.34, 0.75, 3, 8), head = new THREE.SphereGeometry(0.27, 8, 6), hat = new THREE.ConeGeometry(0.29, 0.42, 8);
     const paint = (g: THREE.BufferGeometry, col: number, y: number) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); n.translate(0, y, 0); const k = new THREE.Color(col), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([k.r, k.g, k.b], i); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
@@ -142,16 +149,16 @@ export class JumpView {
       ...[-1, 1].map((k) => paint(new THREE.CapsuleGeometry(0.1, 0.62, 2, 6).rotateZ(-k * 0.5).translate(k * 0.48, 0, 0), 0xe8e0f0, 1.45))]), softMat, N);
     for (let i = 0; i < N; i++) {
       const side = i % 2 ? 1 : -1, row = Math.floor(rnd() * 5);
-      this.fans.push({ p: at(side * (WIDTH + 4 + row * 1.7), 138 + rnd() * 105, 0), k: rnd() * 6 }); this.crowd.setColorAt(i, colours[i % colours.length]);
+      this.fans.push({ p: at(side * (WIDTH + 4 + row * 1.7), OUT + 34 + rnd() * 105), k: rnd() * 6 }); this.crowd.setColorAt(i, colours[i % colours.length]);
     }
     this.crowd.frustumCulled = false; s.add(this.crowd);
     const pole = mat(0x6b4430);
     for (let i = 0; i < 10; i++) for (const side of [-1, 1]) {
-      const p = at(side * (WIDTH + 2.4), 134 + i * 12), stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 5), pole); stick.position.copy(p).y += 2; s.add(stick);
+      const p = at(side * (WIDTH + 2.4), OUT + 30 + i * 12), stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 5), pole); stick.position.copy(p).y += 2; s.add(stick);
       const f = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1).translate(0.85, 0, 0), new THREE.MeshStandardMaterial({ color: [0xe23d3d, 0xfff6e6, 0xffc93c, 0x18c2b2][i % 4], side: THREE.DoubleSide })); f.position.copy(p).y += 3.5; s.add(f); this.flags.push(f);
     }
-    this.yeti.scale.setScalar(1.15); this.yeti.position.copy(at(-WIDTH - 2.6, 118)); this.yeti.rotation.y = -2.2;
-    this.sheep.position.copy(at(-WIDTH - 5.4, 121)); this.sheep.rotation.y = 0.6;
+    this.yeti.scale.setScalar(1.15); this.yeti.position.copy(at(-WIDTH - 2.6, OUT + 14)); this.yeti.rotation.y = -2.2;
+    this.sheep.position.copy(at(-WIDTH - 5.4, OUT + 17)); this.sheep.rotation.y = 0.6;
     this.resized();
   }
 
@@ -161,8 +168,10 @@ export class JumpView {
     const p = this.man.position;
     if (e === 'land' || e === 'fall') {
       this.spray.emit(p, new THREE.Vector3(0, 3, -sim.speed * 0.5), e === 'fall' ? 6 : 3.5, e === 'fall' ? 140 : 70);
-      this.shake = e === 'fall' ? 0.8 : 0.3; this.cheer = e === 'fall' ? 0 : clamp((sim.last!.length - 70) / 45, 0.2, 1);
-    } else if (e === 'takeoff') this.spray.emit(p, new THREE.Vector3(0, 1.5, -sim.speed * 0.4), 2, 26);
+      this.shake = e === 'fall' ? 0.8 : 0.3; this.cheer = e === 'fall' ? 0 : clamp((sim.last!.length / this.hill.k - 0.64) / 0.4, 0.2, 1);
+    } else if (e === 'flap') this.beat = 1;
+    else if (e === 'touchdown') { this.spray.emit(p, new THREE.Vector3(0, 1.5, -sim.speed * 0.4), 2.5, 40); this.shake = 0.35; }
+    else if (e === 'takeoff') this.spray.emit(p, new THREE.Vector3(0, 1.5, -sim.speed * 0.4), 2, 26);
   }
 
   render(sim: JumpSim, m: Motion, dt: number) {
@@ -174,7 +183,8 @@ export class JumpView {
     this.fly = damp(this.fly, air && sim.telemark < 0.5 ? 1 : 0, 6, dt);
     this.fall = down?.fell ? Math.min(1, this.fall + dt * 0.9) : 0;
     const man = this.man; man.position.set(0, sim.y, -sim.s);
-    man.rotation.x = air ? damp(man.rotation.x, clamp(Math.atan2(sim.vy, sim.vs) * 0.75, -0.6, 0.1), 5, dt) : -angleAt(sim.s);
+    man.rotation.x = air ? damp(man.rotation.x, clamp(Math.atan2(sim.vy, sim.vs) * 0.75, -0.6, 0.1), 5, dt) : -this.hill.angleAt(sim.s);
+    if (sim.hop > 0) man.rotation.x += 0.14;
     man.jump(this.tuck, this.fly, sim.telemark, sim.tilt, m.left, m.right, this.t);
     if (this.fall > 0) { // tumbles, then sits up
       man.spin.rotation.x = -Math.PI * 4 * smoothstep(this.fall, 0, 0.9); man.spin.rotation.z = 0;
@@ -187,8 +197,10 @@ export class JumpView {
     this.crowd.instanceMatrix.needsUpdate = true;
     this.flags.forEach((f, i) => { f.rotation.y = Math.sin(this.t * 3 + i) * 0.35 + (sim.wind > 0 ? 0 : Math.PI); });
     this.yeti.animate(this.t, this.cheer > 0.25 ? 'roar' : down?.fell ? 'eat' : 'stand');
-    this.sheep.position.y = terrain(this.sheep.position.x, 121) + Math.abs(Math.sin(this.t * 7)) * this.cheer * 0.8;
+    this.sheep.position.y = this.hill.terrain(this.sheep.position.x, this.hill.shape.out[0] + 17) + Math.abs(Math.sin(this.t * 7)) * this.cheer * 0.8;
 
+    // Flapping shows on the body too.
+    this.beat = damp(this.beat, 0, 7, dt); man.position.y += Math.sin(this.beat * Math.PI) * 0.12;
     this.camera(sim, dt);
     this.snow.update(this.cam.position, this.t); this.spray.update(dt);
     this.sun.target.position.copy(man.position); this.sun.position.copy(man.position).add(this.lamps.offset); this.sun.castShadow = this.stage.shadows;
@@ -196,29 +208,41 @@ export class JumpView {
     r.shadowMap.needsUpdate = this.stage.shadows; r.setViewport(0, 0, this.stage.w, this.stage.h); r.clear(); r.render(this.scene, this.cam);
   }
 
+  /** Always with the jumper: behind the back, or through the goggles. */
   private camera(sim: JumpSim, dt: number) {
-    const tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75, p = this.man.position, pos = new THREE.Vector3(), look = new THREE.Vector3();
-    let fov = 55 + tall * 14, ease = 1 - Math.exp(-9 * dt);
-    if (sim.phase === 'gate') {
-      const k = smoothstep(this.phaseT, 0, 1.4); // from the view over the hill down to the jumper's back
-      const back = 4.2 + tall * 1.4;
-      pos.set(lerp(7, 0.8, k), track(sim.s - back) + lerp(4, 1.9 + tall * 0.5, k), p.z + back); look.set(0, p.y - 4.2, p.z - 9);
+    const { hill, man } = this, tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75, p = man.position, pos = new THREE.Vector3(), look = new THREE.Vector3();
+    const eyes = this.eyes && !(this.fall > 0) && !(sim.phase === 'gate' && this.phaseT < 1.1) && sim.phase !== 'scores' && !sim.over;
+    let fov = 55 + tall * 14, ease = 1 - Math.exp(-9 * dt), roll = 0;
+    const steep = Math.tan(hill.angleAt(sim.s)), calm = sim.phase === 'slide' || sim.phase === 'scores' || sim.over;
+    man.show(!eyes);
+    if (eyes) {
+      man.updateMatrixWorld(); man.eye(pos);
+      // The eyes stay on the hill: down the track, then where the flight is heading, then the out-run.
+      const down = sim.phase === 'fly' ? clamp(-sim.vy / Math.max(1, sim.vs) * 0.8, 0.12, 0.62) : steep * 0.9 + (sim.phase === 'slide' ? 0 : 0.1);
+      look.set(pos.x, pos.y - down * 10, pos.z - 10); fov = 72 + tall * 12; ease = 1; roll = sim.phase === 'fly' ? sim.tilt * 0.5 : 0;
+      if (this.wasEyes) look.lerp(this.look.clone().sub(this.pos).add(pos), Math.exp(-7 * dt));
+    } else if (sim.phase === 'gate') {
+      const k = smoothstep(this.phaseT, 0, 1.4), back = 4.2 + tall * 1.4; // from the view over the hill down to the jumper's back
+      pos.set(lerp(7, 0.8, k), hill.track(sim.s - back) + lerp(4, 1.9 + tall * 0.5, k), p.z + back); look.set(0, p.y - 4.2, p.z - 9);
     } else if (sim.phase === 'run') {
       const back = 4.6 + tall * 1.6;
-      pos.set(0.5, track(sim.s - back) + 2 + tall * 0.6, p.z + back); look.set(0, surface(Math.min(0, sim.s + 10)) + 0.6, p.z - 10); fov += sim.speed * 0.35; ease = 1 - Math.exp(-18 * dt);
-    } else if (sim.phase === 'fly') {
-      const k = smoothstep(this.phaseT, 0, 1.1);
-      pos.set(lerp(0.5, 3.4, k), p.y + lerp(3.2, 2.1, k), p.z + lerp(5, 6.4, k) + tall * 2.6); look.set(0, p.y - lerp(0.5, 1.6, k), p.z - 7); fov += 9; ease = 1 - Math.exp(-16 * dt);
+      pos.set(0.5, hill.track(sim.s - back) + 2 + tall * 0.6, p.z + back); look.set(0, hill.surface(Math.min(0, sim.s + 10)) + 0.6, p.z - 10); fov += sim.speed * 0.35; ease = 1 - Math.exp(-18 * dt);
     } else {
-      const a = lerp(0.5, 2.6, smoothstep(this.phaseT + (sim.phase === 'scores' ? 2.6 : 0), 0.3, 3)), R = 6.2 + tall * 3;
-      pos.set(p.x + Math.sin(a) * R, p.y + 2.1, p.z + Math.cos(a) * R); look.copy(p); look.y += 1.2 - (sim.phase === 'scores' ? tall * 2.2 : 0);
-      pos.y = Math.max(pos.y, terrain(pos.x, -pos.z) + 1);
+      // In the air and down to the last metre of the out-run. High enough to see past the jumper.
+      const k = calm ? 1 : smoothstep(this.phaseT, 0, 1.1), back = lerp(5, calm ? 5.4 : 6, k) + tall * 2;
+      pos.set(0.7, p.y + lerp(3, calm ? 2.2 : 2.9, k), p.z + back); look.set(0, p.y - (calm ? steep * 7 - 0.5 : lerp(0.8, 3.2, k)), p.z - 8);
+      if (sim.s - back > 1) pos.y = Math.max(pos.y, hill.terrain(pos.x, -pos.z) + 1.9);
+      if (!calm) fov += 9;
+      ease = 1 - Math.exp(-(calm ? 10 : 16) * dt); roll = calm ? 0 : sim.tilt * 0.12;
+      if (sim.phase === 'scores' || sim.over) look.y -= tall * 1.2;
     }
-    if (this.snap) { ease = 1; this.snap = false; }
+    if (this.snap || eyes !== this.wasEyes) { ease = 1; this.snap = false; }
+    this.wasEyes = eyes;
     this.pos.lerp(pos, ease); this.look.lerp(look, ease);
     this.shake = damp(this.shake, 0, 5, dt);
-    this.cam.position.copy(this.pos); this.cam.position.y += Math.sin(this.t * 60) * this.shake * 0.3;
-    this.cam.up.set(sim.phase === 'fly' ? sim.tilt * 0.12 : 0, 1, 0); this.cam.lookAt(this.look);
+    this.cam.position.copy(this.pos); this.cam.position.y += Math.sin(this.t * 60) * this.shake * (eyes ? 0.12 : 0.3);
+    this.cam.up.set(roll, 1, 0); this.cam.lookAt(this.look);
     this.cam.fov = damp(this.cam.fov, fov, 6, dt || 1); this.cam.updateProjectionMatrix();
   }
+  private wasEyes = false;
 }

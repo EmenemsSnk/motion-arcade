@@ -2,7 +2,7 @@ import type { Landmark } from './motion';
 import type { PoseListener, PoseSource } from './pose';
 
 /** Body controls for the synthetic skeleton, all 0..1 except lean (-1..1). */
-export interface Puppet { lean: number; crouch: number; hop: number; up: number; wide: number; one: number; /** 0 = front, 1 = sideways, 2 = back */ turn?: number }
+export interface Puppet { lean: number; crouch: number; hop: number; up: number; wide: number; one: number; /** 0 = front, 1 = sideways, 2 = back */ turn?: number; /** One foot forward. */ lunge?: number }
 
 /** Builds the landmarks a camera would report, so keyboard and tests use the real motion pipeline. */
 export function puppetLandmarks(b: Puppet): Landmark[] {
@@ -23,7 +23,7 @@ export function puppetLandmarks(b: Puppet): Landmark[] {
     put(11 + o, sx, sy); out[11 + o].z = side * deep * 0.15; put(13 + o, ex, ey);
     put(15 + o, ex + side * Math.sin(ang) * 0.12, ey + Math.cos(ang) * 0.12);
     put(23 + o, hip.x + side * 0.05 * face, hip.y);
-    put(25 + o, hip.x + side * 0.06, (hip.y + 0.95) / 2); put(27 + o, hip.x + side * 0.06, 0.95 - b.hop * 0.09);
+    put(25 + o, hip.x + side * 0.06, (hip.y + 0.95) / 2); put(27 + o, hip.x + side * 0.06, 0.95 - b.hop * 0.09 + (o ? 0 : 0.08 * (b.lunge ?? 0)));
   }
   return out;
 }
@@ -37,7 +37,8 @@ export function startKeyboardPose(listener: PoseListener): PoseSource {
   };
   const up = (e: KeyboardEvent) => keys.delete(e.code);
   addEventListener('keydown', down); addEventListener('keyup', up);
-  const b: Puppet = { lean: 0, crouch: 0, hop: 0, up: 0, wide: 0, one: 0, turn: 0 };
+  const b: Puppet = { lean: 0, crouch: 0, hop: 0, up: 0, wide: 0, one: 0, turn: 0, lunge: 0 };
+  let flapT = 0;
   let hopT = 9;
   const dt = 1 / 30;
   const timer = setInterval(() => {
@@ -45,7 +46,8 @@ export function startKeyboardPose(listener: PoseListener): PoseSource {
     const ease = (k: keyof Puppet, v: number) => { b[k] = (b[k] ?? 0) + (v - (b[k] ?? 0)) * 0.45; };
     ease('lean', on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'));
     ease('crouch', on('ArrowDown', 'KeyS')); ease('up', on('ArrowUp', 'KeyW'));
-    ease('wide', on('KeyE')); ease('one', on('KeyQ')); ease('turn', on('KeyT') * 2 || on('KeyR'));
+    // G flaps, F puts a foot forward.
+    flapT += dt; ease('wide', on('KeyG') ? 0.65 + 0.5 * Math.sin(flapT * 16) : on('KeyE')); ease('lunge', on('KeyF')); ease('one', on('KeyQ')); ease('turn', on('KeyT') * 2 || on('KeyR'));
     hopT += dt; b.hop = hopT < 0.45 ? Math.sin((hopT / 0.45) * Math.PI) : 0;
     // N: nobody in frame.
     listener(keys.has('KeyN') ? null : puppetLandmarks(b), 4 / 3, performance.now() / 1000);

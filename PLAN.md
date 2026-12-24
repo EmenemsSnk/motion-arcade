@@ -59,7 +59,7 @@ Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a 
 - [x] 1. Rozpoznawanie ruchu, zasady i trasa Yeti Run, testy z botem
 - [x] 2. Widok 3D: teren, niebo, kamera, lusterko, śnieg, ślad deski
 - [x] 3. Ekrany: start, kalibracja, menu, wynik, pauza
-- [ ] 4. Publikacja na GitHub Pages
+- [ ] 4. Publikacja na GitHub Pages (workflow gotowy; zostało włączenie Pages i scalenie z `main`)
 - [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
 - [ ] 6. Last Chance Keeper
 - [ ] 7. Wioska, Lodowiec, finał i jazda bez końca

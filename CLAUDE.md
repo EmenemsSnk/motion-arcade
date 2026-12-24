@@ -12,6 +12,7 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - `src/games/yeti-run/`: `course.ts` + `sim.ts` are the rules (played by `dev/bot.ts` in tests); `world.ts` is the static slope, `fx.ts` snow and track, `view.ts` cameras, mirror and characters. The view only reads the sim.
 - `src/games/ski-jump/`: `hill.ts` profile, `sim.ts` rules (tested), `view.ts`, `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
 - `src/games/game.ts`: the `Game` interface between the shell and a game; each game's `game.ts` implements it (HUD, prompts, sounds, outcome).
+- `src/engine/outdoors.ts`: day and night weather, sky and mountains baked once into a cube texture, lights, snow material. `src/engine/textures.ts`: snow, spruce and board textures drawn at start-up.
 - `src/engine/stage.ts`: the shared renderer and automatic quality. Shadows and the Yeti mirror render on alternate frames; tracking is capped near 30/s to leave the GPU to the picture.
 - `src/main.ts`: the shell: screen states, menu, calibration, pause, results. `src/ui/`: hand pointer (hold 1.1 s), camera preview, prompt figures.
 - `public/models/pose.task`: built from Google's `@mediapipe/pose` npm files plus input metadata.
@@ -22,10 +23,10 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - In the app: `?debug` shows fps, tracking rate and motion values and exposes `window.arcade`; `?q=0.5` fixes the render scale (software GL); `?seed=7` fixes the course.
 
 ## To do
-1. Player tested Yeti Run on a real phone: works, slightly laggy (since then reworked for speed). Next: feedback on Wielki Lot and on lag, tune thresholds (stage 5). The player may send a reference for the model style.
+1. Player tested Yeti Run on a real phone: works, slightly laggy (since then reworked for speed). Next: feedback on Wielki Lot and on lag, tune thresholds (stage 5). Look follows the player's reference photos: real daylight, blue sky, rocky peaks, sideways stance, helmet and goggles; ski jumping at night under floodlights. The turn (`motion.turns`, from shoulder width) is untested on a real person.
 2. Then Last Chance Keeper.
 
 ## Story
-- Yeti Run: you ate the last oscypek, the Yeti had reserved it. Route 1 is the forest; village and glacier come later. Tricks: arms up = flip, arms wide = spin. One arm up on the snow throws 5 cheeses to delay him.
+- Yeti Run: you ate the last oscypek, the Yeti had reserved it. Route 1 is the forest; village and glacier come later. Tricks: arms up = flip, arms wide = 360, turning sideways = 180 (rides backwards after), crouch in a big jump = grab, rails to slide. One arm up on the snow throws 5 cheeses to delay him.
 - Wielki Lot: ski jumping contest judged by the Yeti, Babcia Halina and Owca Dolores.
 - Last Chance Keeper: a sausage seller replaces the goalkeeper in the galactic final. Shooters: Babcia Halina, Robot RX-9, an alien with three balls, your own coach.

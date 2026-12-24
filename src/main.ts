@@ -213,7 +213,7 @@ const on = (s: string, f: () => void) => document.querySelectorAll(s).forEach((b
 on('#start', () => void startCamera());
 on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
-  text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, N wyjście z kadru, P pauza.');
+  text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, N wyjście z kadru, P pauza.');
   ready();
 });
 on('#play', () => start(yeti, false));

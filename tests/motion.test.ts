@@ -27,6 +27,19 @@ describe('motion', () => {
     expect(Math.abs(r.lean)).toBeLessThan(0.05);
     expect([r.crouch, r.jumps]).toEqual([0, 0]);
   });
+  it('counts a turn sideways once, and a turn to the back once', () => {
+    const { m, run } = rig();
+    run(0.25, (u) => ({ turn: u })); run(0.4, () => ({ turn: 1 })); expect(m.motion.turns).toBe(1); expect(m.motion.turn).toBeGreaterThan(0.7);
+    run(0.25, (u) => ({ turn: 1 - u })); run(0.6, () => ({})); expect(m.motion.turns).toBe(1); expect(m.motion.turn).toBeLessThan(0.3);
+    run(0.35, (u) => ({ turn: u * 2 })); run(0.4, () => ({ turn: 2 })); expect(m.motion.turns).toBe(2); expect(m.motion.turn).toBeGreaterThan(1.5);
+    run(0.35, (u) => ({ turn: 2 - u * 2 })); run(0.6, () => ({})); expect(m.motion.turns).toBe(2);
+    expect(Math.abs(m.motion.lean)).toBeLessThan(0.1);
+  });
+  it('does not take other moves for a turn', () => {
+    const { m, run } = rig();
+    run(0.5, (u) => ({ lean: u })); run(0.5, (u) => ({ lean: 1 - 2 * u })); run(0.4, () => ({ crouch: 1 })); run(0.5, () => ({ wide: 1 })); run(0.5, () => ({ up: 1 }));
+    expect(m.motion.turns).toBe(0);
+  });
   it('leans both ways, mirrored', () => {
     const { run } = rig();
     expect(run(0.4, () => ({ lean: 1 })).lean).toBeGreaterThan(0.7);

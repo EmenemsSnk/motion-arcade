@@ -5,8 +5,8 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { mulberry } from '../yeti-run/course';
 import { Snowfall, Spray } from '../yeti-run/fx';
-import { Jumper, Yeti, flat, makeHut, makeSheep, softMat, treeGeometry, treeGeometryFar } from '../yeti-run/models';
-import { FOG, sky, snowMaterial } from '../yeti-run/world';
+import { Jumper, Yeti, makeHut, makeSheep, softMat, treeGeometry, treeGeometryFar, treeMat } from '../yeti-run/models';
+import { NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
 import { END, GATE, K, WIDTH, angleAt, atLength, landing, surface, terrain, track } from './hill';
 import type { JumpEvent, JumpSim } from './sim';
 
@@ -27,7 +27,7 @@ function board(text: string, bg: string, w = 256, h = 128) {
 function scenery() {
   const g = new THREE.Group();
   const cols = [0, 2, 4, 6, 8, 10, WIDTH + 1, 14, 17, 21, 27, 35, 48, 66, 90], xs = [...cols.slice(1).reverse().map((v) => -v), ...cols];
-  const snowM = snowMaterial(WIDTH);
+  const snowM = snowMaterial(WIDTH, 17);
   const S0 = GATE - 40, ROW = 3;
   for (let part = 0; part < 4; part++) { // four pieces, so the unseen ones are skipped
     const len = (END - S0) / 4, rows = Math.ceil(len / ROW) + 1, n = xs.length;
@@ -35,12 +35,12 @@ function scenery() {
     for (let r = 0; r < rows; r++) for (let k = 0; k < n; k++) {
       const s = S0 + part * len + Math.min(len, r * ROW), x = xs[k], p = at(x, s), inside = Math.abs(x) <= WIDTH;
       pos.push(p.x, p.y, p.z); side.push(s > 0 ? x : 99);
-      c.set(inside && s > 0 ? 0xffffff : 0xd9ccf6).multiplyScalar(inside ? 1 : 0.94 + 0.08 * Math.sin(s * 1.3 + k * 2.1)); col.push(c.r, c.g, c.b);
+      c.set(0xffffff).multiplyScalar(inside ? 1 : 0.97 + 0.03 * Math.sin(s * 0.7 + k * 1.1)); col.push(c.r, c.g, c.b);
       if (r && k) { const a = (r - 1) * n + k - 1, b = a + 1, e = a + n, f = e + 1; if ((r + k) & 1) idx.push(a, b, f, a, f, e); else idx.push(a, b, e, b, f, e); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.setAttribute('side', new THREE.Float32BufferAttribute(side, 1)); geo.setIndex(idx); geo.computeVertexNormals();
+    geo.setAttribute('side', new THREE.Float32BufferAttribute(side, 1)); geo.setIndex(idx); groundNormals(geo, (x, z) => terrain(x, -z));
     const m = new THREE.Mesh(geo, snowM); m.receiveShadow = true; g.add(m);
   }
 
@@ -91,11 +91,23 @@ function scenery() {
     if (s > 130 && s < 262 && Math.abs(x) < 40) continue;
     spots[i % 5 < 2 ? 0 : 1].push(new THREE.Matrix4().compose(at(x, s, -0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(k, k * 1.15, k)));
   }
-  spots.forEach((l, i) => { const t = new THREE.InstancedMesh(i ? treeGeometryFar() : treeGeometry(), flat(), l.length); l.forEach((m, j) => t.setMatrixAt(j, m)); t.castShadow = !i; g.add(t); });
+  spots.forEach((l, i) => { const t = new THREE.InstancedMesh(i ? treeGeometryFar() : treeGeometry(), treeMat(), l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9))); }); t.castShadow = !i; g.add(t); });
   // The far end closes with trees too
-  const wall = new THREE.InstancedMesh(treeGeometryFar(), flat(), 46);
-  for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3)));
+  const wall = new THREE.InstancedMesh(treeGeometryFar(), treeMat(), 46);
+  for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3))), wall.setColorAt(i, new THREE.Color().setScalar(0.22));
   g.add(wall);
+
+  // Floodlights: masts with a glow, brightest thing in the picture
+  const masts: THREE.BufferGeometry[] = [], heads: THREE.Vector3[] = [];
+  for (let s = -84; s < END - 40; s += 46) for (const x of [-1, 1]) {
+    const foot = at(x * (s < 0 ? 9 : WIDTH + 7.5), s, -0.5), h = Math.max(foot.y, s < 0 ? track(s) : -1e9) + 13, top = new THREE.Vector3(foot.x, h, foot.z);
+    beam(masts, 0.28, 0.28, foot, top); beam(masts, 1.9, 0.75, top.clone().add(new THREE.Vector3(0, 0, -0.1)), top.clone().add(new THREE.Vector3(0, 0, 0.1))); heads.push(top.setX(top.x - x * 0.2));
+  }
+  g.add(new THREE.Mesh(mergeGeometries(masts), mat(0x3d4656)));
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x2 = c.getContext('2d')!, gr = x2.createRadialGradient(32, 32, 1, 32, 32, 32);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.14, '#eef4ff'); gr.addColorStop(0.3, '#a9c4ff55'); gr.addColorStop(1, '#a9c4ff00'); x2.fillStyle = gr; x2.fillRect(0, 0, 64, 64);
+  const glow = new THREE.Points(new THREE.BufferGeometry().setFromPoints(heads), new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), size: 11, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  glow.frustumCulled = false; g.add(glow);
 
   // Judges' tower: a hut on stilts beside the knoll
   const jury = makeHut(); jury.scale.setScalar(0.62); jury.position.copy(at(WIDTH + 14, 92, 1.5)); jury.rotation.y = Math.PI / 2 - 0.2; g.add(jury);
@@ -105,11 +117,11 @@ function scenery() {
 export class JumpView {
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600);
-  private sky = sky();
   private man = new Jumper(true);
   private yeti = new Yeti();
   private sheep = makeSheep();
-  private sun = new THREE.DirectionalLight(0xffc48a, 2.5);
+  private lamps = lights(NIGHT, 26);
+  private sun = this.lamps.sun;
   private snow = new Snowfall();
   private spray = new Spray();
   private crowd: THREE.InstancedMesh;
@@ -120,11 +132,8 @@ export class JumpView {
   private pos = new THREE.Vector3(); private look = new THREE.Vector3(); private phase = ''; private phaseT = 0; private snap = true;
 
   constructor(private stage: Stage) {
-    const s = this.scene; s.fog = new THREE.Fog(FOG, 90, 420);
-    s.add(this.sky, scenery(), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, new THREE.HemisphereLight(0xe2d2ff, 0xb486b8, 1.75), this.sun, this.sun.target);
-    const c = this.sun.shadow.camera; this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.05;
-    c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 150;
-
+    const s = this.scene; s.background = backdrop(stage.renderer, NIGHT); s.fog = new THREE.Fog(NIGHT.fog, 90, 460);
+    s.add(scenery(), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, this.lamps.fill, this.sun, this.sun.target);
     // The crowd: hats, scarves and coats, bouncing when it goes well.
     const body = new THREE.CapsuleGeometry(0.34, 0.75, 3, 8), head = new THREE.SphereGeometry(0.27, 8, 6), hat = new THREE.ConeGeometry(0.29, 0.42, 8);
     const paint = (g: THREE.BufferGeometry, col: number, y: number) => { const n = g.toNonIndexed(); n.deleteAttribute('uv'); n.translate(0, y, 0); const k = new THREE.Color(col), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([k.r, k.g, k.b], i); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
@@ -181,9 +190,8 @@ export class JumpView {
     this.sheep.position.y = terrain(this.sheep.position.x, 121) + Math.abs(Math.sin(this.t * 7)) * this.cheer * 0.8;
 
     this.camera(sim, dt);
-    this.sky.position.copy(this.cam.position);
     this.snow.update(this.cam.position, this.t); this.spray.update(dt);
-    this.sun.target.position.copy(man.position); this.sun.position.copy(man.position).add(new THREE.Vector3(-26, 46, -30)); this.sun.castShadow = this.stage.shadows;
+    this.sun.target.position.copy(man.position); this.sun.position.copy(man.position).add(this.lamps.offset); this.sun.castShadow = this.stage.shadows;
     const r = this.stage.renderer;
     r.shadowMap.needsUpdate = this.stage.shadows; r.setViewport(0, 0, this.stage.w, this.stage.h); r.clear(); r.render(this.scene, this.cam);
   }

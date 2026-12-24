@@ -5,6 +5,7 @@ const F = {
   crouch: '<circle cx="50" cy="40" r="12"/><path d="M50 54v18M50 72 30 74l6 20M50 72l20 2-6 20M50 60 32 62M50 60l18 2"/><path class="move" d="M16 26v26m-7-8 7 8 7-8M84 26v26m-7-8 7 8 7-8"/>',
   up: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27"/><path class="move" d="M50 48 28 34V8M50 48l22-14V8"/>',
   wide: '<circle cx="50" cy="18" r="12"/><path d="M50 32v32M50 64 38 94M50 64l12 30"/><path class="move" d="M50 40H8M50 40h42"/>',
+  turn: '<circle cx="50" cy="16" r="12"/><path d="M50 30v32M50 62 40 92M50 62l12 30M50 38l-8 18M50 38l10 16"/><path class="move" d="M18 50c0 22 64 22 64 0m-8 6 8-8 7 9"/>',
   one: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27M50 48 32 66"/><path class="move" d="M50 48l22-14V8"/>',
 };
 export type Figure = keyof typeof F;

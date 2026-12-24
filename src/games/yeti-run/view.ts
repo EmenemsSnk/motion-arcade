@@ -2,17 +2,18 @@
 import * as THREE from 'three';
 import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
+import { DAY, backdrop, lights } from '../../engine/outdoors';
 import { HALF_WIDTH, Item, LENGTH, centre } from './course';
 import { Snowfall, Spray, Track } from './fx';
-import { Rider, Yeti, cheeseGeometry, softMat, makeArch, makeLog, makeRamp, makeRock, makeSheep, makeTree } from './models';
+import { Rider, Yeti, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep, makeTree } from './models';
 import type { Sim, SimEvent } from './sim';
-import { FOG, World, place, slope } from './world';
+import { World, place, slope } from './world';
 
 /** menu: at the hut. intro: the Yeti finds out (0..1 in `intro`). ride: chase camera. end: camera circles. */
 export type Shot = 'menu' | 'intro' | 'ride' | 'end';
 
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
-const MAKE = { tree: makeTree, rock: makeRock, log: makeLog, arch: makeArch, ramp: makeRamp, sheep: makeSheep };
+const MAKE = { tree: makeTree, rock: makeRock, log: makeLog, arch: makeArch, ramp: makeRamp, rail: makeRail, sheep: makeSheep };
 
 /** Height of the kicker's surface s metres after its start. */
 const kicker = (s: number) => (s <= 0 || s > 5 ? 0 : s < 3 ? (s / 3) * 0.55 : 0.55 + ((s - 3) / 2) * 0.8);
@@ -27,7 +28,8 @@ export class YetiView {
   private world = new World();
   private rider = new Rider();
   private yeti = new Yeti();
-  private sunlight = new THREE.DirectionalLight(0xffc48a, 2.5);
+  private day = lights(DAY, 27);
+  private sunlight = this.day.sun;
   private snow = new Snowfall();
   private spray = new Spray();
   private track = new Track();
@@ -58,12 +60,10 @@ export class YetiView {
 
   constructor(private stage: Stage, private slot: HTMLElement) {
     const s = this.scene;
-    s.fog = new THREE.Fog(FOG, 45, 235);
+    s.background = backdrop(stage.renderer, DAY);
+    s.fog = new THREE.Fog(DAY.fog, 60, 330);
     s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses);
-    s.add(new THREE.HemisphereLight(0xe2d2ff, 0xb486b8, 1.75), this.sunlight, this.sunlight.target);
-    const l = this.sunlight, c = l.shadow.camera;
-    l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0008; l.shadow.normalBias = 0.05;
-    c.left = -24; c.right = 24; c.top = 30; c.bottom = -30; c.near = 1; c.far = 130;
+    s.add(this.day.fill, this.sunlight, this.sunlight.target);
     this.cheeses.frustumCulled = false; this.cheeses.castShadow = true;
 
     this.mirrorQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: this.mirrorRT.texture, side: THREE.DoubleSide, depthTest: false }));
@@ -103,7 +103,8 @@ export class YetiView {
 
   handle(e: SimEvent, sim: Sim) {
     const p = this.rider.position;
-    if (e.type === 'ramp') this.lift = kicker(4.99);
+    if (e.type === 'rail') this.shake = 0.15;
+    else if (e.type === 'ramp') this.lift = kicker(4.99);
     else if (e.type === 'land') { this.spray.emit(p, new THREE.Vector3(0, 2, -sim.speed * 0.5), 3, 36); this.shake = Math.max(this.shake, 0.18); }
     else if (e.type === 'crash') { this.spray.emit(p, new THREE.Vector3(0, 3.5, -8), 5, 90); this.shake = 0.7; }
     else if (e.type === 'fall') { this.spray.emit(p, new THREE.Vector3(sim.vx, 4, -8), 5, 90); this.shake = 0.5; }
@@ -129,7 +130,7 @@ export class YetiView {
     this.moveYeti(sim, d);
     this.moveProps(sim, d, dt);
     this.moveCamera(sim, d, dt);
-    this.world.update(this.cam.position, d);
+    this.world.update(d, this.t);
     this.snow.update(this.cam.position, this.t);
     this.spray.update(dt);
     for (const c of this.thrown) {
@@ -139,7 +140,7 @@ export class YetiView {
     this.thrown = this.thrown.filter((c) => c.life > 0);
 
     this.sunlight.target.position.copy(this.rider.position).add(new THREE.Vector3(0, 0, -14));
-    this.sunlight.position.copy(this.sunlight.target.position).add(new THREE.Vector3(-26, 40, -30));
+    this.sunlight.position.copy(this.sunlight.target.position).add(this.day.offset);
 
     const r = this.stage.renderer;
     // Shadows and the mirror take turns: nobody sees it, and each frame gets much cheaper.
@@ -187,16 +188,21 @@ export class YetiView {
     else if (down) r.spin.rotation.x = -Math.PI * 2 * tumble;
     if (sim.trick && !sim.over) {
       const p = smoothstep(sim.trick.p, 0, 1) * Math.PI * 2;
-      if (sim.trick.name === 'flip') r.spin.rotation.x = p; else r.spin.rotation.y = -p;
+      if (sim.trick.name === 'flip') r.spin.rotation.x = p; else if (sim.trick.name === 'spin') r.spin.rotation.y = -p * sim.trick.dir;
     }
-    const tuck = sim.trick?.name === 'flip' ? 0.7 : sim.air ? 0.35 : 0;
+    const k = sim.trick?.name === 'half' && !sim.over ? sim.trick : null;
+    r.stance(sim.backwards ? -1 : 1, k ? smoothstep(k.p, 0, 1) : 0, k?.dir ?? 1);
+    const grab = sim.trick?.name === 'grab' && !sim.over ? Math.sin(Math.min(1, sim.trick.p * 1.1) * Math.PI) ** 0.5 : 0;
+    r.grab = damp(r.grab, grab || 0, 16, dt); r.slide = damp(r.slide, sim.rail ? 1 : 0, 12, dt);
+    const tuck = sim.trick?.name === 'flip' ? 0.7 : grab ? 0.9 : sim.rail ? 0.5 : sim.air ? 0.4 : 0;
     r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? 1 : sim.over === 'caught' ? Math.min(1, this.endT * 2) : 0);
 
     const ride = this.shot === 'ride' || this.shot === 'end';
     if (!ride || dt === 0) return;
     const speed = sim.over ? this.coastV : sim.speed, carve = Math.abs(sim.over ? 0 : sim.lean);
-    this.track.add(d, sim.air || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => place(d, x + dx, 0.04));
-    if (!sim.air && speed > 3 && (carve > 0.25 || Math.random() < 0.3)) {
+    this.track.add(d, sim.air || sim.rail || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => place(d, x + dx, 0.04));
+    if (sim.rail) { if (Math.random() < 0.6) this.spray.emit(r.position, new THREE.Vector3(0, 1, -speed * 0.6), 1.4, 1); }
+    else if (!sim.air && speed > 3 && (carve > 0.25 || Math.random() < 0.3)) {
       const tail = place(d - 0.7, x, 0.05);
       this.spray.emit(tail, new THREE.Vector3(-Math.sign(sim.lean) * carve * 4.5, 1.2 + carve * 2, -speed * 0.45), 0.8 + carve, carve > 0.25 ? 2 + Math.round(carve * 3) : 1);
     }

@@ -40,6 +40,8 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
 
+**Obrót i rury:** obrót ciała bokiem lub tyłem (najlepiej z podskokiem) to obrót 180, po nim jedzie się tyłem. Pełny obrót to 360. Przysiad po wybiciu ze skoczni to grab. Po rurze jedzie się samo, przechył z niej zrzuca.
+
 ## Gra 2: Wielki Lot (skoki narciarskie)
 
 **Fabuła:** konkurs skoków, w którym sędziami są Yeti, Babcia Halina i Owca Dolores.
@@ -78,9 +80,10 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 - [x] 4. Publikacja na GitHub Pages: https://emenemssnk.github.io/motion-arcade/
 - [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
 - [x] 6. Płynność, przepaście i ładniejsze modele w Yeti Run; druga gra: Wielki Lot
-- [ ] 7. Last Chance Keeper
-- [ ] 8. Wioska, Lodowiec, finał i jazda bez końca
-- [ ] 9. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
+- [x] 7. Grafika według zdjęć gracza (dzień, góry, śnieg, nocna skocznia), obrót 180, grab, rury do ślizgu
+- [ ] 8. Last Chance Keeper
+- [ ] 9. Wioska, Lodowiec, finał i jazda bez końca
+- [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 
 Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.
 

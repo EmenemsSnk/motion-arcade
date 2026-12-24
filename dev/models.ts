@@ -6,7 +6,7 @@ const q = new URLSearchParams(location.search);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
 r.shadowMap.enabled = true;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8f86b8);
+const scene = new THREE.Scene(); r.toneMapping = THREE.NeutralToneMapping; scene.background = new THREE.Color(0x9db9d8);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.6));
 const sun = new THREE.DirectionalLight(0xffe0c0, 2.4); sun.position.set(-4, 8, -6); scene.add(sun);
 const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(4, 6, 8); scene.add(fill);
@@ -23,6 +23,8 @@ const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.softMat);
 const all: Record<string, () => THREE.Object3D> = {
   tree: M.makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
   rider: () => rider(), lean: () => rider(1), crouch: () => rider(0, 1), up: () => rider(0, 0, true),
+  rail: M.makeRail, chair: () => new THREE.Mesh(M.chairGeometry(), M.softMat), switch: () => { const g = rider(); g.stance(-1); g.pose(0, 0.2, idle.left, idle.right, 0); return g; },
+  grab: () => { const g = rider(0, 1); g.grab = 1; g.pose(0, 1, idle.left, idle.right, 0); return g; }, slide: () => { const g = rider(0, 0.5); g.slide = 1; g.pose(0, 0.5, idle.left, idle.right, 0); return g; },
   jtuck: () => jumper(1, 0, 0), jfly: () => jumper(0, 1, 0), jland: () => jumper(0, 0, 1),
   run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
   hut: M.makeHut, finish: () => M.makeFinish('SCHRONISKO'),

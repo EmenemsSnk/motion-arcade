@@ -1,0 +1,70 @@
+# Motion Arcade: plan
+
+Dwie gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz z kamery nie opuszcza urządzenia.
+
+**Sprzęt:** telefon i komputer. TV przez laptop i HDMI; później tryb „telefon to kamera, TV to ekran".
+**Styl:** kolorowe low-poly, zachód słońca w górach, humor. Interfejs po polsku.
+
+## Wspólne dla obu gier
+
+- **Start:** przycisk włączający kamerę i dźwięk, krótka informacja o prywatności.
+- **Kalibracja:** gracz staje prosto, gra dopasowuje się do wzrostu i odległości i podpowiada, jak się ustawić.
+- **Menu dłonią:** podniesiona dłoń to kursor, przytrzymanie wybiera. Dotyk i mysz też działają.
+- **Podgląd:** mały obraz gracza ze szkieletem w rogu.
+- **Pauza:** włącza się sama, gdy gracz wyjdzie z kadru.
+- **Klawiatura:** tylko do testów, przechodzi przez tę samą logikę ruchu.
+
+## Gra 1: Yeti Run
+
+**Fabuła:** w schronisku zjadasz ostatni oscypek. Był zarezerwowany przez Yeti, który czekał na niego cały rok. Łapiesz deskę i uciekasz.
+
+| Ruch gracza | W grze |
+|---|---|
+| Przechył ciała | Skręt |
+| Przysiad | Szybsza jazda, przejazd pod gałęzią |
+| Podskok | Skok nad kłodą, mocniejsze wybicie ze skoczni |
+| Obie ręce w górze w locie | Salto |
+| Ręce na boki w locie | Obrót |
+| Jedna ręka w górze na śniegu | Rzut 5 oscypkami, Yeti staje i je |
+
+**Zasady:** upadek nie kończy gry, tylko przybliża Yeti. Punkty za dystans, oscypki, triki, przejazd o włos i przewagę na mecie. Na początku trasy gracz uczy się po jednym ruchu i nie może przegrać.
+
+**Widok:** zza pleców, postać kopiuje ręce gracza, Yeti widać w lusterku. Yeti ma śliniak i widelec.
+
+**Trasy:**
+1. **Las** (pierwsza wersja): drzewa, kłody, gałęzie, skocznie, owce. Około 90 sekund.
+2. **Wioska:** skoki po dachach, góral na skuterze.
+3. **Lodowiec:** szczeliny, zamieć, lawina.
+
+**Finał:** Yeti dogania gracza, ale chce tylko, żeby się podzielił. Odblokowuje się jazda bez końca jako Yeti.
+
+## Gra 2: Last Chance Keeper
+
+**Fabuła:** finał mistrzostw galaktyki. Bramkarz utknął w toalecie, więc trener wskazuje na osobę sprzedającą kiełbaski: na Ciebie.
+
+**Ruch:** rękawice podążają za dłońmi, wychylenie ciała to robinsonada, podskok sięga górnych piłek.
+
+**Rywale:**
+1. **Babcia Halina:** wolna, ale podkręca.
+2. **Robot RX-9:** strzela mocno, kierunek zdradza światełko.
+3. **Kosmita:** trzy piłki, tylko jedna prawdziwa.
+4. **Trener:** finał, bo obstawił przeciwko własnej drużynie.
+
+**Zasady (propozycja):** 5 strzałów na rywala, trzeba obronić 3. Celowanie lekko pomaga graczowi, żeby wyrównać opóźnienie kamery.
+
+**Widok:** z oczu bramkarza, po obronie powtórka w zwolnionym tempie.
+
+## Etapy
+
+- [x] 1. Rozpoznawanie ruchu, zasady i trasa Yeti Run, testy z botem
+- [ ] 2. Widok 3D: teren, niebo, kamera, lusterko, śnieg (modele i dźwięk są napisane, ale niesprawdzone)
+- [ ] 3. Ekrany: start, kalibracja, menu, wynik, pauza
+- [ ] 4. Publikacja na GitHub Pages
+- [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
+- [ ] 6. Last Chance Keeper
+- [ ] 7. Wioska, Lodowiec, finał i jazda bez końca
+- [ ] 8. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
+
+Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.
+
+**Etap 5 jest gotowy, gdy** gracz przejdzie Las bez klawiatury, ruchy są rozpoznawane za pierwszym razem, a gra działa płynnie na telefonie.

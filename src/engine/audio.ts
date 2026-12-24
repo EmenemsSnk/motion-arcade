@@ -17,7 +17,7 @@ export class Audio {
     if (this.ctx) { void this.ctx.resume(); return; }
     const c = (this.ctx = new AudioContext());
     const comp = c.createDynamicsCompressor();
-    this.out = c.createGain(); this.out.gain.value = 0.7;
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.7;
     this.out.connect(comp).connect(c.destination);
     this.music = c.createGain(); this.music.gain.value = 0.34; this.music.connect(this.out);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);

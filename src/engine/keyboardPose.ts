@@ -47,7 +47,8 @@ export function startKeyboardPose(listener: PoseListener): PoseSource {
     ease('crouch', on('ArrowDown', 'KeyS')); ease('up', on('ArrowUp', 'KeyW'));
     ease('wide', on('KeyE')); ease('one', on('KeyQ'));
     hopT += dt; b.hop = hopT < 0.45 ? Math.sin((hopT / 0.45) * Math.PI) : 0;
-    listener(puppetLandmarks(b), 4 / 3, performance.now() / 1000);
+    // N: nobody in frame.
+    listener(keys.has('KeyN') ? null : puppetLandmarks(b), 4 / 3, performance.now() / 1000);
   }, dt * 1000);
   return {
     backend: 'keyboard',

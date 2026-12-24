@@ -55,7 +55,7 @@ export class YetiView {
   private coast = 0; private coastV = 0;
   private endT = 0;
   private path: number[] = [];
-  private slowT = 0; private slowN = 0;
+  private slowT = 0; private slowN = 0; private slowest = 0; private futile = 0;
 
   constructor(canvas: HTMLCanvasElement, private slot: HTMLElement, private fixedRatio?: number) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -176,7 +176,9 @@ export class YetiView {
     if (++this.slowN < 50) return;
     const avg = this.slowT / this.slowN;
     this.slowT = this.slowN = 0;
-    if (avg < 0.0235) return;
+    if (avg < 0.0235 || this.futile > 1) return;
+    // Low-power mode caps the frame rate: then cheaper pictures would gain nothing.
+    this.futile = this.slowest && avg > this.slowest * 0.93 ? this.futile + 1 : 0; this.slowest = avg;
     if (this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.resize(); }
     else if (this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.enabled = false; this.sunlight.castShadow = false;
@@ -191,14 +193,16 @@ export class YetiView {
       const ramp = this.props.find((p) => p.item.kind === 'ramp' && d > p.item.d - 5 && d <= p.item.d && Math.abs(x - p.item.x) < 1.9);
       this.lift = ramp ? kicker(d - ramp.item.d + 5) : damp(this.lift, 0, 14, dt);
     } else this.lift = damp(this.lift, 0, 1.6, dt);
-    place(d, x, sim.h + this.lift, r.position);
+    // The rules stop at the end of the run, so bring the rider down here.
+    const h = sim.over ? Math.max(0, sim.h - this.endT ** 2 * 6) : sim.h;
+    place(d, x, h + this.lift, r.position);
     const heading = (centre(d + 1) - centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
     r.rotation.set(slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
 
-    const down = sim.crashT > 0, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
+    const down = sim.crashT > 0 && !sim.over, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
     r.spin.rotation.set(0, 0, 0);
     if (down) r.spin.rotation.x = -Math.PI * 2 * tumble;
-    if (sim.trick) {
+    if (sim.trick && !sim.over) {
       const p = smoothstep(sim.trick.p, 0, 1) * Math.PI * 2;
       if (sim.trick.name === 'flip') r.spin.rotation.x = p; else r.spin.rotation.y = -p;
     }
@@ -206,7 +210,7 @@ export class YetiView {
     r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? 1 : sim.over === 'caught' ? Math.min(1, this.endT * 2) : 0);
 
     const ride = this.shot === 'ride' || this.shot === 'end';
-    if (!ride) return;
+    if (!ride || dt === 0) return;
     const speed = sim.over ? this.coastV : sim.speed, carve = Math.abs(sim.over ? 0 : sim.lean);
     this.track.add(d, sim.air || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => place(d, x + dx, 0.04));
     if (!sim.air && speed > 3 && (carve > 0.25 || Math.random() < 0.3)) {
@@ -247,7 +251,7 @@ export class YetiView {
   private moveProps(sim: Sim, d: number, dt: number) {
     for (const p of this.props) {
       const o = p.item;
-      p.obj.visible = o.d > d - 70 && o.d < d + 215;
+      p.obj.visible = o.d > d - 70 && o.d < d + 215 && !(sim.over && o.kind === 'sheep' && o.d > d - 2 && o.d < d + 16);
       if (!p.obj.visible || o.kind !== 'sheep') continue;
       if (o.hit) p.flung += dt;
       const f = p.flung, hop = f ? Math.max(0, 7 * f - 6 * f * f) : Math.abs(Math.sin(this.t * 7 + o.seed * 9)) * 0.22;
@@ -289,11 +293,11 @@ export class YetiView {
       pos.lerpVectors(p2, pos, k); pos.x += swing * 4; pos.y += swing * 1.2;
       at.lerpVectors(a2, at, k); at.x += swing * 7; fov = lerp(f2, fov, k);
     } else if (this.shot === 'end') {
-      const k = smoothstep(this.endT, 0, 2.2), a = lerp(0, sim.over === 'finish' ? 2.7 : 3.5, k) + this.endT * 0.05, R = lerp(7, 5.6, k) + tall * 2.5;
+      const k = smoothstep(this.endT, 0, 2.2), a = lerp(0, sim.over === 'finish' ? 2.7 : 3.5, k) + this.endT * 0.05, R = lerp(7, 5.6, k) + tall * 2.5 + (sim.over === 'caught' ? 1.8 * k : 0);
       const c = this.rider.position;
       pos.set(c.x + Math.sin(a) * R, c.y + lerp(2.8, 1.7, k), c.z + Math.cos(a) * R);
       const floor = place(-pos.z, pos.x - centre(-pos.z)).y + 1;
-      pos.y = Math.max(pos.y, floor); at.copy(c); at.y += 1.3 - tall * 0.5; fov = lerp(60, 52 + tall * 14, k); ease = this.snap ? 1 : 1 - Math.exp(-7 * dt);
+      pos.y = Math.max(pos.y, floor); at.copy(c); if (sim.over === 'caught') at.lerp(this.yeti.position, 0.5 * k); at.y += 1.3 - tall * 0.5; fov = lerp(60, 52 + tall * 14, k); ease = this.snap ? 1 : 1 - Math.exp(-7 * dt);
     } else chase();
     if (this.snap) { this.camPos.copy(pos); this.camAt.copy(at); this.snap = false; }
     this.camPos.lerp(pos, ease); this.camAt.lerp(at, ease);
@@ -303,6 +307,11 @@ export class YetiView {
     this.cam.up.set(this.shot === 'ride' ? sim.lean * 0.045 : 0, 1, 0);
     this.cam.lookAt(this.camAt);
     if (Math.abs(this.cam.fov - fov) > 0.01) this.cam.fov = this.shot === 'ride' ? damp(this.cam.fov, fov, 4, dt) : fov;
+    // Slides the picture aside so the panel does not cover the characters.
+    const aside = this.shot === 'menu' ? 1 : this.shot === 'end' ? smoothstep(this.endT, 0.8, 2.4) : 0;
+    const upright = this.w < this.h;
+    if (aside) this.cam.setViewOffset(this.w, this.h, upright || this.shot === 'menu' ? 0 : -0.2 * aside * this.w, upright ? 0.24 * aside * this.h : 0, this.w, this.h);
+    else if (this.cam.view) this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();
   }
 

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#231d3a">
+  <meta name="description" content="Gry 3D w przeglądarce, którymi sterujesz ciałem przez kamerę.">
+  <title>Motion Arcade: Yeti Run</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23231d3a'/><path d='M16 3l3 5 4 5v6l-4 5-3 5-3-5-4-5v-6l4-5z' fill='%23f2a93b'/><path d='M9 13h14M9 16h14M9 19h14' stroke='%23b8671c' stroke-width='1.6'/></svg>">
+</head>
+<body data-state="title">
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <div id="danger" aria-hidden="true"></div>
+
+  <div id="hud">
+    <div class="score"><b id="score">0</b><span>pkt</span></div>
+    <div class="mirror"><div id="mirror"></div><p id="gap">Yeti 30 m</p></div>
+    <div class="cheese"><b id="cheese">0</b><span>oscypki</span><i id="ammo"></i></div>
+    <button id="pause" type="button" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+    <div id="prompt" role="status"></div>
+    <div id="pops" aria-hidden="true"></div>
+    <div class="route" aria-hidden="true"><i id="rYou">Ty</i><em>Meta</em></div>
+  </div>
+
+  <canvas id="cam" aria-label="Podgląd z kamery"></canvas>
+  <div id="big" role="status"></div>
+
+  <main>
+    <section data-screen="title" class="panel">
+      <p class="over">Motion Arcade</p>
+      <h1>Yeti Run</h1>
+      <p class="lead">Snowboard, którym sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać na stoku je powtarza.</p>
+      <button id="start" class="go" type="button">Włącz kamerę i dźwięk</button>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p class="note">Obraz z kamery nie opuszcza tego urządzenia.</p>
+      <p class="note">Postaw ekran na wysokości brzucha i odejdź na około 2 metry.</p>
+      <button id="keys" class="link" type="button">Testuj na klawiaturze</button>
+    </section>
+
+    <section data-screen="loading" class="panel">
+      <h2>Przygotowuję kamerę</h2>
+      <p class="lead" id="loading">Zgódź się na użycie kamery.</p>
+      <div class="bar busy"><i></i></div>
+    </section>
+
+    <section data-screen="calibrate" class="calib">
+      <h2 id="hint">Stań przed kamerą</h2>
+      <div class="bar"><i id="holdBar"></i></div>
+    </section>
+
+    <section data-screen="menu" class="panel">
+      <h1>Yeti Run</h1>
+      <p class="lead">Ostatni oscypek w schronisku już w Twoim brzuchu. Yeti rezerwował go od roku.</p>
+      <button id="play" class="go" type="button" data-hand>Uciekaj!<small id="best">Trasa: Las</small></button>
+      <div class="pair">
+        <button id="recal" type="button" data-hand>Skalibruj</button>
+        <button class="sound" type="button" data-hand>Dźwięk: tak</button>
+      </div>
+      <p class="note" id="menuHelp">Podnieś dłoń i przytrzymaj kursor na przycisku.</p>
+    </section>
+
+    <section data-screen="pause" class="panel">
+      <h2 id="pauseTitle">Pauza</h2>
+      <p class="lead" id="pauseText"></p>
+      <div class="bar" id="backBar"><i id="back"></i></div>
+      <button id="resume" class="go" type="button" data-hand>Jedź dalej</button>
+      <div class="pair">
+        <button class="menu" type="button" data-hand>Menu</button>
+        <button class="sound" type="button" data-hand>Dźwięk: tak</button>
+      </div>
+    </section>
+
+    <section data-screen="result" class="panel">
+      <h2 id="verdict"></h2>
+      <p class="lead" id="verdictText"></p>
+      <p class="total"><b id="total">0</b> pkt <span id="record" hidden>rekord!</span></p>
+      <dl id="stats"></dl>
+      <div class="pair">
+        <button id="again" class="go" type="button" data-hand>Jeszcze raz</button>
+        <button class="menu" type="button" data-hand>Menu</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="hand" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/><circle id="ring" cx="50" cy="50" r="42" pathLength="100"/></svg></div>
+  <pre id="debug" hidden></pre>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

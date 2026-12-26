@@ -124,7 +124,7 @@ export class JumpSim {
       if (pushed) { this.push = this.slip * Math.max(0, 1 - Math.max(0, this.airT - LAG - 0.07) / WINDOW); this.vy += this.push * PUSH; }
       else if (this.airT > 0.6) { this.push = 0; this.events.push('missed'); }
     }
-    this.wide += ((c.armsWide ? 1 : 0) - this.wide) * Math.min(1, 7 * dt);
+    this.wide += ((c.armsWide ? 1 : 0) - this.wide) * Math.min(1, 14 * dt);
 
     this.nextGust -= dt;
     if (this.nextGust <= 0) {
@@ -132,7 +132,7 @@ export class JumpSim {
       this.nextGust = 1.1 + this.rnd() * 0.7; this.events.push('gust');
     }
     this.wind *= 1 - Math.min(1, 0.5 * dt);
-    this.tiltV += (this.wind * 1.7 + this.tilt * 0.8 + Math.max(-1, Math.min(1, c.lean + c.bank * 0.6)) * 4.6 - this.tiltV * 2.6) * dt;
+    this.tiltV += (this.wind * 2.6 + this.tilt * 0.8 + Math.max(-1, Math.min(1, c.lean + c.bank * 0.6)) * 8.5 - this.tiltV * 4.4) * dt;
     this.tilt = Math.max(-1, Math.min(1, this.tilt + this.tiltV * dt));
     if (Math.abs(this.tilt) === 1) this.tiltV = 0;
     // Flapping steadies the jumper and carries a little, less with every beat. Judges frown at it.

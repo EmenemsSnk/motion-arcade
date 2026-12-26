@@ -41,6 +41,15 @@ describe('Ski jumping', () => {
       expect(b.total).toBeLessThan(a.total); expect(c.total).toBeLessThan(b.total); expect(c.table.findIndex((r) => r.you)).toBe(5);
     }
   });
+  it('the giant hill lets a good jumper reach 500 m, and the order stays the same', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const a = contest(seed, good, HILLS.giant), b = contest(seed, { when: 0.32, arms: true, balance: true, telemark: false }, HILLS.giant), c = contest(seed, null, HILLS.giant), best = Math.max(...a.jumps.map((j) => j.length));
+      if (seed < 3) console.log('giant', a.jumps.map((j) => j.length), b.jumps.map((j) => j.length), c.jumps.map((j) => j.length), a.total, b.total, c.total, a.table.map((r) => r.points));
+      expect(best).toBeGreaterThan(490); expect(best).toBeLessThan(600);
+      expect(a.table.findIndex((r) => r.you)).toBeLessThanOrEqual(1);
+      expect(b.total).toBeLessThan(a.total); expect(c.total).toBeLessThan(b.total); expect(c.table.findIndex((r) => r.you)).toBe(5);
+    }
+  });
   it('an early push leaves the track early; much too early comes down again and allows a second try', () => {
     const go = (when: number) => {
       const s = new JumpSim(3), got: string[] = []; let j = 0, top = 0;

@@ -6,7 +6,7 @@ import type { Stage } from '../../engine/stage';
 import { mulberry } from '../yeti-run/course';
 import { Snowfall, Spray } from '../yeti-run/fx';
 import { Jumper, Yeti, makeHut, makeSheep, softMat, treeGeometry, treeGeometryFar, treeMat } from '../yeti-run/models';
-import { DAY, NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
+import { DAY, DUSK, NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
 import type { Hill } from './hill';
 import type { JumpEvent, JumpSim } from './sim';
 
@@ -24,7 +24,7 @@ function board(text: string, bg: string, w = 256, h = 128) {
 
 /** Everything that never moves: hill, track, forest, stands. */
 function scenery(hill: Hill) {
-  const { gate: GATE, end: END, k: K, width: WIDTH } = hill, { out: [OUT], marks, step, night } = hill.shape;
+  const { gate: GATE, end: END, k: K, width: WIDTH } = hill, { out: [OUT], marks, step } = hill.shape, night = hill.shape.light === 'night', BIG = K > 300 ? 2 : K > 150 ? 1.5 : 1;
   const track = (s: number) => hill.track(s), landing = (s: number) => hill.landing(s), terrain = (x: number, s: number) => hill.terrain(x, s);
   const at = (x: number, s: number, h = 0) => new THREE.Vector3(x, terrain(x, s) + h, -s);
   const g = new THREE.Group();
@@ -79,21 +79,23 @@ function scenery(hill: Hill) {
     const o = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     o.position.set(0, landing(s) + 0.07, -s); g.add(o);
   };
-  for (let m = marks[0]; m <= marks[marks.length - 1]; m += step) if (m !== K) line(m, 0x7f9bea, 0.35);
-  line(K, 0xe23d3d, 0.7);
+  for (let m = marks[0]; m <= marks[marks.length - 1]; m += step) if (m !== K) line(m, 0x7f9bea, 0.35 * BIG);
+  line(K, 0xe23d3d, 0.7 * BIG);
   for (const m of marks) for (const x of [-1, 1]) {
-    const s = hill.atLength(m), b = new THREE.Mesh(new THREE.BoxGeometry(K > 150 ? 4 : 2.6, K > 150 ? 2 : 1.3, 0.12), board(String(m), m === K ? '#e23d3d' : '#231d3a'));
-    b.position.copy(at(x * (WIDTH + 1.6), s, K > 150 ? 1.5 : 1.1)); b.rotation.y = -x * 0.35; g.add(b);
+    const s = hill.atLength(m), b = new THREE.Mesh(new THREE.BoxGeometry(2.6 * BIG, 1.3 * BIG, 0.12), board(String(m), m === K ? '#e23d3d' : '#231d3a'));
+    b.position.copy(at(x * (WIDTH + 0.3 + 1.3 * BIG), s, 1.05 * BIG)); b.rotation.y = -x * 0.35; g.add(b);
   }
 
   // Forest
-  const rnd = mulberry(31), spots: THREE.Matrix4[][] = [[], []];
-  for (let i = 0; i < (END - S0) * 1.12; i++) {
+  const rnd = mulberry(31), AREA = 100, spots = new Map<number, THREE.Matrix4[]>(); // by area and detail, so the ones out of sight cost nothing
+  for (let i = 0; i < Math.min(900, (END - S0) * 1.12); i++) {
     const s = S0 + rnd() * (END - S0 - 6), x = (rnd() < 0.5 ? -1 : 1) * (WIDTH + 8 + rnd() ** 1.4 * 66), k = 0.9 + rnd() * 1.1;
     if (s > OUT + 26 && s < OUT + 158 && Math.abs(x) < 40) continue;
-    spots[i % 5 < 2 ? 0 : 1].push(new THREE.Matrix4().compose(at(x, s, -0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(k, k * 1.15, k)));
+    const key = Math.floor((s - S0) / AREA) * 2 + (Math.abs(x) < WIDTH + 17 && i % 3 ? 0 : 1); if (!spots.has(key)) spots.set(key, []);
+    spots.get(key)!.push(new THREE.Matrix4().compose(at(x, s, -0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(k, k * 1.15, k)));
   }
-  spots.forEach((l, i) => { const t = new THREE.InstancedMesh(i ? treeGeometryFar() : treeGeometry(), treeMat(), l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(night ? clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9) : 1)); }); t.castShadow = !i; g.add(t); });
+  const trees = [treeGeometry(), treeGeometryFar()], bark = treeMat();
+  spots.forEach((l, key) => { const i = key % 2, t = new THREE.InstancedMesh(trees[i], bark, l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(night ? clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9) : 1)); }); t.castShadow = !i; g.add(t); });
   // The far end closes with trees too
   const wall = new THREE.InstancedMesh(treeGeometryFar(), treeMat(), 46);
   for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3))), wall.setColorAt(i, new THREE.Color().setScalar(night ? 0.22 : 1));
@@ -137,9 +139,9 @@ export class JumpView {
   private pos = new THREE.Vector3(); private look = new THREE.Vector3(); private phase = ''; private phaseT = 0; private snap = true;
 
   constructor(private stage: Stage, private hill: Hill) {
-    const WIDTH = hill.width, OUT = hill.shape.out[0], weather = hill.shape.night ? NIGHT : DAY, at = (x: number, s: number) => new THREE.Vector3(x, hill.terrain(x, s), -s);
+    const WIDTH = hill.width, OUT = hill.shape.out[0], weather = { day: DAY, night: NIGHT, dusk: DUSK }[hill.shape.light], at = (x: number, s: number) => new THREE.Vector3(x, hill.terrain(x, s), -s);
     this.lamps = lights(weather, 26); this.sun = this.lamps.sun;
-    const s = this.scene; s.background = backdrop(stage.renderer, weather); s.fog = new THREE.Fog(weather.fog, 90, hill.shape.night ? 460 : 620);
+    const s = this.scene; s.background = backdrop(stage.renderer, weather); s.fog = new THREE.Fog(weather.fog, 90, { night: 460, day: 620, dusk: 1100 }[hill.shape.light]);
     s.add(scenery(hill), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, this.lamps.fill, this.sun, this.sun.target);
     // The crowd: hats, scarves and coats, bouncing when it goes well.
     const body = new THREE.CapsuleGeometry(0.34, 0.75, 3, 8), head = new THREE.SphereGeometry(0.27, 8, 6), hat = new THREE.ConeGeometry(0.29, 0.42, 8);
@@ -185,7 +187,7 @@ export class JumpView {
     const man = this.man; man.position.set(0, sim.y, -sim.s);
     man.rotation.x = air ? damp(man.rotation.x, clamp(Math.atan2(sim.vy, sim.vs) * 0.75, -0.6, 0.1), 5, dt) : -this.hill.angleAt(sim.s);
     if (sim.hop > 0) man.rotation.x += 0.14;
-    man.jump(this.tuck, this.fly, sim.telemark, sim.tilt, m.left, m.right, this.t);
+    man.jump(this.tuck, this.fly, sim.telemark, sim.tilt + (air ? m.lean * 0.22 : 0), m.left, m.right, this.t);
     if (this.fall > 0) { // tumbles, then sits up
       man.spin.rotation.x = -Math.PI * 4 * smoothstep(this.fall, 0, 0.9); man.spin.rotation.z = 0;
     }

@@ -298,7 +298,7 @@ export class Rider extends THREE.Group {
   }
 
   pose(lean: number, crouch: number, left: Arm, right: Arm, t: number, sit = 0) {
-    this.crouch += (crouch - this.crouch) * 0.3;
+    this.crouch += (crouch - this.crouch) * 0.6;
     const { lerp, clamp } = THREE.MathUtils, c = this.crouch, hip = lerp((this.skis ? 1.02 : 0.97) - c * 0.4, 0.4, sit), yaw = this.hipYaw;
     // On edge the whole body tips into the turn and the board swings with it.
     this.body.rotation.z = -lean * 0.36; this.body.position.x = lean * 0.1;

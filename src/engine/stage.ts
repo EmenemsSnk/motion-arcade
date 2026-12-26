@@ -17,7 +17,7 @@ export class Stage {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.autoClear = false;
-    this.ratio = fixed ?? Math.min(devicePixelRatio, this.light ? 1.5 : 2);
+    this.ratio = fixed ?? Math.min(devicePixelRatio, this.light ? 1.25 : 2);
     this.resize();
   }
 
@@ -28,16 +28,18 @@ export class Stage {
     this.onResize.forEach((f) => f());
   }
 
-  /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times. */
-  adapt(dt: number) {
+  /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times.
+   * @param work ms the tracking takes: it shares the graphics chip, and late reactions are worse than a softer picture. */
+  adapt(dt: number, work = 0) {
     if (this.fixed || dt > 0.25) return;
     this.slowT += dt;
     if (++this.slowN < 40) return;
     const avg = this.slowT / this.slowN;
     this.slowT = this.slowN = 0;
-    if (avg < 0.021 || this.futile > 1) return;
+    const late = work > 50 ? work / 1000 : 0, cost = avg + late;
+    if ((avg < 0.021 && !late) || this.futile > 1) return;
     // Low-power mode caps the frame rate: then cheaper pictures would gain nothing.
-    this.futile = this.slowest && avg > this.slowest * 0.93 ? this.futile + 1 : 0; this.slowest = avg;
+    this.futile = this.slowest && cost > this.slowest * 0.93 ? this.futile + 1 : 0; this.slowest = cost;
     if (this.ratio > 1) { this.ratio = Math.max(1, this.ratio - 0.35); this.resize(); }
     else if (this.shadows) { this.shadows = this.renderer.shadowMap.enabled = false; }
     else if (this.ratio > 0.7) { this.ratio = 0.7; this.resize(); }

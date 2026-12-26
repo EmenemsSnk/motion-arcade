@@ -56,7 +56,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 | Wykrok jedną nogą tuż przed ziemią (albo przysiad z rękami na boki, gdy nie widać stóp) | Telemark, pełne noty |
 | Sam przysiad | Prawie telemark, połowa premii |
 
-**Skocznie:** duża (K-110, nocą) i mamut do lotów (K-200, w dzień, loty ponad 200 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
+**Skocznie:** duża (K-110, nocą), mamut do lotów (K-200, w dzień, loty ponad 200 m) i gigant (K-400, o zachodzie, najlepsi lecą ponad 500 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
 
 **Zasady:** 3 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek.
 

@@ -49,16 +49,24 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mid = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** Seconds the body is thought ahead, to make up for camera and tracking. */
+const LEAD = 0.05;
+/** Gravity in shoulder widths per second squared. */
+const FALL = 30;
+
 /** One Euro filter: steady when you are still, quick when you move. */
 export class OneEuro {
   private x?: number;
   private dx = 0;
-  constructor(private minCutoff = 1.6, private beta = 6) {}
+  /** @param slope how fast the speed itself is believed: low values make every move start late */
+  constructor(private minCutoff = 1.6, private beta = 6, private slope = 1) {}
+  /** Speed of the filtered value, per second. */
+  get speed() { return this.dx; }
   reset() { this.x = undefined; this.dx = 0; }
   next(v: number, dt: number): number {
     if (this.x === undefined) return (this.x = v);
     const a = (fc: number) => { const r = 2 * Math.PI * fc * dt; return r / (r + 1); };
-    this.dx += a(1) * ((v - this.x) / dt - this.dx);
+    this.dx += a(this.slope) * ((v - this.x) / dt - this.dx);
     this.x += a(this.minCutoff + this.beta * Math.abs(this.dx)) * (v - this.x);
     return this.x;
   }
@@ -85,7 +93,7 @@ export class MotionTracker {
   private front = 0.15;
   private face = 1; private turnArmed = true;
   private wing = { top: 0, low: 0, up: false, t: -9 };
-  private f = [new OneEuro(), new OneEuro(), new OneEuro(), new OneEuro()];
+  private f = Array.from({ length: 4 }, () => new OneEuro(2, 22, 6));
   private lastT = -1;
   private lastY = 0;
   private jumpArmed = true;
@@ -147,13 +155,18 @@ export class MotionTracker {
     const s = this.scale;
     const dx = (sh.x - this.base.x) / s;
     const rise = (this.base.y - sh.y) / s;
-    const lean = (dx / 0.75) * 0.45 + ((tilt - this.torsoLean0) / 0.36) * 0.6;
-    const dead = 0.07;
+    // Where the shoulders will be in a moment. Speeds too small to be a move are left out, so standing still stays still.
+    const ahead = (v: number) => clamp(Math.sign(v) * Math.max(0, Math.abs(v) - 0.5) * LEAD, -0.3, 0.3), soonX = ahead(this.f[0].speed / s), soonY = ahead(-this.f[1].speed / s);
+    const lean = (((dx + soonX) / 0.75) * 0.45 + ((tilt - this.torsoLean0) / 0.36) * 0.6 + (hasHips ? soonX * 0.7 : 0)) * 1.3;
+    const dead = 0.08;
     m.lean = clamp(Math.sign(lean) * Math.max(0, Math.abs(lean) - dead) / (1 - dead), -1, 1);
-    m.crouch = clamp((-rise - 0.25) / 0.55, 0, 1);
+    m.crouch = clamp((-rise - soonY - 0.22) / 0.5, 0, 1);
 
     if (this.calibrated) {
-      if (this.jumpArmed && rise > 0.2 && vy / s > 0.9 && t - this.jumpT > 0.5) {
+      // A jump is a jump as soon as the body has the speed for it: how high will it get if nothing but gravity acts?
+      // Standing up from a squat or lifting the arms never has that much. The hips have to come along.
+      const v = vy / s, up = rise + (v * v) / (2 * FALL), hips = !hasHips || -this.f[3].speed / s > 0.35 * v;
+      if (this.jumpArmed && v > 1.2 && rise > -0.22 && up > 0.27 && hips && t - this.jumpT > 0.45) {
         m.jumps++; this.jumpArmed = false; this.jumpT = t;
       } else if (!this.jumpArmed && (rise < 0.1 || t - this.jumpT > 1.2)) this.jumpArmed = true;
       // Follow slow drift (stepping sideways or closer) without eating real moves.
@@ -210,7 +223,7 @@ export class MotionTracker {
     const m = this.motion;
     const dir = (a: Vec2, b: Vec2, old: Vec2): Vec2 => {
       const d = dist(a, b) || 1;
-      const x = old.x + ((b.x - a.x) / d - old.x) * 0.55, y = old.y + ((a.y - b.y) / d - old.y) * 0.55;
+      const x = old.x + ((b.x - a.x) / d - old.x) * 0.75, y = old.y + ((a.y - b.y) / d - old.y) * 0.75;
       const n = Math.hypot(x, y) || 1;
       return { x: x / n, y: y / n };
     };

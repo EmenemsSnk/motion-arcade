@@ -122,6 +122,7 @@ body[data-game=jump][data-state=play]:has(#notes:not([hidden])) :is(#cam, #pause
 .you { background: var(--cheese); padding: 0 .4em; margin: 0 -.4em; font-weight: 700; }
 main button.two { background: #5b3b9a; } main button.two:is(:hover, .aim) { background: #4a2d84; }
 
+main button.dusk { background: #b4481f; } main button.dusk:is(:hover, .aim) { background: #943815; }
 main button.sky { background: #1d6fb8; } main button.sky:is(:hover, .aim) { background: #155a99; }
 
 /* Hand pointer */

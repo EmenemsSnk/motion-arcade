@@ -126,6 +126,7 @@ function showBest() {
   text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Snowboard, trasa Las');
   text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Punkt K 110 m, nocą');
   text('#bestKeeper', best('keeper') ? `Rekord: ${num(best('keeper'))}` : 'Finał galaktyki, Ty na bramce');
+  text('#bestGiant', best('giant') ? `Rekord: ${num(best('giant'))}` : 'Loty na 500 m, o zachodzie');
   text('#bestFly', best('fly') ? `Rekord: ${num(best('fly'))}` : 'Loty na ponad 200 m');
 }
 showBest();
@@ -194,7 +195,7 @@ function frame(now: number) {
   }
 
   if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'hills') yeti.menu(dt, m);
-  if (state !== 'loading') stage.adapt(real);
+  if (state !== 'loading') stage.adapt(real, source?.work);
   hand.update(m.cursor, dt);
   previewClock += dt;
   if (previewClock > 1 / 30 && state !== 'title') { previewClock = 0; preview.draw(camera, landmarks, aspect, state === 'calibrate'); }
@@ -203,7 +204,7 @@ function frame(now: number) {
   poseClock += real;
   if (poseClock > 1) { poseRate = poses / poseClock; poses = 0; poseClock = 0; }
   if (debug) {
-    text('#debug', [`obraz ${fps.toFixed(0)} kl/s, ${stage.quality}`, `ruch ${poseRate.toFixed(0)}/s, ${source?.backend ?? '-'}`,
+    text('#debug', [`obraz ${fps.toFixed(0)} kl/s, ${stage.quality}`, `ruch ${poseRate.toFixed(0)}/s, ${source?.backend ?? '-'}, opóźnienie ${(source?.delay ?? 0).toFixed(0)} ms (rozpoznanie ${(source?.work ?? 0).toFixed(0)})`,
       `przechył ${m.lean.toFixed(2)}  przysiad ${m.crouch.toFixed(2)}`, `skoki ${m.jumps}  machnięcia ${m.flaps}  wykrok ${m.lunge.toFixed(1)}  ręce ${m.armsUp ? 'góra' : m.armsWide ? 'boki' : m.oneArmUp ? 'jedna' : '-'}`,
       `stan ${game.id} ${state}`].join('\n'));
   }
@@ -223,9 +224,10 @@ on('#keys', () => {
 on('#play', () => start(yeti, false));
 on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
 on('#toHills', () => go('hills'));
-function startJump(hill: 'big' | 'mammoth') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }
+function startJump(hill: 'big' | 'mammoth' | 'giant') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }
 on('#playJump', () => startJump('big'));
 on('#playFly', () => startJump('mammoth'));
+on('#playGiant', () => startJump('giant'));
 let eyes = store.get('eyes') === '1';
 const showEyes = () => text('#eyes', `Widok: ${eyes ? 'oczami skoczka' : 'zza pleców'}`);
 on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(); });

@@ -58,6 +58,13 @@ describe('motion', () => {
       expect(run(0.6, () => ({})).jumps).toBe(i);
     }
   });
+  it('quick squats, a shrug and bouncing on the spot are not jumps', () => {
+    const { run } = rig();
+    for (let i = 0; i < 4; i++) { run(0.25, (u) => ({ crouch: u })); run(0.25, (u) => ({ crouch: 1 - u })); run(0.3, () => ({})); }
+    for (let i = 0; i < 6; i++) run(0.4, (u) => ({ hop: Math.sin(u * Math.PI) * 0.18 }));
+    for (let i = 0; i < 4; i++) { run(0.2, (u) => ({ lean: u, up: u })); run(0.2, (u) => ({ lean: 1 - u * 2 })); run(0.2, (u) => ({ lean: u - 1 })); }
+    expect(run(0.5, () => ({})).jumps).toBe(0);
+  });
   it('separates arm poses', () => {
     const { run } = rig();
     expect(run(0.5, () => ({ up: 1 })).armsUp).toBe(true);

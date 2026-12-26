@@ -13,6 +13,8 @@ export type SimEvent =
 export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'turn' | 'turns' | 'turnDir' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
 
 const GRAVITY = 13;
+/** The camera is late, so a jump or a duck still counts this many seconds after the obstacle. */
+const MERCY = 0.13;
 const JUMP = 6.4;
 const FALL_TIME = 1.7;
 const TRICK_TIME = 0.72;
@@ -51,6 +53,7 @@ export class Sim {
   private jumpAgo = 9;
   private wasClose = false;
   private from = 0;
+  private late: { o: Item; t: number } | null = null;
 
   constructor(seed = 7) { this.items = buildCourse(seed); }
 
@@ -83,9 +86,9 @@ export class Sim {
     this.d += this.speed * dt;
 
     // Steering, with a little push to the outside of bends
-    const grip = this.air ? 1.6 : 6.5;
+    const grip = this.air ? 2.6 : 13;
     // A crash slides on, so the trees can throw the rider back.
-    this.vx += (this.lean * (11.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
+    this.vx += (this.lean * (12.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
     this.x += (this.vx - curvature(this.d) * this.speed * this.speed * 0.45) * dt;
     const side = Math.sign(this.x), out = Math.abs(this.x) - HALF_WIDTH;
     if (out > 1 && cliff(this.d, side) > 0.5) {
@@ -204,6 +207,11 @@ export class Sim {
   }
 
   private collide(dt: number) {
+    if (this.late) {
+      const { o } = this.late; this.late.t -= dt;
+      if (o.kind === 'log' ? this.air : this.crouch >= 0.3) this.late = null;
+      else if (this.late.t <= 0) { this.late = null; if (this.safeT === 0) this.crash(o); }
+    }
     while (this.from < this.items.length && this.items[this.from].d < this.d - 12) this.from++;
     for (let i = this.from; i < this.items.length; i++) {
       const o = this.items[i];
@@ -239,7 +247,8 @@ export class Sim {
         : o.kind === 'sheep' ? dx < 1.15 && this.h < 1.1
         : o.kind === 'rock' ? dx < 1.35 && this.h < 1.1
         : dx < 1.05 && this.h < 3.5;
-      if (hit && this.safeT === 0) this.crash(o);
+      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) this.late = { o, t: MERCY };
+      else if (hit && this.safeT === 0) this.crash(o);
       else if (!hit && dx < 2 && (o.kind === 'tree' || o.kind === 'rock') && this.crashT === 0) {
         this.score += 50; this.events.push({ type: 'near' });
       }

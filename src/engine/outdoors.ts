@@ -7,6 +7,11 @@ export const DAY: Weather = {
   sun: new THREE.Vector3(-0.42, 0.24, -0.9).normalize(), fog: 0xc4d9ee, zenith: 0x0d3f8f, horizon: 0xa9cdec, glow: 0xfff0cf,
   light: 0xfff0da, power: 3.5, above: 0xa9c8ff, below: 0xdfe9fa, fill: 1.35, night: false,
 };
+/** The sun is about to go down behind the peaks. */
+export const DUSK: Weather = {
+  sun: new THREE.Vector3(-0.3, 0.13, -0.94).normalize(), fog: 0xc3a3c4, zenith: 0x2b3f94, horizon: 0xf3ab94, glow: 0xffb066,
+  light: 0xffd2a8, power: 3.2, above: 0xa6abf2, below: 0xdcd6f0, fill: 1.35, night: false,
+};
 /** Floodlit: the sun is only a moon, and the light comes from the lamps. */
 export const NIGHT: Weather = {
   sun: new THREE.Vector3(-0.5, 0.42, -0.8).normalize(), fog: 0x0d1730, zenith: 0x02040d, horizon: 0x18284d, glow: 0xb9cdf5,
@@ -82,12 +87,13 @@ function sky(w: Weather) {
   const g = new THREE.Group();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 } },
+    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, mist: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 } },
     vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow; uniform float night; ${NOISE}
+    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow, mist; uniform float night; ${NOISE}
       void main() {
         vec3 n = normalize(v); float h = max(n.y, 0.), s = max(dot(n, sun), 0.);
         vec3 c = mix(low, up, pow(smoothstep(0., .62, h), .55));
+        c = mix(c, mist, smoothstep(.02, -.12, n.y)); // the valley: the same mist that swallows the far end of the hill
         vec2 q = n.xz / (n.y + .22);
         float cloud = smoothstep(.52, .8, fbm(q * vec2(1.3, 2.4) + 4.)) * smoothstep(.02, .16, h) * (1. - smoothstep(.45, .9, h));
         c = mix(c, night > .5 ? vec3(.05, .07, .13) : vec3(.97, .98, 1.), cloud * .7);

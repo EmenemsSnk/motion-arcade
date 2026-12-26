@@ -31,7 +31,7 @@ export class SkiJump implements Game {
   }
   private eyes = false;
   setEyes(on: boolean) { this.eyes = on; this.views.forEach((v) => { v.eyes = on; }); }
-  get record() { return this.hill === HILLS.big ? 'jump' : 'fly'; }
+  get record() { return { big: 'jump', mammoth: 'fly', giant: 'giant' }[this.hill.shape.id]; }
 
   get active() { return !this.sim.over; }
   resized() { this.view.resized(); }

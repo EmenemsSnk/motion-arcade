@@ -18,7 +18,7 @@ import { $, big, num, prompt, store, text } from './ui/dom';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
-type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'hills' | 'play' | 'pause' | 'resume' | 'result';
+type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
@@ -123,7 +123,8 @@ function pause(gone: boolean) {
 
 const best = (id: string) => Number(store.get(id + '.best')) || 0;
 function showBest() {
-  text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Snowboard, trasa Las');
+  text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Szybko, przepaście i owce');
+  text('#bestMeadow', best('meadow') ? `Rekord: ${num(best('meadow'))}` : 'Łatwa: wolniej i luźniej');
   text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Punkt K 110 m, nocą');
   text('#bestKeeper', best('keeper') ? `Rekord: ${num(best('keeper'))}` : 'Finał galaktyki, Ty na bramce');
   text('#bestGiant', best('giant') ? `Rekord: ${num(best('giant'))}` : 'Loty na 500 m, o zachodzie');
@@ -194,7 +195,7 @@ function frame(now: number) {
       break;
   }
 
-  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'hills') yeti.menu(dt, m);
+  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'hills') yeti.menu(dt, m);
   if (state !== 'loading') stage.adapt(real, source?.work);
   hand.update(m.cursor, dt);
   previewClock += dt;
@@ -221,7 +222,9 @@ on('#keys', () => {
   text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.');
   ready();
 });
-on('#play', () => start(yeti, false));
+on('#toRoutes', () => go('routes'));
+on('#play', () => { yeti.pick('forest'); start(yeti, false); });
+on('#playMeadow', () => { yeti.pick('meadow'); start(yeti, false); });
 on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
 on('#toHills', () => go('hills'));
 function startJump(hill: 'big' | 'mammoth' | 'giant') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }

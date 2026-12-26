@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bot, none } from '../dev/bot';
+import { ROUTES } from '../src/games/yeti-run/course';
 import { Controls, Sim } from '../src/games/yeti-run/sim';
 
-const play = (seed: number, drive: (s: Sim) => Controls) => {
-  const s = new Sim(seed);
+const play = (seed: number, drive: (s: Sim) => Controls, route = ROUTES.forest) => {
+  const s = new Sim(seed, route);
   while (!s.over && s.t < 300) s.step(1 / 60, drive(s));
   return s;
 };
@@ -17,6 +18,30 @@ describe('Yeti Run', () => {
       expect(s.over, `seed ${seed}`).toBe('finish');
       expect(s.crashes, `seed ${seed}`).toBeLessThanOrEqual(2);
     }
+  });
+  it('the nursery slope forgives a player who reacts half a second late, the forest does not', () => {
+    const late = (route: typeof ROUTES.forest) => { let won = 0, crashes = 0; for (let seed = 1; seed <= 40; seed++) {
+      const st = { jumps: 0 }, q: Controls[] = [], s = play(seed, (x) => { q.push(bot(x, st, { throws: false })); return q.length > 30 ? q.shift()! : none; }, route);
+      won += +(s.over === 'finish'); crashes += s.crashes + s.falls;
+    } return { won, crashes: crashes / 40 }; };
+    const easy = late(ROUTES.meadow), hard = late(ROUTES.forest);
+    console.log('late player', easy, hard);
+    expect(easy.won).toBeGreaterThan(36); expect(easy.won).toBeGreaterThan(hard.won + 5); expect(easy.crashes).toBeLessThan(hard.crashes);
+  });
+  it('the nursery slope has no cliffs, no sheep and can be finished cleanly', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const st = { jumps: 0 }, s = play(seed, (x) => bot(x, st), ROUTES.meadow);
+      expect(s.over, `seed ${seed}`).toBe('finish'); expect(s.crashes, `seed ${seed}`).toBeLessThanOrEqual(1); expect(s.items.some((i) => i.kind === 'sheep')).toBe(false);
+    }
+  });
+  it('near a log a push is enough, and a jump may be early or late; elsewhere a push does nothing', () => {
+    const ride = (eta: number, by: 'hops' | 'jumps') => {
+      const s = new Sim(1); s.items = [{ kind: 'log', d: 400, x: 0, h: 0, v: 0, seed: 0 }]; s.t = 5; s.d = 370; s.speed = 19; s.step(1 / 60, none);
+      let n = 0; for (let i = 0; i < 180; i++) { if ((400 - s.d) / s.speed <= eta) n = 1; s.step(1 / 60, { ...none, [by]: n }); } return s;
+    };
+    for (const eta of [1.05, 0.7, 0.3, 0.02, -0.12]) expect(ride(eta, 'jumps').crashes, `jump ${eta}`).toBe(0);
+    for (const eta of [0.7, 0.3, 0.02, -0.12]) expect(ride(eta, 'hops').crashes, `push ${eta}`).toBe(0);
+    const s = new Sim(1); s.items = []; s.t = 5; for (let i = 0; i < 60; i++) { s.step(1 / 60, { ...none, hops: i > 9 ? 1 : 0 }); expect(s.air).toBe(false); }
   });
   it('steering over a cliff costs distance but not the run', () => {
     const s = new Sim(3), st = { jumps: 0 };

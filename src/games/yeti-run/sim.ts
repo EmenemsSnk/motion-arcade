@@ -1,5 +1,5 @@
 import type { Motion } from '../../engine/motion';
-import { HALF_WIDTH, Item, LENGTH, RAIL, RAIL_H, buildCourse, cliff, curvature } from './course';
+import { HALF_WIDTH, Item, RAIL, RAIL_H, ROUTES, buildCourse } from './course';
 
 /** half = 180 (lands riding backwards), spin = 360. */
 export type Trick = 'flip' | 'spin' | 'half' | 'grab';
@@ -10,11 +10,9 @@ export type SimEvent =
   | { type: 'rail' }
   | { type: 'railed'; points: number };
 
-export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'turn' | 'turns' | 'turnDir' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
+export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'hops' | 'turn' | 'turns' | 'turnDir' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
 
 const GRAVITY = 13;
-/** The camera is late, so a jump or a duck still counts this many seconds after the obstacle. */
-const MERCY = 0.13;
 const JUMP = 6.4;
 const FALL_TIME = 1.7;
 const TRICK_TIME = 0.72;
@@ -32,7 +30,7 @@ export class Sim {
   speed = 9;
   air = false;
   crouch = 0; lean = 0;
-  gap = 30;
+  gap: number;
   cheese = 0; score = 0; tricks = 0; crashes = 0;
   crashT = 0; safeT = 0; boostT = 0; yetiEatT = 0;
   /** Counts down while the rider tumbles into the valley. */
@@ -49,15 +47,15 @@ export class Sim {
   private combo = 0;
   private armHold = 0;
   private throwCd = 0;
-  private jumpSeen = -1;
+  private jumpSeen = -1; private hopSeen = -1;
   private jumpAgo = 9;
   private wasClose = false;
   private from = 0;
   private late: { o: Item; t: number } | null = null;
 
-  constructor(seed = 7) { this.items = buildCourse(seed); }
+  constructor(seed = 7, readonly route = ROUTES.forest) { this.items = buildCourse(seed, route); this.gap = route.shape.gap; }
 
-  get progress() { return Math.min(1, this.d / LENGTH); }
+  get progress() { return Math.min(1, this.d / this.route.length); }
   get yetiD() { return this.d - this.gap; }
 
   step(dt: number, c: Controls) {
@@ -65,7 +63,10 @@ export class Sim {
     this.t += dt;
     for (const k of ['crashT', 'safeT', 'boostT', 'yetiEatT', 'throwCd'] as const) this[k] = Math.max(0, this[k] - dt);
     if (this.jumpSeen < 0) this.jumpSeen = c.jumps;
-    const wantsJump = c.jumps !== this.jumpSeen;
+    if (this.hopSeen < 0) this.hopSeen = c.hops;
+    // With a log right ahead any push upwards means a jump: no need to wait and see how high it gets.
+    const wantsJump = c.jumps !== this.jumpSeen || (c.hops !== this.hopSeen && !this.air && (this.late?.o.kind === 'log' || this.logIn() < 0.75));
+    this.hopSeen = c.hops;
     this.jumpSeen = c.jumps;
     this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt;
     if (this.turnSeen < 0) this.turnSeen = c.turns;
@@ -78,7 +79,7 @@ export class Sim {
     if (this.fallT > 0) { this.falling(dt); return; }
 
     // Speed
-    const base = 18.5 + 3.5 * this.progress;
+    const { shape } = this.route, base = shape.speed + shape.gain * this.progress;
     const off = Math.abs(this.x) > HALF_WIDTH;
     const target = down ? 4 : base + (this.air ? 0 : this.crouch * 5) + (this.boostT > 0 ? 6 : 0) - (off ? 7 : 0);
     const rate = down ? 5 : target > this.speed ? (this.safeT > 0 ? 2.2 : 1.1) : 0.7;
@@ -89,9 +90,9 @@ export class Sim {
     const grip = this.air ? 2.6 : 13;
     // A crash slides on, so the trees can throw the rider back.
     this.vx += (this.lean * (12.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
-    this.x += (this.vx - curvature(this.d) * this.speed * this.speed * 0.45) * dt;
+    this.x += (this.vx - this.route.curvature(this.d) * this.speed * this.speed * 0.45) * dt;
     const side = Math.sign(this.x), out = Math.abs(this.x) - HALF_WIDTH;
-    if (out > 1 && cliff(this.d, side) > 0.5) {
+    if (out > 1 && this.route.cliff(this.d, side) > 0.5) {
       this.fallT = FALL_TIME; this.falls++; this.crashT = this.boostT = 0; this.trick = null; this.air = false; this.rail = null;
       this.vx = side * Math.min(6, Math.max(4.5, Math.abs(this.vx))); this.events.push({ type: 'fall' });
       return;
@@ -105,7 +106,7 @@ export class Sim {
     // A turn on the snow is a hop with a 180, even if the hop itself was too small to see.
     if (!this.air && !down && this.turnAgo < 0.25) { this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
     // Air. A jump up to 0.25 s before landing still counts.
-    if (!this.air && !down && this.jumpAgo < 0.25) { this.launch(JUMP); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
+    if (!this.air && !down && this.jumpAgo < 0.25) { this.launch(this.leap()); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
     if (this.air) {
       this.vh -= GRAVITY * dt;
       this.h += this.vh * dt;
@@ -116,7 +117,7 @@ export class Sim {
     this.collide(dt);
 
     // The Yeti
-    let ys = base + 0.9;
+    let ys = base + shape.yeti;
     if (this.gap > 45) ys += (this.gap - 45) * 0.12;
     if (this.yetiEatT > 0) ys = 7;
     if (this.t < 2) ys = this.speed;
@@ -129,7 +130,19 @@ export class Sim {
     this.wasClose = this.gap < 16 && (close || this.wasClose);
 
     if (this.gap <= 1.5) { this.gap = 1.5; this.end('caught'); }
-    else if (this.d >= LENGTH) { this.score += Math.round(this.gap) * 10; this.end('finish'); }
+    else if (this.d >= this.route.length) { this.score += Math.round(this.gap) * 10; this.end('finish'); }
+  }
+
+  /** Seconds to the next log. */
+  private logIn() {
+    const o = this.items.slice(this.from, this.from + 40).find((i) => i.kind === 'log' && !i.passed);
+    return o && o.d >= this.d ? (o.d - this.d) / this.speed : 9;
+  }
+
+  /** A jump made a bit too early goes a bit higher, just enough to clear the log. */
+  private leap() {
+    const t = this.logIn();
+    return t < 1.12 ? Math.max(JUMP, Math.min(7.95, (0.9 + (GRAVITY / 2) * t * t) / t * +(t > 0.6))) : JUMP;
   }
 
   /** Over the edge. The Yeti stops to laugh, so it costs a good part of the lead but not the run. */
@@ -242,12 +255,12 @@ export class Sim {
         }
         continue;
       }
-      const hit = o.kind === 'log' ? this.h < 0.55
+      const hit = o.kind === 'log' ? this.h < 0.55 && !(this.air && this.vh > 0) // already on the way up counts
         : o.kind === 'arch' ? this.crouch < 0.3 && this.h < 2.6
         : o.kind === 'sheep' ? dx < 1.15 && this.h < 1.1
         : o.kind === 'rock' ? dx < 1.35 && this.h < 1.1
         : dx < 1.05 && this.h < 3.5;
-      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) this.late = { o, t: MERCY };
+      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) this.late = { o, t: this.route.shape.mercy };
       else if (hit && this.safeT === 0) this.crash(o);
       else if (!hit && dx < 2 && (o.kind === 'tree' || o.kind === 'rock') && this.crashT === 0) {
         this.score += 50; this.events.push({ type: 'near' });

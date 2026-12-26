@@ -3,7 +3,7 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
-import { CLIFFS, LENGTH, RAIL } from './course';
+import { RAIL, ROUTES } from './course';
 import { Sim, SimEvent, THROW_COST, Trick } from './sim';
 import { YetiView } from './view';
 
@@ -14,6 +14,9 @@ const TRICKS: Prompt[] = [['up', 'Ręce w górę: salto!', true], ['turn', 'Obr�
 
 export class YetiRun implements Game {
   readonly id = 'yeti';
+  private route = ROUTES.forest;
+  get record() { return this.route === ROUTES.forest ? 'yeti' : 'meadow'; }
+  pick(id: keyof typeof ROUTES) { this.route = ROUTES[id]; }
   sim = new Sim(1);
   outcome: Outcome | null = null;
   private view: YetiView;
@@ -38,7 +41,7 @@ export class YetiRun implements Game {
   }
 
   begin(quick: boolean) {
-    this.sim = new Sim(this.seed ?? 1 + Math.floor(Math.random() * 40)); // courses the bot is tested on
+    this.sim = new Sim(this.seed ?? 1 + Math.floor(Math.random() * 40), this.route); // courses the bot is tested on
     this.view.reset(this.sim); this.view.shot = 'intro';
     this.outcome = null; this.overT = 0; this.wasClose = false; this.count = -1;
     this.clock = quick ? INTRO * 0.5 : 0; this.view.intro = 0;
@@ -77,7 +80,7 @@ export class YetiRun implements Game {
     const { sim } = this, won = sim.over === 'finish';
     this.outcome ??= {
       title: won ? 'Udało się uciec!' : 'Yeti był szybszy',
-      text: won ? `Na mecie ${num(sim.gap)} m przewagi. Yeti składa reklamację w schronisku.` : `Zostało ${num(LENGTH - sim.d)} m do mety. Oscypek przepadł, ale śliniak robi wrażenie.`,
+      text: won ? `Na mecie ${num(sim.gap)} m przewagi. Yeti składa reklamację w schronisku.` : `Zostało ${num(sim.route.length - sim.d)} m do mety. Oscypek przepadł, ale śliniak robi wrażenie.`,
       total: sim.total,
       rows: [['Dystans', num(sim.d) + ' m'], ['Oscypki', num(sim.cheese)], ['Triki', num(sim.tricks)], ['Upadki', num(sim.crashes + sim.falls)]],
     };
@@ -111,8 +114,8 @@ export class YetiRun implements Game {
     if (d > 84 && d < 128) return ['turn', 'Podskocz i obróć się bokiem', d > 96];
     if (d > 12 && d < 84) return ['lean', 'Przechyl się, żeby skręcać'];
     // The camera adds a delay, so "now" comes a little before the best moment.
-    if (d > 140 && d < 190) return d > 171 && !sim.air ? ['jump', 'Teraz!', true] : ['jump', 'Kłoda: podskocz'];
-    if (d > 212 && d < 266) return d > 240 ? ['crouch', 'Teraz!', true] : ['crouch', 'Gałąź: przysiądź'];
+    if (d > 140 && d < 190) return d > 190 - sim.speed && !sim.air ? ['jump', 'Teraz!', true] : ['jump', 'Kłoda: podskocz'];
+    if (d > 212 && d < 266) return d > 266 - sim.speed * 1.3 ? ['crouch', 'Teraz!', true] : ['crouch', 'Gałąź: przysiądź'];
     if (d > 285 && d < 335) return ['lean', 'Najedź na skocznię'];
     if (d >= 335 && d < 375 && sim.air) return ['up', 'Ręce w górę: salto!', true];
     if (d > 372 && d < 425 && sim.cheese >= THROW_COST) return ['one', 'Jedna ręka w górę: rzut serem'];
@@ -121,7 +124,7 @@ export class YetiRun implements Game {
     if (sim.air && sim.h > 1.5 && !sim.trick && sim.vh > 2) return TRICKS[Math.floor(d / 60) % TRICKS.length];
     const rail = sim.items.find((o) => o.kind === 'rail' && o.d > d - RAIL && o.d < d + 34);
     if (rail) return sim.rail ? ['turn', 'Obróć się albo zeskocz'] : ['lean', 'Rura! Najedź na nią'];
-    const drop = CLIFFS.find((c) => d > c.from - 45 && d < c.from + 25);
+    const drop = sim.route.shape.cliffs.find((c) => d > c.from - 45 && d < c.from + 25);
     if (drop) return ['lean', drop.side < 0 ? 'Przepaść z lewej!' : 'Przepaść z prawej!', true];
     return null;
   }

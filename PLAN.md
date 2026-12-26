@@ -32,6 +32,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 **Widok:** zza pleców, postać kopiuje ręce gracza, Yeti widać w lusterku. Yeti ma śliniak i widelec.
 
 **Trasy:**
+0. **Ośla łączka** (łatwa, gotowa): wolniej, bez przepaści i owiec, przeszkody pojedynczo i daleko od siebie. Około 85 sekund.
 1. **Las** (pierwsza wersja): drzewa, kłody, gałęzie, skocznie, owce. Około 90 sekund.
 2. **Wioska:** skoki po dachach, góral na skuterze.
 3. **Lodowiec:** szczeliny, zamieć, lawina.

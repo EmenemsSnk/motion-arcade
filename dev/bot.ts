@@ -1,7 +1,7 @@
 /** Plays Yeti Run by itself: used by the tests and by dev/view.html. */
 import type { Controls, Sim } from '../src/games/yeti-run/sim';
 
-export const none: Controls = { lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false };
+export const none: Controls = { lean: 0, crouch: 0, jumps: 0, hops: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false };
 
 /** Sees 40 m ahead and reacts `lag` seconds late, like a player behind a camera. */
 export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { throws: true }): Controls {

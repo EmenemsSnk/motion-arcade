@@ -1,32 +1,32 @@
 /** The static part of the slope: snow, forest, sky and mountains. */
 import * as THREE from 'three';
 import { groundNormals, snowMaterial } from '../../engine/outdoors';
-import { HALF_WIDTH, LENGTH, centre, cliff, ground, mulberry } from './course';
+import { HALF_WIDTH, Route, mulberry } from './course';
 import { chairGeometry, flat, makeFinish, makeHut, pylonGeometry, softMat, treeGeometry, treeGeometryFar, treeMat, warningPost } from './models';
 
-const START = -90, END = LENGTH + 260, CHUNK = 40, ROW = 2.5;
+const START = -90, CHUNK = 40, ROW = 2.5;
 
 /** World position of a spot on the slope: d metres down, x metres from the piste centre. */
-export function place(d: number, x: number, h = 0, out = new THREE.Vector3()) {
-  const wx = centre(d) + x;
-  return out.set(wx, ground(wx, d) + h, -d);
+export function place(r: Route, d: number, x: number, h = 0, out = new THREE.Vector3()) {
+  const wx = r.centre(d) + x;
+  return out.set(wx, r.ground(wx, d) + h, -d);
 }
-export const slope = (d: number, x: number) => {
-  const a = centre(d) + x;
-  return Math.atan((ground(a, d + 0.8) - ground(a, d - 0.8)) / 1.6);
+export const slope = (r: Route, d: number, x: number) => {
+  const a = r.centre(d) + x;
+  return Math.atan((r.ground(a, d + 0.8) - r.ground(a, d - 0.8)) / 1.6);
 };
 
 const SIDE = [0, 1.5, 3, 4.5, 6, 7.5, 9, 10.2, 11.8, 14, 17, 21, 26, 33, 43, 58, 80];
 const COLS = [...SIDE.slice(1).reverse().map((v) => -v), ...SIDE];
 
-function snowChunk(from: number, material: THREE.Material) {
+function snowChunk(route: Route, from: number, material: THREE.Material) {
   const rows = CHUNK / ROW + 1, n = COLS.length;
   const pos = new Float32Array(rows * n * 3), col = new Float32Array(rows * n * 3), side = new Float32Array(rows * n), idx: number[] = [];
   const piste = [new THREE.Color(0xffffff), new THREE.Color(0xf1f5fc)], bank = new THREE.Color(0xf7faff), c = new THREE.Color();
   for (let r = 0; r < rows; r++) {
     const d = from + r * ROW, band = Math.round(d / ROW) & 1;
     for (let k = 0; k < n; k++) {
-      const p = place(d, COLS[k]), i = (r * n + k) * 3;
+      const p = place(route, d, COLS[k]), i = (r * n + k) * 3;
       pos.set([p.x, p.y, p.z], i); side[r * n + k] = COLS[k];
       const off = Math.abs(COLS[k]) > HALF_WIDTH;
       // Grooming marks run across the piste and make the speed readable.
@@ -43,28 +43,29 @@ function snowChunk(from: number, material: THREE.Material) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('side', new THREE.BufferAttribute(side, 1));
-  g.setIndex(idx); groundNormals(g, (x, z) => ground(x, -z));
+  g.setIndex(idx); groundNormals(g, (x, z) => route.ground(x, -z));
   const m = new THREE.Mesh(g, material); m.receiveShadow = true;
   return m;
 }
 
 /** The chairlift runs beside the course. `side` picks the rope going down or up. */
 const LIFT = -25;
-const cableAt = (d: number, side: number) => new THREE.Vector3(LIFT + side * 2.1, -0.24 * d + 15 - 0.9 * Math.abs(Math.sin((d / 70) * Math.PI)), -d);
-function lift() {
+const cableAt = (r: Route, d: number, side: number) => new THREE.Vector3(LIFT + side * 2.1, -r.shape.pitch * d + 15 - 0.9 * Math.abs(Math.sin((d / 70) * Math.PI)), -d);
+function lift(route: Route) {
+  const END = route.length + 260;
   const g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x4d5868, roughness: 0.6 }), towers: number[] = [];
   for (let d = 0; d < END - 60; d += 70) towers.push(d);
   const posts = new THREE.InstancedMesh(pylonGeometry(), dark, towers.length), m = new THREE.Matrix4();
   towers.forEach((d, i) => {
-    const foot = ground(LIFT, d) - 1, top = -0.24 * d + 15;
+    const foot = route.ground(LIFT, d) - 1, top = -route.shape.pitch * d + 15;
     posts.setMatrixAt(i, m.makeScale(1, top - foot, 1).setPosition(LIFT, foot, -d));
   });
   posts.frustumCulled = false; g.add(posts);
   const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(5.4, 0.3, 0.4), dark, towers.length);
-  towers.forEach((d, i) => arm.setMatrixAt(i, m.makeTranslation(LIFT, -0.24 * d + 15.1, -d))); arm.frustumCulled = false; g.add(arm);
+  towers.forEach((d, i) => arm.setMatrixAt(i, m.makeTranslation(LIFT, -route.shape.pitch * d + 15.1, -d))); arm.frustumCulled = false; g.add(arm);
   for (const side of [-1, 1]) {
     const p: number[] = [];
-    for (let d = 0; d < END - 60; d += 7) { const a = cableAt(d, side); p.push(a.x, a.y, a.z); }
+    for (let d = 0; d < END - 60; d += 7) { const a = cableAt(route, d, side); p.push(a.x, a.y, a.z); }
     const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.add(new THREE.Line(l, new THREE.LineBasicMaterial({ color: 0x2b3340 })));
   }
@@ -75,9 +76,10 @@ export class World extends THREE.Group {
   private chairs = new THREE.InstancedMesh(chairGeometry(), softMat, 26);
   private chunks: { from: number; g: THREE.Group; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = [];
 
-  constructor() {
+  constructor(private route: Route) {
     super();
-    this.add(this.chairs, lift());
+    const LENGTH = route.length, END = LENGTH + 260, cliff = (d: number, side: number) => route.cliff(d, side);
+    this.add(this.chairs, lift(route));
     this.chairs.frustumCulled = false;
     const snow = snowMaterial(HALF_WIDTH);
     const treeG = treeGeometry(), farG = treeGeometryFar(), treeM = treeMat();
@@ -87,14 +89,14 @@ export class World extends THREE.Group {
     const rnd = mulberry(77), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let from = START; from < END; from += CHUNK) {
       const g = new THREE.Group();
-      g.add(snowChunk(from, snow));
+      g.add(snowChunk(route, from, snow));
       const spots: THREE.Matrix4[] = [];
-      for (let i = 0; i < 52; i++) {
+      for (let i = 0; i < route.shape.trees; i++) {
         const side = rnd() < 0.5 ? -1 : 1, d = from + rnd() * CHUNK, off = 13 + rnd() ** 1.5 * 62, size = 0.8 + rnd() * 0.9;
         // Clearings around both huts.
         if ((d < 14 && off < 34) || (d > LENGTH + 5 && off < 34) || cliff(d, side) > 0.05 || cliff(d - 6, side) > 0.05 || cliff(d + 6, side) > 0.05) continue;
         q.setFromAxisAngle(up, rnd() * 6);
-        spots.push(new THREE.Matrix4().compose(place(d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.4), size)));
+        spots.push(new THREE.Matrix4().compose(place(route, d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.4), size)));
       }
       const trees = new THREE.InstancedMesh(treeG, treeM, spots.length);
       spots.forEach((s, i) => trees.setMatrixAt(i, s));
@@ -102,21 +104,21 @@ export class World extends THREE.Group {
       const far = new THREE.InstancedMesh(farG, treeM, spots.length);
       far.instanceMatrix = trees.instanceMatrix; far.boundingSphere = trees.boundingSphere; g.add(trees, far);
       const poles = new THREE.InstancedMesh(pole, poleM, 4);
-      for (let i = 0; i < 4; i++) poles.setMatrixAt(i, m4.makeTranslation(place(from + (i >> 1) * 20, i % 2 ? 9.6 : -9.6)));
+      for (let i = 0; i < 4; i++) poles.setMatrixAt(i, m4.makeTranslation(place(route, from + (i >> 1) * 20, i % 2 ? 9.6 : -9.6)));
       poles.castShadow = true; poles.computeBoundingSphere(); g.add(poles);
       for (const s of [-1, 1]) {
         const at: THREE.Vector3[] = [];
-        for (let d = from; d < from + CHUNK; d += 4) if (cliff(d, s) > 0.3) at.push(place(d, s * 8.7));
+        for (let d = from; d < from + CHUNK; d += 4) if (cliff(d, s) > 0.3) at.push(place(route, d, s * 8.7));
         if (!at.length) continue;
         const posts = new THREE.InstancedMesh(warnG, warnM, at.length);
-        at.forEach((p, i) => posts.setMatrixAt(i, m4.makeRotationX(slope(-p.z, s * 8.7)).setPosition(p)));
+        at.forEach((p, i) => posts.setMatrixAt(i, m4.makeRotationX(slope(route, -p.z, s * 8.7)).setPosition(p)));
         posts.computeBoundingSphere(); g.add(posts);
       }
       this.chunks.push({ from, g, near: trees, far }); this.add(g);
     }
-    const home = makeHut(); home.position.copy(place(-17, -12.5, -0.6)); home.rotation.y = -0.35; this.add(home);
-    const shelter = makeHut(); shelter.position.copy(place(LENGTH + 62, 13, -0.6)); shelter.rotation.y = Math.PI - 0.5; this.add(shelter);
-    const finish = makeFinish('META'); finish.position.copy(place(LENGTH, 0)); this.add(finish);
+    const home = makeHut(); home.position.copy(place(route, -17, -12.5, -0.6)); home.rotation.y = -0.35; this.add(home);
+    const shelter = makeHut(); shelter.position.copy(place(route, LENGTH + 62, 13, -0.6)); shelter.rotation.y = Math.PI - 0.5; this.add(shelter);
+    const finish = makeFinish('META'); finish.position.copy(place(route, LENGTH, 0)); this.add(finish);
   }
 
   /** Keeps only the nearby slope switched on and the lift turning. */
@@ -124,7 +126,7 @@ export class World extends THREE.Group {
     const m = new THREE.Matrix4(), first = Math.floor((d - 40) / 13);
     for (let i = 0; i < this.chairs.count; i++) {
       const up = i & 1, at = up ? (first + (i >> 1) * 2) * 13 - (t * 4) % 26 : (first + (i >> 1) * 2) * 13 + (t * 4) % 26;
-      this.chairs.setMatrixAt(i, m.makeRotationZ(Math.sin(t * 1.3 + i) * 0.04).setPosition(cableAt(at, up ? 1 : -1)));
+      this.chairs.setMatrixAt(i, m.makeRotationZ(Math.sin(t * 1.3 + i) * 0.04).setPosition(cableAt(this.route, at, up ? 1 : -1)));
     }
     this.chairs.instanceMatrix.needsUpdate = true;
     for (const c of this.chunks) {

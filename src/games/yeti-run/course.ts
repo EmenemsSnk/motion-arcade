@@ -11,7 +11,6 @@ export interface Item {
   hit?: boolean; passed?: boolean;
 }
 
-export const LENGTH = 1900;
 export const HALF_WIDTH = 8.5;
 const LANE = 3.2;
 /** Length of a slide rail and its height above the snow. */
@@ -28,27 +27,60 @@ export function mulberry(seed: number) {
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** Sideways position of the piste centre. */
-export const centre = (d: number) => smooth(30, 200, d) * (13 * Math.sin(d / 95) + 6 * Math.sin(d / 43 + 1));
-export const curvature = (d: number) => (centre(d + 4) - 2 * centre(d) + centre(d - 4)) / 16;
-
-/** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
-export const CLIFFS = [
-  { from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 },
-] as const;
-/** 0 = forest beside the piste, 1 = nothing but air. */
-export const cliff = (d: number, side: number) =>
-  CLIFFS.reduce((m, c) => (c.side === Math.sign(side) ? Math.max(m, smooth(c.from, c.from + 14, d) * (1 - smooth(c.to - 14, c.to, d))) : m), 0);
-
-/** Snow height at world (x, d). Banks rise outside the piste. */
-export function ground(x: number, d: number): number {
-  const side = x - centre(d), off = Math.max(0, Math.abs(side) - HALF_WIDTH - 0.5);
-  const c = off > 0 ? cliff(d, side) : 0;
-  const bank = off > 0 ? Math.min(9, 0.16 * off ** 1.25) + Math.sin(x * 0.45 + d * 0.21) * Math.min(0.7, off * 0.12) : 0;
-  return -0.24 * d + 1.5 * Math.sin(d / 37) + 0.5 * Math.sin(d / 16) + bank * (1 - c) - c * Math.min(48, 2.6 * off ** 1.15);
+interface Cliff { from: number; to: number; side: -1 | 1 }
+interface Shape {
+  id: 'forest' | 'meadow'; length: number;
+  /** Metres down per metre along, and how wide the bends swing. */
+  pitch: number; bend: number;
+  /** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
+  cliffs: Cliff[];
+  /** Speed at the top and what is added by the bottom, how much faster the Yeti is, his distance at the start. */
+  speed: number; gain: number; yeti: number; gap: number;
+  /** Seconds a jump or a duck may come after the obstacle: the camera is late. */
+  mercy: number;
+  /** Metres between obstacles at the top, and how much closer they get. */
+  space: number; tighten: number;
+  /** Chances of each obstacle, adding up to 1. */
+  mix: [pick: string, chance: number][];
+  /** Trees beside the piste per 40 m. */
+  trees: number;
 }
 
-export function buildCourse(seed: number): Item[] {
+/** One way down: its shape and how hard it is. */
+export class Route {
+  readonly id; readonly length;
+  constructor(readonly shape: Shape) { this.id = shape.id; this.length = shape.length; }
+  /** Sideways position of the piste centre. */
+  centre(d: number) { return this.shape.bend * smooth(30, 200, d) * (13 * Math.sin(d / 95) + 6 * Math.sin(d / 43 + 1)); }
+  curvature(d: number) { return (this.centre(d + 4) - 2 * this.centre(d) + this.centre(d - 4)) / 16; }
+  /** 0 = forest beside the piste, 1 = nothing but air. */
+  cliff(d: number, side: number) {
+    return this.shape.cliffs.reduce((m, c) => (c.side === Math.sign(side) ? Math.max(m, smooth(c.from, c.from + 14, d) * (1 - smooth(c.to - 14, c.to, d))) : m), 0);
+  }
+  /** Snow height at world (x, d). Banks rise outside the piste. */
+  ground(x: number, d: number): number {
+    const side = x - this.centre(d), off = Math.max(0, Math.abs(side) - HALF_WIDTH - 0.5);
+    const c = off > 0 ? this.cliff(d, side) : 0;
+    const bank = off > 0 ? Math.min(9, 0.16 * off ** 1.25) + Math.sin(x * 0.45 + d * 0.21) * Math.min(0.7, off * 0.12) : 0;
+    return -this.shape.pitch * d + 1.5 * Math.sin(d / 37) + 0.5 * Math.sin(d / 16) + bank * (1 - c) - c * Math.min(48, 2.6 * off ** 1.15);
+  }
+}
+
+export const ROUTES = {
+  forest: new Route({
+    id: 'forest', length: 1900, pitch: 0.24, bend: 1, speed: 18.5, gain: 3.5, yeti: 0.9, gap: 30, mercy: 0.2, space: 34, tighten: 13, trees: 52,
+    cliffs: [{ from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 }],
+    mix: [['trees', 0.42], ['log', 0.13], ['arch', 0.13], ['ramp', 0.1], ['rail', 0.12], ['sheep', 0.1]],
+  }),
+  /** The nursery slope: slower, open, no cliffs, no sheep, one thing at a time. */
+  meadow: new Route({
+    id: 'meadow', length: 1300, pitch: 0.18, bend: 0.6, speed: 14.5, gain: 1.5, yeti: 0.4, gap: 36, mercy: 0.3, space: 50, tighten: 6, trees: 20,
+    cliffs: [], mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
+  }),
+};
+
+export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
+  const { length: LENGTH, shape } = route, easy = route.id === 'meadow';
   const rnd = mulberry(seed);
   const items: Item[] = [];
   const add = (kind: Kind, d: number, x: number, h = 0, v = 0) => items.push({ kind, d, x, h, v, seed: rnd() });
@@ -71,16 +103,17 @@ export function buildCourse(seed: number): Item[] {
   let last = '';
   while (d < LENGTH - 70) {
     const p = d / LENGTH;
-    const gap = 34 - 13 * p;
+    const gap = shape.space - shape.tighten * p;
     const r = rnd();
-    let pick = r < 0.42 ? 'trees' : r < 0.55 ? 'log' : r < 0.68 ? 'arch' : r < 0.78 ? 'ramp' : r < 0.9 ? 'rail' : 'sheep';
+    let pick = 'trees', sum = 0;
+    for (const [k, chance] of shape.mix) if (r < (sum += chance)) { pick = k; break; }
     // An arch needs firm ground on both sides.
-    if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(cliff(d, 1), cliff(d, -1)) > 0)) pick = 'trees';
+    if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(route.cliff(d, 1), route.cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;
     if (pick === 'trees') {
       const next = Math.min(4, Math.max(0, open + (rnd() < 0.5 ? -1 : 1) * (rnd() < 0.3 && d > 900 ? 2 : 1)));
       const blocked = [0, 1, 2, 3, 4].filter((l) => Math.abs(l - next) > (rnd() < 0.5 ? 0 : 1));
-      const keep = 2 + Math.round(p * 2);
+      const keep = easy ? 1 + Math.round(p) : 2 + Math.round(p * 2);
       while (blocked.length > keep) blocked.splice(Math.floor(rnd() * blocked.length), 1);
       for (const l of blocked) add(rnd() < 0.7 ? 'tree' : 'rock', d + (rnd() - 0.5) * 4, lane(l) + (rnd() - 0.5) * 0.7);
       if (rnd() < 0.6) line(d - 14, open, next, 7);

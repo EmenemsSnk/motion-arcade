@@ -13,6 +13,8 @@ export interface Motion {
   crouch: number;
   /** Goes up by one on every detected jump. */
   jumps: number;
+  /** Counts every quick push upwards, before the feet even leave the ground. Standing up fast counts too, so use it only where a jump is expected. */
+  hops: number;
   /** How far the body is turned from the screen: 0 = facing it, 1 = sideways, 2 = back to it. */
   turn: number;
   /** Goes up by one each time the player swings sideways or further. Coming back does not count. */
@@ -75,7 +77,7 @@ export class OneEuro {
 const restArm = (side: number): Arm => ({ upper: { x: side * 0.35, y: -0.94 }, lower: { x: side * 0.2, y: -0.98 } });
 
 export const idleMotion = (): Motion => ({
-  present: false, lean: 0, crouch: 0, jumps: 0, turn: 0, turns: 0, turnDir: 1, flaps: 0, bank: 0, lunge: 0, handL: { x: -0.8, y: -1.6 }, handR: { x: 0.8, y: -1.6 }, chest: { x: 0, y: 0 }, armsUp: false, armsWide: false, oneArmUp: false,
+  present: false, lean: 0, crouch: 0, jumps: 0, hops: 0, turn: 0, turns: 0, turnDir: 1, flaps: 0, bank: 0, lunge: 0, handL: { x: -0.8, y: -1.6 }, handR: { x: 0.8, y: -1.6 }, chest: { x: 0, y: 0 }, armsUp: false, armsWide: false, oneArmUp: false,
   left: restArm(-1), right: restArm(1), cursor: null,
 });
 
@@ -98,6 +100,9 @@ export class MotionTracker {
   private lastY = 0;
   private jumpArmed = true;
   private jumpT = -9;
+  private hopArmed = true;
+  /** How low the player habitually stands (bent knees), and when they last squatted for real. */
+  private stance = 0; private deepT = -9;
   private seenT = -9;
   private waitingSince = -1;
   private cx = new OneEuro(1.1, 2);
@@ -165,8 +170,12 @@ export class MotionTracker {
     if (this.calibrated) {
       // A jump is a jump as soon as the body has the speed for it: how high will it get if nothing but gravity acts?
       // Standing up from a squat or lifting the arms never has that much. The hips have to come along.
-      const v = vy / s, up = rise + (v * v) / (2 * FALL), hips = !hasHips || -this.f[3].speed / s > 0.35 * v;
-      if (this.jumpArmed && v > 1.2 && rise > -0.22 && up > 0.27 && hips && t - this.jumpT > 0.45) {
+      const v = vy / s, hips = !hasHips || -this.f[3].speed / s > 0.35 * v;
+      if (rise < -0.5) { this.deepT = t; this.stance = 0; }
+      if (Math.abs(v) < 0.6) this.stance += (clamp(rise, -0.35, 0) - this.stance) * Math.min(1, dt * 2.5);
+      const from = t - this.deepT < 1 ? 0 : this.stance, up = rise - from + (v * v) / (2 * FALL);
+      if (this.hopArmed && v > 1.1 && hips) { m.hops++; this.hopArmed = false; } else if (v < 0.2) this.hopArmed = true;
+      if (this.jumpArmed && v > 1.2 && rise > from - 0.22 && up > (t - this.deepT < 1 ? 0.27 : 0.19) && hips && t - this.jumpT > 0.45) {
         m.jumps++; this.jumpArmed = false; this.jumpT = t;
       } else if (!this.jumpArmed && (rise < 0.1 || t - this.jumpT > 1.2)) this.jumpArmed = true;
       // Follow slow drift (stepping sideways or closer) without eating real moves.

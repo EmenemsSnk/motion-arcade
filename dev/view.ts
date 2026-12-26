@@ -1,5 +1,6 @@
 import { idleMotion } from '../src/engine/motion';
 import { Stage } from '../src/engine/stage';
+import { ROUTES } from '../src/games/yeti-run/course';
 import { Sim } from '../src/games/yeti-run/sim';
 import { Shot, YetiView } from '../src/games/yeti-run/view';
 import { bot, none } from './bot';
@@ -7,7 +8,7 @@ import { bot, none } from './bot';
 const q = new URLSearchParams(location.search), num = (k: string, v: number) => Number(q.get(k) ?? v);
 const stage = new Stage(document.querySelector('#c')!, 1);
 const v = new YetiView(stage, document.querySelector('#m')!);
-const sim = new Sim(num('seed', 7)), st = { jumps: 0 }, m = idleMotion();
+const sim = new Sim(num('seed', 7), ROUTES[q.get('route') === 'meadow' ? 'meadow' : 'forest']), st = { jumps: 0 }, m = idleMotion();
 v.reset(sim); v.shot = (q.get('shot') as Shot) ?? 'ride'; v.intro = num('intro', 0);
 const real = stage.renderer.render.bind(stage.renderer);
 let draw = false;

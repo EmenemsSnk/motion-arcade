@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { DAY, backdrop, lights } from '../../engine/outdoors';
-import { HALF_WIDTH, Item, LENGTH, centre } from './course';
+import { HALF_WIDTH, Item, ROUTES, Route } from './course';
 import { Snowfall, Spray, Track } from './fx';
 import { Rider, Yeti, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep, makeTree } from './models';
 import type { Sim, SimEvent } from './sim';
-import { World, place, slope } from './world';
+import { World, place as placeOn, slope as slopeOn } from './world';
 
 /** menu: at the hut. intro: the Yeti finds out (0..1 in `intro`). ride: chase camera. end: camera circles. */
 export type Shot = 'menu' | 'intro' | 'ride' | 'end';
@@ -25,7 +25,9 @@ export class YetiView {
   intro = 0;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1600);
-  private world = new World();
+  private route = ROUTES.forest;
+  private worlds = new Map<Route, World>(); // built on first use
+  private world = this.worldOf(this.route);
   private rider = new Rider();
   private yeti = new Yeti();
   private day = lights(DAY, 27);
@@ -72,6 +74,10 @@ export class YetiView {
     this.resize();
   }
 
+  private worldOf(r: Route) { if (!this.worlds.has(r)) this.worlds.set(r, new World(r)); return this.worlds.get(r)!; }
+  private place(d: number, x: number, h = 0, out?: THREE.Vector3) { return placeOn(this.route, d, x, h, out); }
+  private slope(d: number, x: number) { return slopeOn(this.route, d, x); }
+
   resize() {
     this.w = this.stage.w; this.h = this.stage.h;
     this.cam.aspect = this.w / this.h;
@@ -85,13 +91,14 @@ export class YetiView {
   }
 
   reset(sim: Sim) {
+    this.scene.remove(this.world); this.route = sim.route; this.world = this.worldOf(sim.route); this.scene.add(this.world);
     for (const p of this.props) this.scene.remove(p.obj);
     this.props = sim.items.filter((i) => i.kind !== 'cheese').map((item) => {
       const obj = this.proto[item.kind as keyof typeof MAKE].clone();
-      place(item.d, item.x, 0, obj.position);
+      this.place(item.d, item.x, 0, obj.position);
       if (item.kind === 'tree') { obj.scale.setScalar(0.95 + item.seed * 0.3); obj.rotation.y = item.seed * 6; }
       else if (item.kind === 'rock') obj.rotation.y = item.seed * 6;
-      else obj.rotation.x = slope(item.d, item.x);
+      else obj.rotation.x = this.slope(item.d, item.x);
       obj.visible = false; this.scene.add(obj);
       return { item, obj, flung: 0 };
     });
@@ -178,9 +185,9 @@ export class YetiView {
     } else this.lift = damp(this.lift, 0, 1.6, dt);
     // The rules stop at the end of the run, so bring the rider down here.
     const h = sim.over ? Math.max(0, sim.h - this.endT ** 2 * 6) : sim.h;
-    place(d, x, h + this.lift, r.position);
-    const heading = (centre(d + 1) - centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
-    r.rotation.set(slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
+    this.place(d, x, h + this.lift, r.position);
+    const heading = (this.route.centre(d + 1) - this.route.centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
+    r.rotation.set(this.slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
 
     const down = (sim.crashT > 0 || sim.fallT > 0) && !sim.over, tumble = down ? smoothstep(1 - sim.crashT / 0.9, 0, 0.75) : 0;
     r.spin.rotation.set(0, 0, 0);
@@ -200,10 +207,10 @@ export class YetiView {
     const ride = this.shot === 'ride' || this.shot === 'end';
     if (!ride || dt === 0) return;
     const speed = sim.over ? this.coastV : sim.speed, carve = Math.abs(sim.over ? 0 : sim.lean);
-    this.track.add(d, sim.air || sim.rail || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => place(d, x + dx, 0.04));
+    this.track.add(d, sim.air || sim.rail || this.lift > 0.1 ? 0 : 0.34 + carve * 0.3, (dx) => this.place(d, x + dx, 0.04));
     if (sim.rail) { if (Math.random() < 0.6) this.spray.emit(r.position, new THREE.Vector3(0, 1, -speed * 0.6), 1.4, 1); }
     else if (!sim.air && speed > 3 && (carve > 0.25 || Math.random() < 0.3)) {
-      const tail = place(d - 0.7, x, 0.05);
+      const tail = this.place(d - 0.7, x, 0.05);
       this.spray.emit(tail, new THREE.Vector3(-Math.sign(sim.lean) * carve * 4.5, 1.2 + carve * 2, -speed * 0.45), 0.8 + carve, carve > 0.25 ? 2 + Math.round(carve * 3) : 1);
     }
   }
@@ -214,15 +221,15 @@ export class YetiView {
     if (this.shot === 'menu' || this.shot === 'intro') {
       // Waiting by the hut door, bib on, fork ready.
       const k = this.shot === 'intro' ? smoothstep(this.intro, 0.62, 1) : 0;
-      place(lerp(-7, -26, k), lerp(-7.6, 0, k), 0, y.position); y.rotation.y = lerp(-0.35, 0, k);
+      this.place(lerp(-7, -26, k), lerp(-7.6, 0, k), 0, y.position); y.rotation.y = lerp(-0.35, 0, k);
       y.animate(this.t, this.shot === 'intro' ? (k > 0.3 ? 'run' : this.intro > 0.12 ? 'roar' : 'stand') : 'stand');
       return;
     }
     if (sim.over) {
-      const stop = sim.over === 'finish' ? LENGTH - 7 : d - 0.4;
+      const stop = sim.over === 'finish' ? this.route.length - 7 : d - 0.4;
       const from = sim.d - sim.gap, at = Math.min(stop, from + this.endT * (sim.over === 'finish' ? 20 : 9)), there = at >= stop - 0.05;
       const side = sim.over === 'finish' ? 0 : lerp(0, sim.x > 0 ? -2.3 : 2.3, smoothstep(this.endT, 0, 0.8));
-      place(at, lerp(this.path[0] ?? 0, sim.x, sim.over === 'finish' ? 0 : 1) + side, 0, y.position);
+      this.place(at, lerp(this.path[0] ?? 0, sim.x, sim.over === 'finish' ? 0 : 1) + side, 0, y.position);
       y.rotation.y = there && sim.over === 'caught' ? damp(y.rotation.y, Math.sign(side) * 0.9, 5, 1 / 60) : 0;
       y.animate(this.t, !there ? 'run' : sim.over === 'caught' && this.endT > 1.9 ? 'eat' : 'roar');
       return;
@@ -232,7 +239,7 @@ export class YetiView {
     for (let k = this.path.length; k <= i; k++) this.path.push(clamp(sim.x, -HALF_WIDTH, HALF_WIDTH));
     const x = this.path[clamp(Math.floor(sim.yetiD / 2), 0, i)] ?? 0;
     const beside = (1 - smoothstep(sim.gap, 3, 9)) * (sim.x > 0 ? -2.2 : 2.2);
-    const at = place(sim.yetiD, x + beside), k = this.snap ? 1 : 0.2;
+    const at = this.place(sim.yetiD, x + beside), k = this.snap ? 1 : 0.2;
     y.position.set(lerp(y.position.x, at.x, k), at.y, at.z); y.rotation.y = 0;
     y.animate(this.t, sim.yetiEatT > 0 ? 'eat' : this.roarT > 0 ? 'roar' : 'run');
   }
@@ -244,15 +251,15 @@ export class YetiView {
       if (!p.obj.visible || o.kind !== 'sheep') continue;
       if (o.hit) p.flung += dt;
       const f = p.flung, hop = f ? Math.max(0, 7 * f - 6 * f * f) : Math.abs(Math.sin(this.t * 7 + o.seed * 9)) * 0.22;
-      place(o.d, o.x, hop, p.obj.position);
-      p.obj.rotation.set(slope(o.d, o.x), o.v > 0 ? 0 : Math.PI, f && hop > 0 ? f * 9 : 0, 'YXZ');
+      this.place(o.d, o.x, hop, p.obj.position);
+      p.obj.rotation.set(this.slope(o.d, o.x), o.v > 0 ? 0 : Math.PI, f && hop > 0 ? f * 9 : 0, 'YXZ');
     }
     let n = 0;
     const q = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3(1.15, 1.15, 1.15), pos = new THREE.Vector3();
     for (const o of sim.items) {
       if (o.kind !== 'cheese' || o.hit || o.d < d - 9 || o.d > d + 150 || n >= 90) continue;
       q.setFromEuler(new THREE.Euler(0, this.t * 2.6 + o.d, 0.5));
-      this.cheeses.setMatrixAt(n++, m.compose(place(o.d, o.x, o.h + 0.95 + Math.sin(this.t * 3 + o.d) * 0.1, pos), q, s));
+      this.cheeses.setMatrixAt(n++, m.compose(this.place(o.d, o.x, o.h + 0.95 + Math.sin(this.t * 3 + o.d) * 0.1, pos), q, s));
     }
     this.cheeses.count = n; this.cheeses.instanceMatrix.needsUpdate = true;
   }
@@ -264,9 +271,9 @@ export class YetiView {
     const chase = () => {
       const back = 6.6 + tall * 3.2, wide = HALF_WIDTH - 1.5;
       this.camX = this.snap ? sim.x * 0.8 : damp(this.camX, clamp(sim.x * 0.8, -wide, wide), 5, dt);
-      place(d - back, this.camX, 2.5 + tall * 1.3, pos);
+      this.place(d - back, this.camX, 2.5 + tall * 1.3, pos);
       pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4) + (sim.h + this.lift) * 0.25;
-      place(d + 13, this.camX * 0.75 + sim.x * 0.15, 0.9, at);
+      this.place(d + 13, this.camX * 0.75 + sim.x * 0.15, 0.9, at);
       at.y += (sim.h + this.lift) * 0.4;
       if (sim.fallT > 0) { // swing out over the valley and look back at the tumble
         const r = this.rider.position;
@@ -276,11 +283,11 @@ export class YetiView {
     };
     if (this.shot === 'menu') {
       const a = Math.sin(this.t * 0.12) * 0.16;
-      place(9.5 + tall * 3, 4.6 - tall * 3.5 + a * 9, 1.9, pos); place(-6, lerp(1.2, -2.4, tall), 2.3 - tall * 1.2, at); fov = lerp(48, 62, tall);
+      this.place(9.5 + tall * 3, 4.6 - tall * 3.5 + a * 9, 1.9, pos); this.place(-6, lerp(1.2, -2.4, tall), 2.3 - tall * 1.2, at); fov = lerp(48, 62, tall);
     } else if (this.shot === 'intro') {
       const k = smoothstep(this.intro, 0.5, 0.95);
       chase();
-      const p2 = place(1.5, -5.4, 2.1), a2 = place(-7, -7.6, 2.4), swing = Math.sin(k * Math.PI);
+      const p2 = this.place(1.5, -5.4, 2.1), a2 = this.place(-7, -7.6, 2.4), swing = Math.sin(k * Math.PI);
       const f2 = lerp(42, 58, tall);
       pos.lerpVectors(p2, pos, k); pos.x += swing * 4; pos.y += swing * 1.2;
       at.lerpVectors(a2, at, k); at.x += swing * 7; fov = lerp(f2, fov, k);
@@ -288,7 +295,7 @@ export class YetiView {
       const k = smoothstep(this.endT, 0, 2.2), a = lerp(0, sim.over === 'finish' ? 2.7 : 3.5, k) + this.endT * 0.05, R = lerp(7, 5.6, k) + tall * 2.5 + (sim.over === 'caught' ? 1.8 * k : 0);
       const c = this.rider.position;
       pos.set(c.x + Math.sin(a) * R, c.y + lerp(2.8, 1.7, k), c.z + Math.cos(a) * R);
-      const floor = place(-pos.z, pos.x - centre(-pos.z)).y + 1;
+      const floor = this.place(-pos.z, pos.x - this.route.centre(-pos.z)).y + 1;
       pos.y = Math.max(pos.y, floor); at.copy(c); if (sim.over === 'caught') at.lerp(this.yeti.position, 0.5 * k); at.y += 1.3 - tall * 0.5; fov = lerp(60, 52 + tall * 14, k); ease = this.snap ? 1 : 1 - Math.exp(-7 * dt);
     } else chase();
     if (this.snap) { this.camPos.copy(pos); this.camAt.copy(at); this.snap = false; }
@@ -308,7 +315,7 @@ export class YetiView {
   }
 
   private aimMirror(sim: Sim) {
-    const c = this.mirrorCam, y = this.yeti.position, r = sim.fallT > 0 ? place(sim.d, Math.sign(sim.x) * 7) : this.rider.position;
+    const c = this.mirrorCam, y = this.yeti.position, r = sim.fallT > 0 ? this.place(sim.d, Math.sign(sim.x) * 7) : this.rider.position;
     c.position.set(lerp(r.x, y.x, 0.35), r.y + 3 + (sim.air ? 0 : 0.2), r.z + 0.4);
     c.lookAt(lerp(r.x, y.x, 0.8), y.y + 1.7, y.z);
     // Zooms with distance so he is always readable, and still grows as he closes in.

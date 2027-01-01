@@ -72,6 +72,10 @@ export class YetiView {
   private ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95, flatShading: true }));
   /** What the Yeti thinks of it all, for a while. */
   private mood: YetiMode = 'run'; private moodT = 0;
+  /** Playing a ride back for a clip: no mirror, which belongs to the HUD. */
+  replay = false;
+  /** A cut to another part of the ride. */
+  cue() { this.snap = true; this.track.clear(); this.scarf.clear(); this.rider.reset(); this.moodT = this.roarT = this.shake = 0; this.path = []; }
   /** Footsteps of the Yeti, for the sound. */
   get steps() { return this.yeti.steps; }
   private roarT = 0;
@@ -103,7 +107,7 @@ export class YetiView {
     this.w = this.stage.w; this.h = this.stage.h;
     this.cam.aspect = this.w / this.h;
     const b = this.slot.getBoundingClientRect();
-    this.mirrorBox = b.width > 4 ? { x: b.left, y: this.h - b.bottom, w: b.width, h: b.height } : null;
+    this.mirrorBox = b.width > 4 && !this.replay ? { x: b.left, y: this.h - b.bottom, w: b.width, h: b.height } : null;
     if (this.mirrorBox) {
       const k = Math.min(this.stage.ratio, 1.5);
       this.mirrorRT.setSize(Math.round(b.width * k), Math.round(b.height * k));
@@ -158,7 +162,8 @@ export class YetiView {
     } else if (e.type === 'finish' || e.type === 'caught') { this.coastV = e.type === 'finish' ? sim.speed : 5; this.endT = 0; }
   }
 
-  render(sim: Sim, motion: Motion, dt: number) {
+  /** @param draw false moves everything on without drawing it */
+  render(sim: Sim, motion: Motion, dt: number, draw = true) {
     this.t += dt;
     const over = sim.over !== null;
     if (over) { this.endT += dt; this.coast += this.coastV * dt; this.coastV = Math.max(0, this.coastV - (sim.over === 'finish' ? BRAKE : 7) * dt); if (this.panel) this.panelT += dt; }
@@ -181,6 +186,7 @@ export class YetiView {
     this.sunlight.target.position.copy(this.rider.position).add(new THREE.Vector3(0, 0, -14));
     this.sunlight.position.copy(this.sunlight.target.position).add(this.day.offset);
 
+    if (!draw) return;
     const r = this.stage.renderer;
     // Shadows and the mirror take turns: nobody sees it, and each frame gets much cheaper.
     this.odd = !this.odd || dt === 0;

@@ -21,9 +21,13 @@ export class Stage {
     this.resize();
   }
 
+  private filming: [number, number] | null = null;
+  /** Draws in the size of a clip instead of the screen; the page shows the middle of it. Null goes back to the screen. */
+  film(size: [number, number] | null) { this.filming = size; this.renderer.domElement.style.objectFit = size ? 'cover' : ''; this.resize(); }
+
   resize() {
-    this.w = innerWidth; this.h = innerHeight;
-    this.renderer.setPixelRatio(this.ratio);
+    [this.w, this.h] = this.filming ?? [innerWidth, innerHeight];
+    this.renderer.setPixelRatio(this.filming ? 1 : this.ratio);
     this.renderer.setSize(this.w, this.h, false);
     this.onResize.forEach((f) => f());
   }
@@ -31,7 +35,7 @@ export class Stage {
   /** Trades sharpness, then shadows, for a steady frame rate. Call with real frame times.
    * @param work ms the tracking takes: it shares the graphics chip, and late reactions are worse than a softer picture. */
   adapt(dt: number, work = 0) {
-    if (this.fixed || dt > 0.25) return;
+    if (this.fixed || this.filming || dt > 0.25) return;
     this.slowT += dt;
     if (++this.slowN < 40) return;
     const avg = this.slowT / this.slowN;

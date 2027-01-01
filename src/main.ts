@@ -14,11 +14,13 @@ import type { Game } from './games/game';
 import { LastChanceKeeper } from './games/last-chance-keeper/game';
 import { SkiJump } from './games/ski-jump/game';
 import { YetiRun } from './games/yeti-run/game';
+import { Reel, Shape, clipType } from './games/yeti-run/reel';
 import { $, big, num, prompt, store, text } from './ui/dom';
+import { L } from './ui/i18n';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
-type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result';
+type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result' | 'clip' | 'consent';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
@@ -116,12 +118,13 @@ const HINTS: Record<CalibrationHint, string> = {
 
 // --- Game flow ----------------------------------------------------------------
 
-function start(g: Game, quick: boolean) { game = g; jumpsGiven = 0; game.begin(quick); go('play'); }
+function start(g: Game, quick: boolean) { dropClips(); game = g; jumpsGiven = 0; game.begin(quick); go('play'); }
 
 let tested = false;
 function startTest() {
   if (tested) { go('menu'); return; }
-  tested = true; yeti.auto = auto; yeti.skip = test === 'finale' ? 'finale' : 'chase';
+  tested = true; document.body.classList.toggle('nocam', auto || test === 'clip');
+  if (test === 'clip') { yeti.demo(seed); go('play'); results(); return; } yeti.auto = auto; yeti.skip = test === 'finale' ? 'finale' : 'chase';
   yeti.pick(params.get('route') === 'meadow' ? 'meadow' : 'forest'); start(yeti, true);
 }
 
@@ -154,7 +157,63 @@ function results() {
     a.textContent = k; b.textContent = v; if (you) a.className = b.className = 'you'; return [a, b];
   }));
   showBest(); go('result'); hand.rest(1.6);
+  if (game === yeti) makeClip(innerWidth < innerHeight ? 'tall' : 'wide');
 }
+
+// --- The clip: made after the ride from its tape, kept only in this tab -----------
+
+const clips = new Map<Shape, { file: File; url: string }>();
+let reel: Reel | null = null, showing: Shape = 'wide';
+/** The player agreed to be seen in the corner. Asked anew on every visit. */
+let face = false, faceClock = 0;
+const faceCanvas = document.createElement('canvas');
+
+function dropClips() {
+  reel?.stop(); reel = null; clips.forEach((c) => URL.revokeObjectURL(c.url)); clips.clear();
+  const v = $<HTMLVideoElement>('#clip'); v.pause(); v.removeAttribute('src'); v.load(); yeti.tape.faces = []; $('#clipBox').hidden = true;
+}
+
+function makeClip(shape: Shape) {
+  if (!clipType() || reel) return;
+  showing = shape; $('#clipBox').hidden = false; $('#watch').hidden = true; $('#clipBox .bar').hidden = false; clipHelp('');
+  text('#clipNote', L('Składam klip z najlepszych momentów…', 'Cutting a clip of the best bits…'));
+  reel = yeti.film(shape, (clip) => {
+    reel = null; $('#clipBox .bar').hidden = true;
+    if (!clip || !clip.size) { text('#clipNote', L('Klip się nie udał. Yeti zasłonił obiektyw.', 'No clip this time. The Yeti stood in front of the lens.')); showClip(); return; }
+    const end = clip.type.includes('mp4') ? 'mp4' : 'webm', file = new File([clip], `yeti-run-${yeti.sim.total}-${shape}.${end}`, { type: clip.type });
+    clips.set(shape, { file, url: URL.createObjectURL(file) }); $('#watch').hidden = false; text('#clipNote', L('Klip gotowy. Jest tylko na tym urządzeniu.', 'Your clip is ready. It is on this device only.')); showClip();
+  });
+  showClip();
+}
+
+const clipHelp = (t: string) => { text('#clipHelp', t); $('#clipHelp').hidden = !t; };
+function showClip() {
+  const c = clips.get(showing), v = $<HTMLVideoElement>('#clip'), other = showing === 'wide' ? 'tall' : 'wide';
+  $('#clipMaking').hidden = !reel; v.hidden = !c; for (const b of ['#clipSave', '#clipShape', '#clipDrop']) $<HTMLButtonElement>(b).disabled = !c && !(b === '#clipShape' && clips.size);
+  $('#clipShare').hidden = !c || !navigator.canShare?.({ files: [c.file] });
+  text('#clipShape', other === 'tall' ? L('Wersja pionowa', 'Upright version') : L('Wersja pozioma', 'Wide version'));
+  if (!c) { v.pause(); return; }
+  if (v.src !== c.url) v.src = c.url;
+  // Picked with a raised hand there was no tap, and some browsers then allow no sound.
+  if (state === 'clip') v.play().catch(() => { v.muted = true; return v.play(); }).catch(() => {});
+}
+async function shareClip() {
+  const c = clips.get(showing); if (!c) return;
+  try { await navigator.share({ files: [c.file], title: 'Yeti Run' }); clipHelp(''); }
+  catch (e) { if ((e as Error).name !== 'AbortError') clipHelp(L('Dotknij przycisku palcem: przeglądarka nie pozwala udostępniać samą dłonią.', 'Tap the button with a finger: browsers do not allow sharing by a wave of the hand.')); }
+}
+function saveClip() { const c = clips.get(showing); if (!c) return; const a = document.createElement('a'); a.href = c.url; a.download = c.file.name; a.click(); }
+
+/** Small pictures of the player for the corner of the clip: only with consent and only while riding. */
+function keepFace(dt: number) {
+  if (!face || !camera || game !== yeti || !yeti.active || camera.readyState < 2) return;
+  if ((faceClock += dt) < 1 / 12) return;
+  faceClock = 0; const h = 144, w = Math.round(h * camera.videoWidth / camera.videoHeight), tape = yeti.tape, t = tape.time;
+  if (faceCanvas.width !== w) { faceCanvas.width = w; faceCanvas.height = h; }
+  const x = faceCanvas.getContext('2d')!; x.setTransform(-1, 0, 0, 1, w, 0); x.drawImage(camera, 0, 0, w, h);
+  faceCanvas.toBlob((blob) => { if (blob && face) tape.faces.push({ t, blob }); }, 'image/jpeg', 0.72);
+}
+const showFace = () => { $('#face').hidden = !camera || !clipType(); text('#face', face ? L('Ja w klipie: tak', 'Me in the clip: yes') : L('Ja w klipie: nie', 'Me in the clip: no')); };
 
 function countdown(left: number) {
   const n = Math.ceil(left);
@@ -183,11 +242,13 @@ function frame(now: number) {
       break;
     case 'play':
       jumpsGiven = m.jumps - jumpsSkipped;
-      game.play(dt, { ...m, jumps: jumpsGiven });
+      game.play(dt, { ...m, jumps: jumpsGiven }); keepFace(dt);
       if (!game.active) document.body.dataset.state = 'end';
       if (game.outcome) results();
       break;
-    case 'result': game.after(dt, m); break;
+    case 'result': case 'clip':
+      if (reel) { reel.frame(real); const p = `${(reel?.progress ?? 1) * 100}%`; $('#clipBar').style.width = $('#clipBar2').style.width = p; } else game.after(dt, m);
+      break;
     case 'pause':
       game.still(m);
       if (absent) {
@@ -206,7 +267,7 @@ function frame(now: number) {
       break;
   }
 
-  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'hills') yeti.menu(dt, m);
+  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'consent' || state === 'hills') yeti.menu(dt, m);
   if (state !== 'loading') stage.adapt(real, source?.work);
   hand.update(m.cursor, dt);
   previewClock += dt;
@@ -227,13 +288,22 @@ $('#debug').hidden = !debug;
 // --- Buttons ----------------------------------------------------------------------
 
 const on = (s: string, f: () => void) => document.querySelectorAll(s).forEach((b) => b.addEventListener('click', f));
-on('#start', () => void startCamera());
+on('#start', () => { if (test === 'clip') { audio.unlock(); startTest(); } else void startCamera(); });
 on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
   text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.');
   ready();
 });
-on('#toRoutes', () => go('routes'));
+on('#toRoutes', () => { showFace(); go('routes'); });
+on('#face', () => { if (face) { face = false; showFace(); } else go('consent'); });
+on('#faceYes', () => { face = true; showFace(); go('routes'); });
+on('#faceNo', () => { face = false; showFace(); go('routes'); });
+on('#watch', () => { go('clip'); showClip(); });
+on('#clipSave', saveClip);
+on('#clipShare', () => void shareClip());
+on('#clipShape', () => { const other: Shape = showing === 'wide' ? 'tall' : 'wide'; if (clips.has(other)) { showing = other; showClip(); } else makeClip(other); });
+on('#clipDrop', () => { dropClips(); go('result'); });
+on('#clipBack', () => { $<HTMLVideoElement>('#clip').pause(); go('result'); });
 on('#play', () => { yeti.pick('forest'); start(yeti, false); });
 on('#playMeadow', () => { yeti.pick('meadow'); start(yeti, false); });
 on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
@@ -251,7 +321,7 @@ on('#recal', ready);
 on('#skip', () => yeti.skipEnding());
 on('#pause', () => pause(false));
 on('#resume', () => go('resume'));
-on('.menu', () => { game = yeti; go('menu'); });
+on('.menu', () => { dropClips(); game = yeti; go('menu'); });
 on('.sound', () => { setSound(audio.muted); });
 function setSound(yes: boolean) {
   audio.setMuted(!yes); store.set('sound', yes ? '1' : '0');
@@ -277,5 +347,8 @@ document.addEventListener('visibilitychange', () => {
   else if (source) void keepAwake();
 });
 if (test && auto) startTest();
+if (test === 'clip' && !auto) { // one tap, because without it browsers give no sound
+  $('#start').removeAttribute('data-en'); text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true;
+}
 if (debug) Object.assign(window, { arcade: { get sim() { return (game as YetiRun).sim; }, stage, tracker, get state() { return state; }, get backend() { return source?.backend; }, onPose } });
 requestAnimationFrame(frame);

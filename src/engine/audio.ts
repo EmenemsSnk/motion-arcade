@@ -3,6 +3,7 @@ export class Audio {
   private ctx?: AudioContext;
   private out!: GainNode;
   private music!: GainNode;
+  private mix!: DynamicsCompressorNode; private speaker!: GainNode; private filming = false;
   private noise!: AudioBuffer;
   private wind!: { g: GainNode; f: BiquadFilterNode };
   private carve!: GainNode;
@@ -18,7 +19,8 @@ export class Audio {
     const c = (this.ctx = new AudioContext());
     const comp = c.createDynamicsCompressor();
     this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.7;
-    this.out.connect(comp).connect(c.destination);
+    this.mix = comp; this.speaker = c.createGain();
+    this.out.connect(comp).connect(this.speaker).connect(c.destination);
     this.music = c.createGain(); this.music.gain.value = 0.34; this.music.connect(this.out);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -34,7 +36,18 @@ export class Audio {
     setInterval(() => this.schedule(), 60);
   }
 
-  setMuted(m: boolean) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.7, this.ctx.currentTime, 0.05); }
+  setMuted(m: boolean) { this.muted = m; this.level(); }
+  /** A clip has sound even if the player has switched it off, and is played back to them softly. */
+  private level() {
+    if (!this.ctx) return;
+    this.out.gain.setTargetAtTime(this.muted && !this.filming ? 0 : 0.7, this.ctx.currentTime, 0.02); this.speaker.gain.setTargetAtTime(!this.filming ? 1 : this.muted ? 0 : 0.35, this.ctx.currentTime, 0.02);
+  }
+  /** The game's sound as a track for a recording. */
+  tap() {
+    if (!this.ctx) return null;
+    const d = this.ctx.createMediaStreamDestination(); this.mix.connect(d); this.filming = true; this.level();
+    return { stream: d.stream, stop: () => { this.mix.disconnect(d); this.filming = false; this.level(); } };
+  }
   setMusic(on: boolean) { this.playing = on; if (this.ctx) this.next = this.ctx.currentTime + 0.05; this.stepN = 0; }
 
   ride(speed: number, carve: number, tension: number) {
@@ -72,7 +85,7 @@ export class Audio {
   trick() { [0, 4, 7, 12].forEach((s, i) => this.tone('triangle', 520 * 2 ** (s / 12), 520 * 2 ** (s / 12), 0.2, 0.18, (this.ctx?.currentTime ?? 0) + i * 0.06)); }
   throwIt() { this.hiss(1200, 0.18, 0.25); this.tone('sine', 700, 260, 0.3, 0.15); }
   tick(last = false) { this.tone('square', last ? 880 : 440, last ? 880 : 440, last ? 0.4 : 0.12, 0.12); }
-  select() { this.tone('triangle', 520, 780, 0.16, 0.2); }
+  select() { this.tone('triangle', 520, 780, 0.16, 0.14, 0, this.ctx && !this.muted ? this.speaker : undefined); }
   sheep() { for (let i = 0; i < 6; i++) this.tone('sawtooth', 430 - i * 8, 390 - i * 8, 0.07, 0.1, (this.ctx?.currentTime ?? 0) + i * 0.065); }
   beep(f: number, at = 0) { this.tone('square', f, f, 0.1, 0.09, (this.ctx?.currentTime ?? 0) + at); }
   kick() { this.tone('sine', 170, 55, 0.14, 0.5); this.hiss(1400, 0.07, 0.35); }
@@ -83,7 +96,7 @@ export class Audio {
   whistle() { this.tone('sine', 1100, 130, 1.4, 0.2); }
   crowd(k: number) { for (let i = 0; i < 5; i++) this.hiss(700 + i * 260, 1.4 + k, 0.1 + 0.16 * k, (this.ctx?.currentTime ?? 0) + i * 0.09); this.tone('triangle', 520, 780, 0.5, 0.06 * k); }
   /** A heavy foot in the snow. */
-  stomp(vol: number) { this.tone('sine', 85, 34, 0.2, 0.55 * vol); this.hiss(420, 0.14, 0.4 * vol); }
+  stomp(vol: number) { if (vol < 0.02) return; this.tone('sine', 85, 34, 0.2, 0.55 * vol); this.hiss(420, 0.14, 0.4 * vol); }
   /** Drawing back for a blow: a rising growl, higher for one over the top. */
   growl(high: boolean) { const f = high ? 120 : 75; this.tone('sawtooth', f, f * 2.1, 0.7, 0.2); this.tone('square', f * 1.01, f * 2, 0.7, 0.08); this.hiss(500, 0.6, 0.16); }
   /** The Yeti says something, in Yeti. */

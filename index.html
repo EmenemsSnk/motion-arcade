@@ -81,6 +81,7 @@
       <h2>Którą trasą?</h2>
       <button id="playMeadow" class="go three" type="button" data-hand>Ośla łączka<small id="bestMeadow"></small></button>
       <button id="play" class="go" type="button" data-hand>Las<small id="bestYeti"></small></button>
+      <button id="face" type="button" data-hand hidden></button>
       <div class="pair">
         <button class="menu" type="button" data-hand>Wstecz</button>
       </div>
@@ -113,10 +114,39 @@
       <p class="lead" id="verdictText"></p>
       <p class="total"><b id="total">0</b> pkt <span id="record" hidden>rekord!</span></p>
       <dl id="stats"></dl>
+      <div id="clipBox" hidden>
+        <p class="note" id="clipNote"></p>
+        <div class="bar"><i id="clipBar"></i></div>
+        <button id="watch" type="button" data-hand data-en="Watch your clip">Obejrzyj klip</button>
+      </div>
       <div class="pair">
         <button id="again" class="go" type="button" data-hand>Jeszcze raz</button>
         <button class="menu" type="button" data-hand>Menu</button>
       </div>
+    </section>
+
+    <section data-screen="clip" class="panel">
+      <h2 data-en="Your clip">Twój klip</h2>
+      <video id="clip" playsinline loop controls></video>
+      <div id="clipMaking"><p class="note" data-en="Filming the other version…">Nagrywam drugą wersję…</p><div class="bar"><i id="clipBar2"></i></div></div>
+      <div class="pair">
+        <button id="clipSave" type="button" data-hand data-en="Download">Pobierz</button>
+        <button id="clipShare" type="button" data-hand data-en="Share">Udostępnij</button>
+      </div>
+      <div class="pair">
+        <button id="clipShape" type="button" data-hand></button>
+        <button id="clipDrop" type="button" data-hand data-en="Delete">Usuń</button>
+      </div>
+      <p class="note" id="clipHelp"></p>
+      <button id="clipBack" type="button" data-hand data-en="Back to the score">Wróć do wyniku</button>
+    </section>
+
+    <section data-screen="consent" class="panel">
+      <h2 data-en="You in the clip?">Ty w rogu klipu?</h2>
+      <p class="lead" data-en="While you ride, the game keeps small pictures from your camera and puts them in the corner of the clip.">Podczas zjazdu gra zapamięta małe zdjęcia z kamery i wstawi je w róg klipu.</p>
+      <p class="note" data-en="They stay in this tab and are never sent anywhere. They are gone when you delete the clip, start another ride or close the page. What happens to a clip you share is up to you.">Zostają w tej karcie i nigdzie nie są wysyłane. Znikają, gdy usuniesz klip, zaczniesz nowy zjazd albo zamkniesz stronę. O klipie, który udostępnisz, decydujesz już Ty.</p>
+      <button id="faceYes" class="go" type="button" data-hand data-en="Yes, show me">Zgadzam się</button>
+      <button id="faceNo" type="button" data-hand data-en="No, just the game">Nie, tylko gra</button>
     </section>
   </main>
 

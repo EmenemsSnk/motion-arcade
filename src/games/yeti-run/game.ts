@@ -1,11 +1,14 @@
 import type { Audio } from '../../engine/audio';
-import type { Motion } from '../../engine/motion';
+import { Motion, idleMotion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
+import { L } from '../../ui/i18n';
 import type { Game, Outcome } from '../game';
 import { bot } from './bot';
 import { RAIL, ROUTES } from './course';
+import { Reel, Shape } from './reel';
 import { Sim, SimEvent, THROW_COST, Trick } from './sim';
+import { Tape, advance } from './tape';
 import { ENDING, YetiView } from './view';
 
 const INTRO = 4.8;
@@ -14,7 +17,7 @@ const LINES = {
   finish: [[0.1, ''], [0.5, '„Stój! STÓÓÓJ!”'], [3.3, '„Uff… nareszcie…”'], [4.7, '„Oscypek BEZ żurawiny? Tak się nie robi!”'], [6.5, '„Masz. Pół na pół.”']],
   caught: [[0.1, ''], [0.3, '„MAM CIĘ!”'], [2.1, '„Tyle biegłem… a sam jeść nie lubię.”'], [4.4, '„Pół dla Ciebie. Zakładaj śliniak.”'], [6.2, '„Smacznego!”']],
 } as const;
-const NAMES: Record<Trick, string> = { flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' };
+const trickName = (t: Trick) => L({ flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' }, { flip: 'Backflip', spin: '360 spin', half: '180 spin', grab: 'Grab' })[t];
 
 const TRICKS: Prompt[] = [['up', 'Ręce w górę: salto!', true], ['turn', 'Obróć się: 180!', true], ['wide', 'Ręce szeroko: 360!', true], ['crouch', 'Przysiądź: grab!', true]];
 
@@ -33,7 +36,7 @@ export class YetiRun implements Game {
   private step = 0;
   set shakes(on: boolean) { this.view.shakes = on; }
 
-  constructor(stage: Stage, private audio: Audio, private seed?: number) {
+  constructor(private stage: Stage, private audio: Audio, private seed?: number) {
     this.view = new YetiView(stage, $('#mirror'));
     this.view.reset(this.sim);
     $('#ammo').append(...Array.from({ length: THROW_COST }, () => document.createElement('i')));
@@ -53,14 +56,16 @@ export class YetiRun implements Game {
   private botState = { jumps: 0 };
 
   begin(quick: boolean) {
-    this.sim = new Sim(this.seed ?? 1 + Math.floor(Math.random() * 40), this.route); // courses the bot is tested on
+    const seed = this.seed ?? 1 + Math.floor(Math.random() * 40); // courses the bot is tested on
+    this.sim = new Sim(seed, this.route); this.tape = new Tape(seed, this.route); this.view.panel = false;
     this.view.reset(this.sim); this.view.shot = 'intro';
     this.outcome = null; this.overT = 0; this.wasClose = false; this.count = -1;
     this.clock = quick ? INTRO * 0.5 : 0; this.view.intro = 0;
     this.botState = { jumps: 0 };
     if (this.skip) { // no intro, and only once: playing again is a normal run
       const { chases } = this.route.shape;
-      this.sim.skipTo(this.skip === 'chase' ? chases[0].from - 30 : this.route.length - 75, 7); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
+      const start = { d: this.skip === 'chase' ? chases[0].from - 30 : this.route.length - 75, cheese: 7 };
+      this.tape = new Tape(seed, this.route, start); this.sim.skipTo(start.d, start.cheese); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
     }
     this.hud();
   }
@@ -68,18 +73,44 @@ export class YetiRun implements Game {
   play(dt: number, real: Motion) {
     const { sim, view, audio } = this, m = this.auto ? { ...real, ...bot(sim, this.botState) } : real;
     if (this.clock < INTRO) { this.intro(dt, m); return; }
-    const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
-    for (let i = 0; i < steps; i++) sim.step(dt / steps, m);
+    if (!sim.over) this.tape.add(dt, m);
+    advance(sim, dt, m);
     sim.events.splice(0).forEach((e) => this.event(e));
     this.hud(); prompt(sim.over ? null : this.attack() ?? this.lesson());
     if (sim.over) {
-      view.shot = 'end'; $('#danger').style.opacity = '0'; audio.ride(0, 0, 0);
+      view.shot = 'end'; $('#danger').style.opacity = '0';
       const before = this.overT; this.overT += dt;
       for (const [at, line] of LINES[sim.over]) if (before < at && this.overT >= at) { big(line, true); if (line) audio.mumble(at > 1); }
       if (this.overT > ENDING[sim.over].end) this.finish();
-    } else audio.ride(sim.air ? sim.speed * 0.7 : sim.speed, sim.air ? 0 : Math.abs(sim.lean), 1 - Math.min(1, sim.gap / 30));
-    view.render(sim, m, dt);
+    }
+    view.render(sim, m, dt); this.noise(sim);
+  }
+
+  private noise(sim: Sim) {
+    const { audio, view } = this;
+    if (sim.over) audio.ride(0, 0, 0); else audio.ride(sim.air ? sim.speed * 0.7 : sim.speed, sim.air ? 0 : Math.abs(sim.lean), 1 - Math.min(1, sim.gap / 30));
     if (view.steps !== this.step) { this.step = view.steps; if (!sim.over && sim.yetiEatT === 0) audio.stomp(Math.max(0, 1 - sim.gap / 22)); }
+  }
+
+  /** The ride as the player's moves, for the clip. */
+  tape = new Tape(1, ROUTES.forest);
+  /** Starts making a clip. Call its `frame` instead of `after` until it is done. */
+  film(shape: Shape, done: (clip: Blob | null) => void) {
+    const over = (clip: Blob | null) => { this.restore(); done(clip); };
+    return new Reel(this.stage, this.view, this.audio, this.tape, shape, { sound: (e, sim) => this.sound(e, sim), noise: (sim) => this.noise(sim), label: (e) => this.label(e), line: (how, t) => LINES[how].filter(([at]) => at <= t).at(-1)?.[1] ?? '' }, over);
+  }
+  /** Back to the two of them eating. */
+  private restore() { const { view, sim } = this; view.reset(sim); view.resize(); view.shot = 'end'; view.handle({ type: sim.over! }, sim); view.panel = true; for (let t = 0; t < ENDING[sim.over!].eat + 1; t += 1 / 30) view.render(sim, this.still0, 1 / 30, false); }
+  private still0 = idleMotion();
+  /** Test entry: a whole ride by the bot, with one fall, straight to the results. */
+  demo(seed = 7) {
+    this.sim = new Sim(seed, this.route); this.tape = new Tape(seed, this.route); const st = { jumps: 0 }, { left, right } = idleMotion(), up = { upper: { x: 0.1, y: 1 }, lower: { x: 0, y: 1 } };
+    const { sim } = this, clumsy = sim.items.find((o) => o.kind === 'log' && o.d > 850);
+    while (!sim.over) {
+      const c = bot(sim, st), off = clumsy && sim.d > clumsy.d - 30 && sim.d < clumsy.d + 8, m = { ...c, ...(off ? { jumps: 0, hops: 0 } : {}), left: c.armsUp ? up : left, right: c.armsUp ? up : right };
+      this.tape.add(1 / 60, m); advance(sim, 1 / 60, m);
+    }
+    sim.events.length = 0; this.outcome = null; this.overT = 99; this.restore(); this.finish();
   }
 
   /** The one move that matters during a blow. */
@@ -119,26 +150,46 @@ export class YetiRun implements Game {
   }
 
   private event(e: SimEvent) {
-    const { sim, audio } = this;
-    this.view.handle(e, sim);
+    this.view.handle(e, this.sim); this.sound(e, this.sim);
+    const l = this.label(e); if (l) pop(l.text, l.cls);
+    if (e.type === 'chase') { big(L('Yeti atakuje!', 'Yeti attack!'), true); setTimeout(() => big(''), 1100); }
+  }
+
+  /** What to call it, on the screen and in the clip. */
+  private label(e: SimEvent): { text: string; cls: string } | null {
+    const say = (text: string, cls = '') => ({ text, cls });
+    switch (e.type) {
+      case 'near': return say(L('O włos! +50', 'Close shave! +50'));
+      case 'trick': return say(`${trickName(e.name)} +${e.points}`, 'gold');
+      case 'rail': return say(L('Ślizg!', 'Grind!'), 'gold');
+      case 'railed': return e.points ? say(L('Rura', 'Rail') + ` +${e.points}`, 'gold') : null;
+      case 'throw': return say(L('Smacznego, Yeti!', 'Dinner is served, Yeti!'), 'gold');
+      case 'yeti-close': return this.sim.cheese < THROW_COST ? say(L('Yeti tuż za Tobą!', 'Yeti right behind you!'), 'bad') : null;
+      case 'chase-end': return e.clean ? say(L('Bez draśnięcia! +200', 'Not a scratch! +200'), 'gold') : null;
+      case 'dodge': return say(L('Unik!', 'Dodged!') + ` +${e.points}`, 'gold');
+      case 'swiped': return say(L('Aua! Yeti bliżej', 'Ouch! Yeti closes in'), 'bad');
+      case 'fall': return say(L('Poza trasą!', 'Off the map!'), 'bad');
+      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : L('Bęc!', 'Splat!'), 'bad');
+      default: return null;
+    }
+  }
+
+  private sound(e: SimEvent, sim: Sim) {
+    const { audio } = this;
     switch (e.type) {
       case 'cheese': audio.cheese(sim.cheese); break;
       case 'jump': case 'ramp': audio.jump(); break;
-      case 'land': audio.land(); break;
-      case 'near': audio.near(); pop('O włos! +50'); break;
-      case 'trick': audio.trick(); pop(`${NAMES[e.name]} +${e.points}`, 'gold'); break;
-      case 'rail': audio.land(); pop('Ślizg!', 'gold'); break;
-      case 'railed': audio.near(); if (e.points) pop(`Rura +${e.points}`, 'gold'); break;
-      case 'throw': audio.throwIt(); pop('Smacznego, Yeti!', 'gold'); break;
-      case 'yeti-close': audio.roar(); if (sim.cheese < THROW_COST) pop('Yeti tuż za Tobą!', 'bad'); break;
-      case 'chase': audio.roar(); big('Yeti atakuje!', true); setTimeout(() => big(''), 1100); break;
-      case 'chase-end': if (e.clean) { audio.trick(); pop('Bez draśnięcia! +200', 'gold'); } break;
+      case 'land': case 'rail': case 'back': audio.land(); break;
+      case 'near': case 'railed': audio.near(); break;
+      case 'trick': audio.trick(); break;
+      case 'throw': audio.throwIt(); break;
+      case 'yeti-close': case 'chase': audio.roar(); break;
+      case 'chase-end': if (e.clean) audio.trick(); break;
       case 'warn': audio.growl(e.side === 0); break;
-      case 'dodge': audio.whoosh(); audio.near(); pop(`Unik! +${e.points}`, 'gold'); break;
-      case 'swiped': audio.whoosh(); audio.slap(); pop('Aua! Yeti bliżej', 'bad'); break;
-      case 'fall': audio.whistle(); pop('Poza trasą!', 'bad'); break;
-      case 'back': audio.land(); break;
-      case 'crash': audio.crash(); if (e.by === 'sheep') { audio.sheep(); pop('Beee!', 'bad'); } else pop('Bęc!', 'bad'); break;
+      case 'dodge': audio.whoosh(); audio.near(); break;
+      case 'swiped': audio.whoosh(); audio.slap(); break;
+      case 'fall': audio.whistle(); break;
+      case 'crash': audio.crash(); if (e.by === 'sheep') audio.sheep(); break;
       case 'finish': audio.setMusic(false); audio.trick(); break;
       case 'caught': audio.setMusic(false); audio.roar(); break;
     }

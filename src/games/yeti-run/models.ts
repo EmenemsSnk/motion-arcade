@@ -220,6 +220,10 @@ export class Rider extends THREE.Group {
   private thighs: THREE.Mesh[] = []; private shins: THREE.Mesh[] = [];
   private armL: Limb; private armR: Limb;
   private crouch = 0;
+  /** What the body does by itself. edge: the lean the board has caught up with. dip: knees taking a landing. sway: arms catching the balance. */
+  private edge = 0; private dip = 0; private dipV = 0; private sway = 0; private swayV = 0; private lastLean = 0; private airK = 0;
+  /** Arms a fall throws about, over whatever the player does: -1 none, else 0..1 flailing. */
+  flail = 0;
   private boardYaw = 0; private hipYaw = 0;
   /** Skis: how far each foot is moved forward. */
   protected step = 0;
@@ -297,17 +301,50 @@ export class Rider extends THREE.Group {
     this.hipYaw = THREE.MathUtils.lerp(from, to, p);
   }
 
+  /** Springs of the body. Call before `pose`, with what the ride is doing. */
+  live(dt: number, lean: number, speed: number, air: boolean, t: number) {
+    if (dt <= 0) return;
+    const { damp, clamp } = THREE.MathUtils;
+    this.airK = damp(this.airK, air ? 1 : 0, 10, dt);
+    // Shoulders go first, the board follows a moment later.
+    this.edge = damp(this.edge, lean, 8, dt);
+    const change = clamp((lean - this.lastLean) / dt, -8, 8); this.lastLean = lean;
+    for (let n = Math.ceil(dt / 0.02), h = dt / n; n--;) {
+      this.dipV += (-150 * this.dip - 15 * this.dipV) * h; this.dip += this.dipV * h;
+      this.swayV += (-70 * this.sway - 7 * this.swayV - change * 5) * h; this.sway += this.swayV * h;
+    }
+    this.rumble = air ? 0 : Math.sin(t * 31) * Math.min(0.016, speed * 0.0007);
+  }
+  private rumble = 0;
+  /** The knees take a landing at this speed downwards. */
+  absorb(v: number) { this.dipV += Math.min(9, v * 1.15); this.swayV += (Math.random() < 0.5 ? -1 : 1) * Math.min(5, v * 0.5); }
+  reset() { this.edge = this.dip = this.dipV = this.sway = this.swayV = this.lastLean = this.flail = this.airK = 0; }
+
+  /** The player's arm with the body's own balancing added. The less the player does with it, the more it joins in. */
+  private balance(arm: Arm, side: number, t: number): Arm {
+    const { clamp } = THREE.MathUtils, hang = clamp((-arm.upper.y - 0.35) * 2, 0, 1), f = this.flail;
+    // The arm on the outside of a turn rises, both spread in the air and on landing.
+    const out = clamp(0.34 + Math.max(0, -side * this.edge) * 0.75 + Math.max(0, side * this.edge) * 0.22 + this.airK * 0.55 + Math.abs(this.dip) * 1.6 + side * this.sway * 0.5, 0.1, 1.5) * hang;
+    const turn = (v: Arm['upper'], a: number) => ({ x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) });
+    const r = { upper: turn(arm.upper, side * out), lower: turn(arm.lower, side * out * 1.35) };
+    if (f <= 0) return r;
+    const a = t * 17 + side * 1.3, wild = (k: number) => ({ x: side * (0.55 + 0.45 * Math.cos(a + k)), y: Math.sin(a + k) }), mix = (u: Arm['upper'], v: Arm['upper']) => ({ x: u.x + (v.x - u.x) * f, y: u.y + (v.y - u.y) * f });
+    return { upper: mix(r.upper, wild(0)), lower: mix(r.lower, wild(-0.9)) };
+  }
+
   pose(lean: number, crouch: number, left: Arm, right: Arm, t: number, sit = 0) {
     this.crouch += (crouch - this.crouch) * 0.6;
-    const { lerp, clamp } = THREE.MathUtils, c = this.crouch, hip = lerp((this.skis ? 1.02 : 0.97) - c * 0.4, 0.4, sit), yaw = this.hipYaw;
+    const { lerp, clamp } = THREE.MathUtils, e = this.skis ? lean : this.edge, c = clamp(this.crouch + Math.abs(e) * 0.3 - Math.abs(lean - e) * 0.22 + this.dip + this.rumble, -0.12, 1.25), hip = lerp((this.skis ? 1.02 : 0.95) - c * 0.4, 0.4, sit), yaw = this.hipYaw;
     // On edge the whole body tips into the turn and the board swings with it.
-    this.body.rotation.z = -lean * 0.36; this.body.position.x = lean * 0.1;
-    this.board.rotation.set(0, this.boardYaw - lean * 0.45 + this.slide * 1.25, -lean * 0.42);
-    const turned = this.skis ? 0 : yaw * 0.62 + this.slide * 0.5 - lean * 0.25;
+    // The hips drop inside the turn, the chest stays more upright and already looks at the next one.
+    this.body.rotation.z = -e * 0.4; this.body.position.x = e * 0.14;
+    this.board.rotation.set(0, this.boardYaw - e * 0.55 + this.slide * 1.25, -e * 0.5);
+    const turned = this.skis ? 0 : yaw * 0.62 + this.slide * 0.5 - lean * 0.5;
     this.torso.position.set(0, hip, 0);
-    this.torso.rotation.set(-0.16 - c * 0.55 + sit * 0.4 - this.grab * 0.3, turned, -lean * 0.1 + this.grab * 0.35, 'YXZ');
+    this.torso.rotation.set(-0.16 - c * 0.55 + sit * 0.4 - this.grab * 0.3, turned, (e - lean) * 0.5 + e * 0.08 + this.sway * 0.1 + this.grab * 0.35, 'YXZ');
     this.head.rotation.set(c * 0.45 + this.grab * 0.3, clamp(-turned, -1.35, 1.35), lean * 0.2, 'YXZ');
     this.head.position.x = Math.sin(t * 2.1) * 0.004;
+    if (!this.skis) { left = this.balance(left, -1, t); right = this.balance(right, 1, t); }
     this.armL.pose(left); this.armR.pose(right);
     if (this.grab > 0.02) { // one hand down to the edge, the other out for balance
       const g = this.grab;
@@ -316,6 +353,9 @@ export class Rider extends THREE.Group {
     }
     this.legs(hip);
   }
+
+  /** Back of the neck in the world, where the scarf is tied. */
+  neck(out: THREE.Vector3) { return this.torso.localToWorld(out.set(0.05, 0.7, 0.14)); }
 
   /** Bends the knees so the boots stay in the bindings. */
   protected legs(hip: number) {
@@ -351,90 +391,6 @@ export class Jumper extends Rider {
     this.head.rotation.x = tuck * 0.95 + fly * 0.75;
     this.board.rotation.set(fly * 0.5, 0, 0); this.step = -telemark;
     this.legs(this.torso.position.y);
-  }
-}
-
-export class Yeti extends THREE.Group {
-  private legs: THREE.Object3D[] = [];
-  private arms: THREE.Object3D[] = [];
-  private body = new THREE.Group();
-  private jaw: THREE.Mesh;
-
-  constructor() {
-    super();
-    const FUR = 0xf4f7ff, FACE = 0x6f8fd8, DARK = 0x231d3a;
-    const tufts: G[] = [], rnd = mulberry(5), N = 150;
-    for (let i = 0; i < N; i++) {
-      const y = 1 - (i / (N - 1)) * 1.85, r = Math.sqrt(Math.max(0.03, 1 - y * y)), a = i * 2.39996;
-      const v = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
-      if (v.z < -0.45 && y > -0.1 && Math.abs(v.x) < 0.62) continue; // leave the face free
-      const g = new THREE.ConeGeometry(0.17, 0.5 + rnd() * 0.22, 6, 1, true); g.rotateX(Math.PI);
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3(0, -1.35, 0)).normalize());
-      g.applyQuaternion(q); g.translate(v.x * 0.98, v.y * 1.12, v.z * 0.82);
-      tufts.push(soft(g, [FUR, 0xffffff, 0xcfdcf2][i % 3]));
-    }
-    this.body.add(softMesh([
-      soft(ball(1, 24).scale(1, 1.15, 0.84), FUR), ...tufts,
-      soft(at(ball(0.62, 22).scale(1.02, 0.95, 0.5), 0, 0.62, -0.68), FACE),
-      soft(at(ball(0.3, 14).scale(1.35, 0.7, 0.6), 0, 0.5, -0.9), 0x86a4e6), soft(at(ball(0.1, 10).scale(1.3, 0.8, 0.8), 0, 0.68, -1.08), 0x3f5597),
-      ...[-1, 1].flatMap((s) => [
-        soft(at(ball(0.185, 16), s * 0.24, 0.88, -0.95), 0xffffff), soft(at(ball(0.085, 12), s * 0.215, 0.87, -1.09), DARK), soft(at(ball(0.03, 8), s * 0.215 + 0.03, 0.91, -1.16), 0xffffff),
-        soft(at(pill(0.06, 0.26), s * 0.25, 1.09, -1.02, 0, 0, Math.PI / 2 + s * 0.35), DARK),
-        // Curved horns
-        soft(at(new THREE.TorusGeometry(0.3, 0.1, 8, 10, 1.5).rotateZ(s > 0 ? -0.2 : 1.84), s * 0.36, 1.2, -0.1), 0xd9a066),
-        soft(at(new THREE.ConeGeometry(0.1, 0.24, 8), s * 0.36 + s * (s > 0 ? Math.cos(1.3) : Math.cos(1.3)) * 0.3, 1.2 + Math.sin(1.3) * 0.3 + 0.03, -0.1, 0, 0, s * 1.3), 0xf6dcb0),
-      ]),
-      // He came for dinner: a bib.
-      ...Array.from({ length: 16 }, (_, i) => { const x = i % 4 - 1.5, y = Math.floor(i / 4); return soft(at(rbox(0.205, 0.205, 0.05, 0.015), x * 0.2, 0.1 - y * 0.2, -0.97 + Math.abs(x) * 0.035 + (y > 2 ? 0.03 : 0), 0.05 + y * 0.03, -x * 0.12), (i + y) % 2 ? 0xffffff : 0xe23d3d); }),
-    ]));
-    this.jaw = softMesh([
-      soft(rbox(0.56, 0.24, 0.16, 0.07), 0x3b1230), soft(at(ball(0.12, 10).scale(1.3, 0.4, 0.6), 0, -0.07, -0.05), 0xe2607a),
-      ...[-0.18, 0.18].map((x) => soft(at(new THREE.ConeGeometry(0.06, 0.15, 7), x, 0.1, -0.08, Math.PI), 0xffffff)),
-    ]);
-    this.jaw.position.set(0, 0.36, -1.0); this.body.add(this.jaw);
-    this.body.position.y = 1.75; this.add(this.body);
-    const sleeve = (n: number, top: number, len: number, r: number) => Array.from({ length: n }, (_, i) => {
-      const a = i * 2.39996, y = top - (i / n) * len;
-      return soft(at(new THREE.ConeGeometry(0.13, 0.36, 5, 1, true), Math.cos(a) * r, y, Math.sin(a) * r, Math.PI + Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35), i % 3 ? FUR : 0xcfdcf2);
-    });
-    for (const s of [-1, 1]) {
-      const arm = softMesh([
-        soft(at(pill(0.25, 0.95), 0, -0.6, 0), FUR), ...sleeve(22, -0.1, 1.05, 0.25), soft(at(ball(0.3, 14).scale(1, 1.05, 0.8), 0, -1.35, 0), FACE),
-        ...[-0.16, 0, 0.16].map((x) => soft(at(pill(0.08, 0.14), x, -1.6, -0.06, 0.3), FACE)),
-        ...(s > 0 ? [ // and a fork
-          soft(at(pill(0.045, 1.3), 0, -1.45, -0.55, Math.PI / 2), 0xd8dcf0), soft(at(pill(0.045, 0.3), 0, -1.45, -1.2, 0, 0, Math.PI / 2), 0xd8dcf0),
-          ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, -1.45, -1.4, Math.PI / 2), 0xd8dcf0))] : []),
-      ]);
-      arm.position.set(s * 0.95, 0.45, 0); this.body.add(arm); this.arms.push(arm);
-      const leg = softMesh([soft(at(pill(0.31, 0.4), 0, -0.36, 0), FUR), ...sleeve(12, -0.2, 0.4, 0.3), soft(at(ball(0.3, 14).scale(0.95, 0.42, 1.5), 0, -0.77, -0.18), FACE),
-        ...[-0.16, 0, 0.16].map((x) => soft(at(ball(0.1, 8), x, -0.79, -0.6), 0x86a4e6))]);
-      leg.position.set(s * 0.45, 0.88, 0); this.add(leg); this.legs.push(leg);
-    }
-  }
-
-  /** Goes up each time a foot comes down. */
-  steps = 0;
-  /** An arm drawn back (wind 0..1) and swung (hit 0..1). arm: -1 his left, 1 his right, 0 both over the top. */
-  blow = { arm: 0, wind: 0, hit: 0 };
-
-  animate(t: number, mode: 'run' | 'roar' | 'eat' | 'stand') {
-    const k = mode === 'run' ? 1 : 0, w = t * 13;
-    if (k) this.steps = Math.floor(w / Math.PI);
-    this.legs.forEach((l, i) => { l.rotation.x = Math.sin(w + i * Math.PI) * 0.95 * k; });
-    this.body.position.y = 1.75 + Math.abs(Math.sin(w)) * 0.24 * k + (k ? 0 : Math.sin(t * 2.4) * 0.03);
-    this.body.rotation.set(mode === 'run' ? -0.22 : mode === 'roar' ? 0.2 : 0, 0, Math.sin(w) * 0.09 * k);
-    const [x, z] = mode === 'run' ? [1.75, 0.25] : mode === 'roar' ? [0.2, 2.35] : mode === 'eat' ? [1.9, -0.4] : [0, 0.22];
-    this.arms.forEach((a, i) => {
-      const s = i ? 1 : -1;
-      a.rotation.x += (x + Math.sin(w + i * Math.PI) * 0.45 * k + (mode === 'eat' ? Math.sin(t * 16) * 0.12 : 0) - a.rotation.x) * 0.25;
-      a.rotation.z += (s * z - a.rotation.z) * 0.25;
-      const { arm, wind, hit } = this.blow, e = Math.sin(Math.min(1, hit) * Math.PI * 0.5);
-      if (wind <= 0 || (arm && arm !== s)) { a.rotation.y = 0; return; }
-      // Back and out, then across in front of him; or up over the head, then down.
-      const to = arm ? [1.5 - 0.3 * e, s * (1.5 - 2.1 * e)] : [3 - 1.7 * e, s * 0.25], q = Math.min(1, wind * 1.6);
-      a.rotation.x += (to[0] - a.rotation.x) * q; a.rotation.z += (to[1] - a.rotation.z) * q;
-    });
-    this.jaw.scale.y = mode === 'roar' ? 2.2 + Math.sin(t * 40) * 0.25 : mode === 'eat' ? 0.6 + Math.abs(Math.sin(t * 16)) : 1;
   }
 }
 

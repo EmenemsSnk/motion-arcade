@@ -18,17 +18,20 @@ const until: Record<string, () => boolean> = {
   strike: () => sim.chase?.phase === 'strike' && sim.chase.t > num('at', 0.15) && (!q.has('side') || sim.chase.side === num('side', 0)), stun: () => sim.stunT > 0 && sim.stunT < 0.6, exit: () => sim.chase?.phase === 'exit' && sim.chase.t > num('at', 0.4),
   fall: () => sim.fallT > 0 && sim.fallT < num('at', 0.9),
   rail: () => !!sim.rail, railnear: () => sim.items.some((o) => o.kind === 'rail' && o.d > sim.d && o.d < sim.d + 13), grab: () => sim.trick?.name === 'grab' && sim.trick.p > 0.4, half: () => sim.trick?.name === 'half' && sim.trick.p > num('p', 0.5),
-  air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.6, trick: () => (sim.trick?.p ?? 0) > 0.35,
+  air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
   eat: () => sim.yetiEatT > 0 && sim.yetiEatT < 0.8, close: () => sim.gap < num('gap', 9), over: () => sim.over !== null,
 };
 const stop = until[q.get('until') ?? ''] ?? (() => true);
+let put = false;
 let extra = num('after', 0);
 for (let i = 0; i < 20000; i++) {
   if (sim.d >= num('d', 0) && stop()) { if (sim.over) v.shot = 'end'; if ((extra -= 1 / 60) < 0) break; }
-  const c = q.has('idle') ? none : q.has('swerve') && sim.d > num('d', 0) - 5 ? { ...none, lean: num('swerve', -1) } 
+  const c = q.has('idle') || put ? { ...none, jumps: st.jumps } : q.has('swerve') && sim.d > num('d', 0) - 5 ? { ...none, lean: num('swerve', -1) } 
     : q.has('half') ? { ...bot(sim, st), turns: sim.d > num('d', 0) + 1 ? 1 : 0, turn: sim.d > num('d', 0) + 1 ? 1 : 0 } : q.has('grab') && sim.air && sim.vh < 8 ? { ...none, crouch: 1, jumps: st.jumps } : bot(sim, st);
   if (v.shot === 'ride') sim.step(1 / 60, c);
   if (c.armsUp) m.left = m.right = { upper: { x: 0, y: 1 }, lower: { x: 0, y: 1 } }; else Object.assign(m, { left: idleMotion().left, right: idleMotion().right });
+  // &hit=tree|rock|log|arch|sheep puts that thing right in front at d.
+  if (q.has('hit') && !put && sim.d >= num('d', 0) - 12) { put = true; sim.vx = 0; sim.air = false; sim.h = 0; const kind = q.get('hit') as 'tree'; sim.items = [{ kind, d: sim.d + 12, x: sim.x, h: 0, v: 0, seed: 0.5 }]; (sim as unknown as { from: number }).from = 0; v.reset(sim); }
   sim.events.splice(0).forEach((e) => v.handle(e, sim));
   v.render(sim, m, 1 / 60);
 }

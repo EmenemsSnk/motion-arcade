@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as M from '../src/games/yeti-run/models';
+import { Yeti, YetiMode } from '../src/games/yeti-run/yeti';
 import { idleMotion } from '../src/engine/motion';
 
 const q = new URLSearchParams(location.search);
@@ -18,7 +19,7 @@ const rider = (lean = 0, crouch = 0, up = false) => {
   return g;
 };
 const jumper = (a: number, b: number, c: number) => { const g = new M.Jumper(true); for (let i = 0; i < 40; i++) g.jump(a, b, c, 0, idle.left, idle.right, 0); return g; };
-const yeti = (mode: 'run' | 'roar' | 'eat' | 'stand') => { const y = new M.Yeti(); for (let i = 0; i < 60; i++) y.animate(1.05, mode); return y; };
+const yeti = (mode: YetiMode, blow?: Yeti['blow']) => { const y = new Yeti(); if (blow) y.blow = blow; for (let i = 0; i < 60; i++) y.animate(i / 60 + Number(q.get('t') ?? 0), mode, !!blow || mode === 'run'); return y; };
 const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.softMat);
 const all: Record<string, () => THREE.Object3D> = {
   tree: M.makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
@@ -27,17 +28,19 @@ const all: Record<string, () => THREE.Object3D> = {
   grab: () => { const g = rider(0, 1); g.grab = 1; g.pose(0, 1, idle.left, idle.right, 0); return g; }, slide: () => { const g = rider(0, 0.5); g.slide = 1; g.pose(0, 0.5, idle.left, idle.right, 0); return g; },
   jtuck: () => jumper(1, 0, 0), jfly: () => jumper(0, 1, 0), jland: () => jumper(0, 0, 1),
   run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
+  ...Object.fromEntries((['laugh', 'miss', 'tumble', 'pant', 'share', 'hug', 'sad'] as const).map((k) => [k, () => yeti(k)])),
+  wind: () => yeti('run', { arm: 1, wind: 1, hit: 0 }), hit: () => yeti('run', { arm: 1, wind: 1, hit: 1 }), slam: () => yeti('run', { arm: 0, wind: 1, hit: 0 }), slammed: () => yeti('run', { arm: 0, wind: 1, hit: 1 }),
   hut: M.makeHut, finish: () => M.makeFinish('SCHRONISKO'),
 };
 const names = q.get('m')?.split(',') ?? Object.keys(all);
-const cols = Math.ceil(Math.sqrt(names.length * 1.6)), rows = Math.ceil(names.length / cols);
+const cols = Math.min(names.length, Math.ceil(Math.sqrt(names.length * 1.6))), rows = Math.ceil(names.length / cols);
 const w = innerWidth / cols, h = innerHeight / rows, a = (Number(q.get('a') ?? 30) * Math.PI) / 180;
 r.setScissorTest(true);
 names.forEach((n, i) => {
   const o = all[n](); scene.add(o);
   const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere());
   const cam = new THREE.PerspectiveCamera(35, w / h, 0.1, 200);
-  cam.position.set(Math.sin(a), 0.3, Math.cos(a)).multiplyScalar(s.radius * 3.4).add(s.center); cam.lookAt(s.center);
+  cam.position.set(Math.sin(a), 0.3, Math.cos(a)).multiplyScalar(s.radius * 3.4 / Number(q.get('z') ?? 1)); s.center.y += Number(q.get('y') ?? 0); cam.position.add(s.center); cam.lookAt(s.center);
   const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h;
   r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, cam); scene.remove(o);
 });

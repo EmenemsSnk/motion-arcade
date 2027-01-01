@@ -62,6 +62,43 @@ export class Spray {
   }
 }
 
+/** A long scarf: a chain of points dragged through still air, so it hangs when the rider stands and streams out behind at speed. */
+export class Scarf {
+  readonly mesh: THREE.Mesh;
+  private p: THREE.Vector3[] = []; private v: THREE.Vector3[] = [];
+  private static readonly N = 10; private static readonly SEG = 0.145;
+  constructor() {
+    const N = Scarf.N, g = new THREE.BufferGeometry(), idx: number[] = [], col = new Float32Array(N * 6), c = new THREE.Color();
+    for (let i = 0; i < N; i++) { c.set(i > N - 3 ? 0xfff6e6 : i % 2 ? 0xffc93c : 0xf2a51d); for (const k of [0, 3]) c.toArray(col, i * 6 + k); if (i) { const a = i * 2 - 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N * 6), 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9 })); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+  }
+  /** Hangs still again, after a jump in place. */
+  clear() { this.p = []; }
+  update(neck: THREE.Vector3, ground: number, t: number, dt: number) {
+    const { N, SEG } = Scarf;
+    if (!this.p.length || this.p[0].distanceToSquared(neck) > 25) { this.p = Array.from({ length: N }, (_, i) => neck.clone().add(new THREE.Vector3(0, -i * SEG * 0.4, i * SEG))); this.v = this.p.map(() => new THREE.Vector3()); }
+    const from = this.p[0].clone(), steps = Math.min(6, Math.ceil(dt / 0.012)), h = dt / Math.max(1, steps), d = new THREE.Vector3(), old = new THREE.Vector3();
+    const fast = dt > 0 ? Math.min(1, from.distanceTo(neck) / dt / 22) : 0;
+    for (let n = 1; n <= steps; n++) {
+      this.p[0].lerpVectors(from, neck, n / steps);
+      for (let i = 1; i < N; i++) {
+        const p = this.p[i], v = this.v[i], k = i / N; old.copy(p);
+        v.multiplyScalar(Math.exp(-3.5 * h)); v.y -= 7 * h;
+        // It flutters harder the faster the ride and the further from the knot.
+        const f = fast * k * 190 * h; v.x += Math.sin(t * 17 - i * 0.95) * f; v.y += (Math.cos(t * 13 - i * 0.8) * 0.8 + 0.35) * f;
+        p.addScaledVector(v, h);
+        d.copy(p).sub(this.p[i - 1]); p.copy(this.p[i - 1]).addScaledVector(d.normalize(), SEG);
+        p.y = Math.max(p.y, ground + 0.05);
+        v.copy(p).sub(old).divideScalar(h).clampLength(0, 45);
+      }
+    }
+    const a = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < N; i++) { const p = this.p[i], w = 0.085 + (i / N) * 0.03, tw = Math.sin(t * 9 - i * 0.6) * 0.6 * fast; a.setXYZ(i * 2, p.x - w * Math.cos(tw), p.y - w * Math.sin(tw), p.z); a.setXYZ(i * 2 + 1, p.x + w * Math.cos(tw), p.y + w * Math.sin(tw), p.z); }
+    a.needsUpdate = true; this.mesh.geometry.computeVertexNormals();
+  }
+}
+
 /** The shadow of a huge paw on the snow: where the blow will land. */
 export function pawShadow() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;

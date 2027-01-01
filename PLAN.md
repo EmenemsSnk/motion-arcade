@@ -38,6 +38,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 **Trasy:**
 0. **Ośla łączka** (łatwa, gotowa): wolniej, bez przepaści i owiec, przeszkody pojedynczo i daleko od siebie. Około 85 sekund.
 1. **Las** (pierwsza wersja): drzewa, kłody, gałęzie, skocznie, owce. Około 90 sekund.
+1b. **Realistyczny wygląd** (etap pierwszy gotowy): świerki, głazy, kora i śnieg ze skanów, futro Yeti, dorosła sylwetka. Dalej: gotowe modele postaci z animacjami.
 1a. **Swobodna jazda** (gotowa): własna trasa bez Yeti i przeszkód, skocznie, rury i triki.
 2. **Wioska:** skoki po dachach, góral na skuterze.
 3. **Lodowiec:** szczeliny, zamieć, lawina.

@@ -1,6 +1,7 @@
 /** Sky, mountains, light and snow shared by the winter games. */
 import * as THREE from 'three';
 import { snowTextures } from './textures';
+import { SNOW_RELIEF } from './nature';
 
 export interface Weather { sun: THREE.Vector3; fog: number; zenith: number; horizon: number; glow: number; light: number; power: number; above: number; below: number; fill: number; night: boolean; /** The valley ahead lies open, full of cloud. */ sea?: boolean; /** Light from behind the camera, for faces turned away from the sun. */ front?: number; /** Where the key light hangs, if not in the usual place. */ lamp?: THREE.Vector3 }
 export const DAY: Weather = {
@@ -36,19 +37,19 @@ function noise(x: number, y: number) {
 }
 const ridged = (x: number, y: number) => {
   let sum = 0, amp = 0.55, f = 1;
-  for (let k = 0; k < 5; k++) { const r = 1 - Math.abs(noise(x * f + k * 17, y * f) * 2 - 1); sum += r * r * amp; amp *= 0.48; f *= 2.07; }
+  for (let k = 0; k < 7; k++) { const r = 1 - Math.abs(noise(x * f + k * 17, y * f) * 2 - 1); sum += r * r * amp; amp *= 0.48; f *= 2.07; }
   return sum;
 };
 
 /** Dark rocky peaks with snow in the gullies, all the way round. Drawn far to near, so they need no depth. */
 function mountains(w: Weather) {
-  const N = 720, M = 34, pos = new Float32Array(N * M * 3), idx: number[] = [], ahead = Math.atan2(w.sun.z, w.sun.x);
+  const N = 1200, M = 72, pos = new Float32Array(N * M * 3), idx: number[] = [], ahead = Math.atan2(w.sun.z, w.sun.x);
   for (let r = 0; r < M; r++) for (let i = 0; i < N; i++) {
     const t = r / (M - 1), a = (i / N) * Math.PI * 2, R = 470 + 400 * t, x = Math.cos(a) * R, z = Math.sin(a) * R;
-    const k = ridged(x / 250 + 9, z / 250 + 4);
+    const bend = noise(x / 90, z / 90) * 0.5, k = ridged(x / 250 + 9 + bend, z / 250 + 4 - bend);
     // The peaks step aside where the valley opens under the sun, and stand higher on its left.
     const off = Math.atan2(Math.sin(a - ahead), Math.cos(a - ahead)), open = w.sea ? 0.12 + 0.98 * THREE.MathUtils.smoothstep(Math.abs(off + 0.1), 0.2, 0.75) + (off < 0 ? 0.22 : 0) * THREE.MathUtils.smoothstep(-off, 0.25, 0.8) : 1;
-    pos.set([x, -150 + t * 105 + (30 + 235 * t) * k ** 1.5 * open, z], (r * N + i) * 3);
+    pos.set([x, -150 + t * 105 + (30 + 235 * t) * Math.min(k, 0.72 + (k - 0.72) * 0.6) ** 1.35 * open, z], (r * N + i) * 3);
   }
   for (let r = M - 1; r > 0; r--) for (let i = 0; i < N; i++) {
     const j = (i + 1) % N, a = (r - 1) * N + i, b = (r - 1) * N + j, c = r * N + i, d = r * N + j;
@@ -154,13 +155,13 @@ export function lights(w: Weather, reach: number) {
  * The `side` attribute is metres from the centre line. At night only `lit` metres around x = 0 are under the lamps.
  */
 export function snowMaterial(half: number, lit = 0, w: Weather = DAY) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), { powder, piste } = snowTextures();
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), { powder, piste } = snowTextures(), real = SNOW_RELIEF();
   m.customProgramCacheKey = () => `snow ${half} ${lit}`; // the numbers are written into the shader
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { powder: { value: powder }, piste: { value: piste }, toSun: { value: w.sun }, sunGlow: { value: new THREE.Color(w.glow).multiplyScalar(w.night ? 0.25 : 1) } });
+    Object.assign(sh.uniforms, { powder: { value: powder }, piste: { value: piste }, real: { value: real }, toSun: { value: w.sun }, sunGlow: { value: new THREE.Color(w.glow).multiplyScalar(w.night ? 0.25 : 1) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float side; varying float vSide; varying vec3 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = side; vAt = (modelMatrix * vec4(position, 1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste; uniform vec3 toSun, sunGlow; vec3 relief; float on;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste, real; uniform vec3 toSun, sunGlow; vec3 relief; float on;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float far = length(vViewPosition); on = 1. - smoothstep(${(half - 1.6).toFixed(1)}, ${(half + 0.9).toFixed(1)}, abs(vSide));
         // Two scales turned against each other, so the eye finds no repeat.
@@ -169,7 +170,11 @@ export function snowMaterial(half: number, lit = 0, w: Weather = DAY) {
         diffuseColor.rgb *= .84 + .32 * relief.z;
         ${lit ? `diffuseColor.rgb *= mix(.1, 1., 1. - smoothstep(${lit.toFixed(1)}, ${(lit * 2.6).toFixed(1)}, abs(vAt.x)));` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + (viewMatrix * vec4((relief.x - .5) * 2., 0., (relief.y - .5) * 2., 0.)).xyz * mix(1.9, 2.3, on) * mix(1., .55, smoothstep(20., 90., far)));`)
+        normal = normalize(normal + (viewMatrix * vec4((relief.x - .5) * 2., 0., (relief.y - .5) * 2., 0.)).xyz * mix(1.9, 2.3, on) * mix(.62, .4, smoothstep(20., 90., far)));
+        // The grain and crust of photographed snow, close by.
+        vec3 crust = texture2D(real, vAt.xz / 2.3).xyz * 2. - 1.; float here = step(0., crust.z); // not before the picture has arrived
+        vec3 wind = texture2D(real, mat2(.6, -.8, .8, .6) * vAt.xz / 7.1).xyz * 2. - 1.;
+        normal = normalize(normal + (viewMatrix * vec4(crust.x * 1.1 + wind.x * 1.3, 0., -crust.y * 1.1 - wind.y * 1.3, 0.)).xyz * here * (1. - smoothstep(14., 60., far) * .8));`)
       .replace('#include <opaque_fragment>', `
         vec3 look = normalize(vAt - cameraPosition); float against = max(dot(look, normalize(toSun * vec3(1., .2, 1.))), 0.);
         // Light comes through the snow towards whoever faces the sun.

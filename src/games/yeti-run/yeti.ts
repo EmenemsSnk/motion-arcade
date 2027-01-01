@@ -1,6 +1,7 @@
 /** The Yeti: a heavy runner with a face that shows what he thinks. */
 import * as THREE from 'three';
 import { mulberry } from './course';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { at, ball, cheeseGeometry, pill, rbox, soft, softMat, softMesh } from './models';
 
 type G = THREE.BufferGeometry;
@@ -9,31 +10,76 @@ const { lerp, clamp } = THREE.MathUtils;
 /** run, and what the upper body does on the spot or while running (`animate(..., true)`). */
 export type YetiMode = 'run' | 'roar' | 'eat' | 'stand' | 'laugh' | 'miss' | 'tumble' | 'pant' | 'share' | 'hug' | 'grab' | 'sad';
 
-const FUR = 0xf6f9ff, SHADE = 0xa9bbe2, FACE = 0x6f8fd8, PALE = 0x8fabea, DARK = 0x231d3a;
+// Skin like an old gorilla's, a coat the colour of trodden snow.
+const FUR = 0xe9e3d8, FACE = 0x6b6461, PALE = 0x857b74, DARK = 0x0d0b0c, HIDE = 0xbdb6ab;
 
-/** Locks of hair hanging off an ellipsoid: bent, tapering, bluish at the root, cream at the tip. */
-function fur(n: number, r: [number, number, number], y: number, len: number, seed: number, skip: (v: THREE.Vector3) => boolean = () => false, wide = 0.15): G[] {
-  const rnd = mulberry(seed), list: G[] = [], root = new THREE.Color(SHADE), mid = new THREE.Color(0xe4ecff), tip = new THREE.Color(0xfffaf0), c = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const h = 1 - (i / (n - 1)) * 1.9, q = Math.sqrt(Math.max(0.02, 1 - h * h)), a = i * 2.39996 + rnd() * 0.5;
-    const v = new THREE.Vector3(Math.cos(a) * q, h, Math.sin(a) * q);
-    if (skip(v)) continue;
-    const l = len * (0.7 + rnd() * 0.65), w = wide * (0.75 + rnd() * 0.4), bend = (rnd() - 0.5) * 0.5, g = new THREE.CylinderGeometry(w * 0.72, 0.004, l, 4, 3, true).toNonIndexed(), p = g.attributes.position;
-    g.deleteAttribute('uv');
-    const col = new Float32Array(p.count * 3), dim = 0.88 + rnd() * 0.14;
-    for (let k = 0; k < p.count; k++) {
-      const t = 0.5 - p.getY(k) / l, fat = 1 + Math.sin(Math.min(1, t * 1.7) * Math.PI) * 0.35; // swells a little, then runs out to a point
-      p.setXYZ(k, p.getX(k) * fat + bend * l * t * t, -t * l * 0.94 + l * 0.18, p.getZ(k) * fat * 0.62 - t * t * l * 0.16);
-      (t < 0.45 ? c.copy(root).lerp(mid, t / 0.45) : c.copy(mid).lerp(tip, (t - 0.45) / 0.55)).multiplyScalar(dim).toArray(col, k * 3);
-    }
-    g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    // Hair that faces outwards first, then hangs.
-    const out = Math.atan2(v.x, v.z); g.rotateY(out); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.3, -1.5, (rnd() - 0.5) * 0.3)).normalize()));
-    // Shade the coat as one round body, with the locks only hinted at.
-    const nn = g.attributes.normal, m = new THREE.Vector3(); for (let k = 0; k < nn.count; k++) { m.fromBufferAttribute(nn, k).multiplyScalar(0.55).addScaledVector(v, 0.8).normalize(); nn.setXYZ(k, m.x, m.y, m.z); }
-    g.translate(v.x * r[0] * 0.97, y + v.y * r[1] * 0.97, v.z * r[2] * 0.97); list.push(g);
+/** Hair: strands on a clear ground, root at the top. */
+let strands: THREE.Texture | undefined;
+function hair() {
+  if (strands) return strands;
+  const c = document.createElement('canvas'), W = c.width = 256, H = c.height = 256, x = c.getContext('2d')!, rnd = mulberry(12);
+  x.lineCap = 'round';
+  for (let i = 0; i < 150; i++) {
+    const far = rnd(), at = W * (0.1 + 0.8 * rnd()), len = H * (0.5 + 0.48 * rnd()) * (1 - 0.35 * Math.abs(at / W - 0.5) * 2), sway = (rnd() - 0.5) * 46 + (0.5 - at / W) * 44, tone = 178 + Math.round(77 * (i / 150) * (0.75 + 0.25 * far));
+    x.strokeStyle = `rgb(${tone},${tone},${tone})`;
+    for (let k = 0; k < 10; k++) { const t = k / 10, u = (k + 1) / 10, px = (v: number) => at + sway * v * v + Math.sin(v * 5 + i) * 3; x.lineWidth = 5.5 * (1 - t) + 1; x.beginPath(); x.moveTo(px(t), t * len); x.lineTo(px(u), u * len); x.stroke(); }
   }
-  return list;
+  strands = new THREE.CanvasTexture(c); strands.anisotropy = 4; strands.colorSpace = THREE.SRGBColorSpace; return strands;
+}
+const furMat = () => coat ??= Object.assign(new THREE.MeshStandardMaterial({ map: hair(), alphaTest: 0.35, vertexColors: true, side: THREE.DoubleSide, roughness: 0.85 }), {
+  customProgramCacheKey: () => 'fur',
+  onBeforeCompile: (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 px = fwidth(vMapUv) * 256.; diffuseColor.a *= 1. + .35 * max(0., log2(max(px.x, px.y))); }')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;') // one round coat, whichever way a tuft is turned
+      .replace('#include <opaque_fragment>', `
+        #if NUM_DIR_LIGHTS > 0
+          // The tips glow with the sun behind them.
+          vec3 toCam = normalize(vViewPosition), toSun = directionalLights[0].direction; float edge = 1. - clamp(dot(normal, toCam), 0., 1.);
+          outgoingLight += directionalLights[0].color * diffuseColor.rgb * pow(edge, 2.5) * max(-dot(toSun, toCam), 0.) * .5;
+        #endif
+        #include <opaque_fragment>`);
+  },
+});
+let coat: THREE.Material | undefined;
+/** Shaggy hair over an ellipsoid: tufts that stand out first, then hang; dark at the root, pale at the tip. */
+function fur(n: number, r: [number, number, number], y: number, len: number, seed: number, skip: (v: THREE.Vector3) => boolean = () => false, wide = 0.15) {
+  const rnd = mulberry(seed), list: G[] = [], root = new THREE.Color(0x9c958d), mid = new THREE.Color(0xf0ebe2), tip = new THREE.Color(0xffffff), c = new THREE.Color(), m = new THREE.Vector3();
+  n = Math.round(n * 2.6);
+  for (let i = 0; i < n; i++) {
+    const h = 1 - (i / (n - 1)) * 1.9, q = Math.sqrt(Math.max(0.02, 1 - h * h)), a = i * 2.39996 + rnd() * 0.5, v = new THREE.Vector3(Math.cos(a) * q, h, Math.sin(a) * q);
+    if (skip(v)) continue;
+    const l = len * (0.75 + rnd() * 0.6), w = wide * (2 + rnd() * 1.1), g = new THREE.PlaneGeometry(w, l, 2, 3).toNonIndexed(), p = g.attributes.position, dim = 0.8 + rnd() * 0.25;
+    const col = new Float32Array(p.count * 3), nn = g.attributes.normal;
+    for (let k = 0; k < p.count; k++) {
+      const t = 0.5 - p.getY(k) / l, u = p.getX(k) / w; // curved across like a shell, falling away from the root
+      p.setXYZ(k, p.getX(k), -t * l, -0.3 * w * u * u * 4 * 0.5 + Math.sin(t * Math.PI * 0.8) * l * 0.13);
+      (t < 0.4 ? c.copy(root).lerp(mid, t / 0.4) : c.copy(mid).lerp(tip, (t - 0.4) / 0.6)).multiplyScalar(dim).toArray(col, k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.rotateZ((rnd() - 0.5) * 0.5); g.rotateX(-0.22 - Math.max(0, v.y) * 0.9 * (1 - 0.3 * rnd())); g.rotateY(Math.atan2(v.x, v.z) + (rnd() - 0.5) * 0.5);
+    for (let k = 0; k < nn.count; k++) { m.set(p.getX(k), p.getY(k), p.getZ(k)).multiplyScalar(0.5 / l).add(v).add(new THREE.Vector3((rnd() - 0.5) * 0.12, 0, (rnd() - 0.5) * 0.12)).normalize(); nn.setXYZ(k, m.x, m.y, m.z); }
+    g.translate(v.x * r[0], y + v.y * r[1] + 0.03, v.z * r[2]); list.push(g);
+  }
+  const o = new THREE.Mesh(mergeGeometries(list), furMat()); o.castShadow = o.receiveShadow = true;
+  return o;
+}
+
+/** His napkin: gingham that hangs over the chest and creases. */
+function bib() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!;
+  x.fillStyle = '#efe9dd'; x.fillRect(0, 0, 256, 256); x.fillStyle = 'rgba(176,28,30,.55)';
+  for (let i = 0; i < 6; i++) { x.fillRect(i * 42.7, 0, 21.3, 256); x.fillRect(0, i * 42.7, 256, 21.3); }
+  x.fillStyle = 'rgba(0,0,0,.07)'; for (let i = 0; i < 256; i += 3) { x.fillRect(i, 0, 1, 256); x.fillRect(0, i, 256, 1); }
+  x.fillStyle = 'rgba(120,70,20,.28)'; for (const [a, b, r] of [[150, 90, 13], [90, 170, 8], [165, 120, 5]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); } // he has worn it before
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const g = new THREE.PlaneGeometry(1, 1.18, 14, 16), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) * 2, t = 0.5 - p.getY(i) / 1.18, half = 0.34 + 0.16 * Math.min(1, t * 2.2), X = u * half, Y = 0.66 - t * 1.12 - (1 - u * u) * 0.05;
+    const body = 0.84 * Math.sqrt(Math.max(0.05, 1 - (Math.min(0.95, Math.abs(Y) / 1.2)) ** 2 - (X / 1.25) ** 2)) + 0.25;
+    p.setXYZ(i, X, Y, -body - 0.035 * Math.sin(u * 5.5 + t * 2) * t - 0.02 * Math.sin(u * 11 + 1) * t);
+  }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.9 })); m.castShadow = m.receiveShadow = true; return m;
 }
 
 /** What the joints do. Angles in radians; arms are [forward, out, elbow]. */
@@ -61,33 +107,29 @@ export class Yeti extends THREE.Group {
   constructor() {
     super();
     const noBib = (v: THREE.Vector3) => v.z < -0.5 && Math.abs(v.x) < 0.56 && v.y > -0.62 && v.y < 0.8;
-    this.torso.add(softMesh([
-      soft(ball(1, 22).scale(1.02, 1.05, 0.84), 0xe2e9fa), ...fur(300, [1.02, 1.05, 0.84], 0, 0.62, 5, noBib),
-      // He came for dinner: a bib.
-      ...Array.from({ length: 20 }, (_, i) => { const x = i % 4 - 1.5, y = Math.floor(i / 4), a = 0.52 - y * 0.23; return soft(at(rbox(0.235, 0.235, 0.05, 0.015), x * 0.23, a, -0.86 * Math.sqrt(1 - (a / 1.25) ** 2) - 0.07 + Math.abs(x) * 0.045, -a * 0.75, -x * 0.14), (i + y) % 2 ? 0xffffff : 0xe23d3d); }),
-    ]));
+    this.torso.add(fur(300, [1.02, 1.05, 0.84], 0, 0.62, 5, noBib), bib(), softMesh([soft(ball(1, 22).scale(1.02, 1.05, 0.84), HIDE)]));
     this.torso.position.y = 1.62; this.add(this.torso);
 
     const noFace = (v: THREE.Vector3) => v.z < -0.28 && v.y > -0.8 && v.y < 0.62;
-    this.head.add(softMesh([
-      soft(ball(0.68, 20).scale(1, 0.98, 0.92), 0xe2e9fa), ...fur(170, [0.68, 0.67, 0.63], 0, 0.4, 9, noFace, 0.12),
+    this.head.add(fur(170, [0.66, 0.65, 0.61], 0, 0.36, 9, noFace, 0.1), softMesh([
+      soft(ball(0.66, 20).scale(1, 0.98, 0.92), HIDE),
       soft(at(ball(0.56, 22).scale(1.05, 0.98, 0.56), 0, 0.02, -0.36), FACE),
-      soft(at(ball(0.3, 16).scale(1.3, 0.72, 0.75), 0, -0.16, -0.56), PALE), soft(at(ball(0.1, 12).scale(1.35, 0.85, 0.85), 0, 0.03, -0.77), 0x344a8c),
+      soft(at(ball(0.3, 16).scale(1.3, 0.72, 0.75), 0, -0.16, -0.56), PALE), soft(at(ball(0.1, 12).scale(1.35, 0.85, 0.85), 0, 0.03, -0.77), 0x1a1615),
       ...[-1, 1].flatMap((s) => [
-        soft(at(ball(0.17, 16), s * 0.215, 0.22, -0.56), 0xffffff),
+        soft(at(ball(0.115, 16), s * 0.2, 0.2, -0.585), 0xd9cdb4),
         // Ears under the horns
         soft(at(ball(0.14, 10).scale(0.5, 1, 0.9), s * 0.66, 0.12, -0.08, 0, 0, s * 0.3), FACE),
-        soft(at(new THREE.TorusGeometry(0.28, 0.095, 8, 10, 1.5).rotateZ(s > 0 ? -0.2 : 1.84), s * 0.32, 0.52, -0.02), 0xd9a066),
-        soft(at(new THREE.ConeGeometry(0.095, 0.26, 8), s * 0.27, 0.825, -0.02, 0, 0, s * 1.3), 0xf6dcb0),
+        soft(at(new THREE.TorusGeometry(0.28, 0.095, 8, 10, 1.5).rotateZ(s > 0 ? -0.2 : 1.84), s * 0.32, 0.52, -0.02), 0x4a3d33),
+        soft(at(new THREE.ConeGeometry(0.095, 0.26, 8), s * 0.27, 0.825, -0.02, 0, 0, s * 1.3), 0xa8967c),
       ]),
     ]));
     for (const s of [-1, 1]) {
-      const eye = softMesh([soft(at(ball(0.078, 12), 0, 0, 0), DARK), soft(at(ball(0.026, 8), 0.03, 0.035, -0.065), 0xffffff)]); eye.position.set(s * 0.2, 0.21, -0.69); this.pupils.push(eye);
-      const lid = softMesh([soft(new THREE.SphereGeometry(0.184, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x5d7cc4)]); lid.position.set(s * 0.215, 0.22, -0.56); this.lids.push(lid);
-      const brow = softMesh([soft(at(rbox(0.36, 0.11, 0.12, 0.05), 0, 0, 0), 0xdbe5fb), ...[-0.12, 0, 0.12].map((x) => soft(at(new THREE.ConeGeometry(0.05, 0.17, 5), x, 0.07, 0, 0, 0, -x * 2), FUR))]); brow.position.set(s * 0.22, 0.43, -0.67); this.brows.push(brow);
+      const eye = softMesh([soft(at(ball(0.062, 12).scale(1, 1, 0.5), 0, 0, 0), 0x9c6a1e), soft(at(ball(0.034, 10).scale(1, 1, 0.5), 0, 0, -0.02), DARK), soft(at(ball(0.011, 8), 0.018, 0.022, -0.036), 0xffffff)]); eye.position.set(s * 0.19, 0.2, -0.677); this.pupils.push(eye);
+      const lid = softMesh([soft(new THREE.SphereGeometry(0.127, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x3a3533)]); lid.position.set(s * 0.2, 0.2, -0.585); this.lids.push(lid);
+      const brow = softMesh([soft(at(rbox(0.38, 0.12, 0.17, 0.055), 0, -0.02, 0.01), FACE), ...[-0.12, 0, 0.12].map((x) => soft(at(new THREE.ConeGeometry(0.05, 0.17, 5), x, 0.07, 0, 0, 0, -x * 2), FUR))]); brow.position.set(s * 0.22, 0.43, -0.67); this.brows.push(brow);
       this.head.add(eye, lid, brow);
     }
-    this.cheeks = softMesh([-1, 1].map((s) => soft(at(ball(0.15, 12), s * 0.33, -0.15, -0.55), 0x9db6f0))); this.head.add(this.cheeks);
+    this.cheeks = softMesh([-1, 1].map((s) => soft(at(ball(0.15, 12), s * 0.33, -0.15, -0.55), 0x5b5350))); this.head.add(this.cheeks);
     this.jaw.add(softMesh([
       soft(at(rbox(0.46, 0.2, 0.18, 0.08), 0, -0.1, 0), 0x3b1230), soft(at(ball(0.12, 10).scale(1.3, 0.4, 0.7), 0, -0.14, -0.06), 0xe2607a),
       ...[-0.15, 0.15].map((x) => soft(at(new THREE.ConeGeometry(0.05, 0.13, 7), x, -0.03, -0.085, Math.PI), 0xffffff)),
@@ -97,20 +139,20 @@ export class Yeti extends THREE.Group {
     this.smile.position.set(0, -0.12, -0.775); this.head.add(this.smile);
     this.head.position.set(0, 0.98, -0.3); this.torso.add(this.head);
 
-    this.fork = softMesh([soft(at(pill(0.045, 1.25), 0, 0, -0.45, Math.PI / 2), 0xd8dcf0), soft(at(pill(0.045, 0.3), 0, 0, -1.08, 0, 0, Math.PI / 2), 0xd8dcf0), ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, 0, -1.28, Math.PI / 2), 0xd8dcf0))]);
+    this.fork = softMesh([soft(at(pill(0.045, 1.25), 0, 0, -0.45, Math.PI / 2), 0x8b8f94), soft(at(pill(0.045, 0.3), 0, 0, -1.08, 0, 0, Math.PI / 2), 0x8b8f94), ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, 0, -1.28, Math.PI / 2), 0x8b8f94))]);
     for (const s of [-1, 1]) {
       const up = new THREE.Group(), low = new THREE.Group();
-      up.add(softMesh([soft(at(pill(0.25, 0.42), 0, -0.32, 0), 0xe2e9fa), ...fur(40, [0.27, 0.46, 0.27], -0.3, 0.36, 20 + s, undefined, 0.11)]));
-      low.add(softMesh([
-        soft(at(pill(0.2, 0.4), 0, -0.28, 0), 0xe2e9fa), ...fur(34, [0.23, 0.42, 0.23], -0.26, 0.34, 30 + s, undefined, 0.1),
+      up.add(fur(40, [0.27, 0.46, 0.27], -0.3, 0.36, 20 + s, undefined, 0.11), softMesh([soft(at(pill(0.25, 0.42), 0, -0.32, 0), HIDE)]));
+      low.add(fur(34, [0.23, 0.42, 0.23], -0.26, 0.34, 30 + s, undefined, 0.1), softMesh([
+        soft(at(pill(0.2, 0.4), 0, -0.28, 0), HIDE),
         soft(at(ball(0.27, 14).scale(1.05, 0.95, 0.72), 0, -0.72, 0), FACE), soft(at(ball(0.16, 10).scale(1.1, 1, 0.4), 0, -0.74, -0.17), PALE),
-        ...[-0.17, 0, 0.17].flatMap((x) => [soft(at(pill(0.078, 0.16), x, -0.97, -0.04, 0.35), FACE), soft(at(new THREE.ConeGeometry(0.045, 0.16, 7), x, -1.13, -0.13, Math.PI + 0.5), 0xfff3d6)]), soft(at(pill(0.07, 0.12), -s * 0.26, -0.76, -0.06, 0.3, 0, -s * 0.7), FACE),
+        ...[-0.17, 0, 0.17].flatMap((x) => [soft(at(pill(0.078, 0.16), x, -0.97, -0.04, 0.35), FACE), soft(at(new THREE.ConeGeometry(0.045, 0.16, 7), x, -1.13, -0.13, Math.PI + 0.5), 0x2b2623)]), soft(at(pill(0.07, 0.12), -s * 0.26, -0.76, -0.06, 0.3, 0, -s * 0.7), FACE),
       ]));
       up.position.set(s * 0.9, 0.5, -0.05); low.position.y = -0.62; up.add(low); this.torso.add(up); this.arms.push({ up, low });
       const leg = new THREE.Group(), shin = new THREE.Group(), foot = new THREE.Group();
-      leg.add(softMesh([soft(at(pill(0.3, 0.2), 0, -0.2, 0), 0xe2e9fa), ...fur(34, [0.32, 0.36, 0.33], -0.16, 0.34, 40 + s, undefined, 0.11)]));
-      shin.add(softMesh([soft(at(pill(0.22, 0.16), 0, -0.18, 0), 0xe2e9fa), ...fur(24, [0.25, 0.28, 0.25], -0.16, 0.3, 50 + s, undefined, 0.1)]));
-      foot.add(softMesh([soft(at(ball(0.3, 14).scale(0.95, 0.42, 1.5), 0, 0, -0.18), FACE), ...[-0.17, 0, 0.17].flatMap((x) => [soft(at(ball(0.11, 9), x, -0.01, -0.58), PALE), soft(at(new THREE.ConeGeometry(0.04, 0.12, 6), x, 0, -0.71, -Math.PI / 2), 0xfff3d6)])]));
+      leg.add(fur(34, [0.32, 0.36, 0.33], -0.16, 0.34, 40 + s, undefined, 0.11), softMesh([soft(at(pill(0.3, 0.2), 0, -0.2, 0), HIDE)]));
+      shin.add(fur(24, [0.25, 0.28, 0.25], -0.16, 0.3, 50 + s, undefined, 0.1), softMesh([soft(at(pill(0.22, 0.16), 0, -0.18, 0), HIDE)]));
+      foot.add(softMesh([soft(at(ball(0.3, 14).scale(0.95, 0.42, 1.5), 0, 0, -0.18), FACE), ...[-0.17, 0, 0.17].flatMap((x) => [soft(at(ball(0.11, 9), x, -0.01, -0.58), PALE), soft(at(new THREE.ConeGeometry(0.04, 0.12, 6), x, 0, -0.71, -Math.PI / 2), 0x2b2623)])]));
       leg.position.set(s * 0.42, 1.02, 0); shin.position.y = -0.44; foot.position.y = -0.46; shin.add(foot); leg.add(shin); this.add(leg); this.legs.push({ up: leg, low: shin, foot });
     }
     this.fork.position.set(0, -0.86, -0.1); this.arms[1].low.add(this.fork);
@@ -180,7 +222,7 @@ export class Yeti extends THREE.Group {
     const blink = (t * 0.31) % 1 > 0.965 ? 1 : 0;
     this.brows.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * p.brow; b.position.y = 0.43 + p.lift - Math.max(0, p.brow) * 0.07; });
     this.lids.forEach((l) => { l.rotation.x = lerp(0.5, -1.45, Math.max(blink, p.lid)); });
-    this.pupils.forEach((e2, i) => { e2.position.x = (i ? 1 : -1) * 0.2 - clamp(this.look, -1, 1) * 0.045; e2.visible = Math.max(blink, p.lid) < 0.93; });
+    this.pupils.forEach((e2, i) => { e2.position.x = (i ? 1 : -1) * 0.19 - clamp(this.look, -1, 1) * 0.03; e2.visible = Math.max(blink, p.lid) < 0.93; });
     this.food.visible = mode === 'eat' || mode === 'share'; this.jar.visible = this.jam; this.fork.visible = !this.jam && !['hug', 'grab', 'pant', 'share'].includes(mode);
   }
 }

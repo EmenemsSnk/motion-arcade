@@ -5,7 +5,8 @@ import type { Stage } from '../../engine/stage';
 import { MORNING, backdrop, lights } from '../../engine/outdoors';
 import { HALF_WIDTH, Item, ROUTES, Route } from './course';
 import { Scarf, Snowfall, Spray, Streaks, Track, pawShadow } from './fx';
-import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep, makeTree } from './models';
+import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep } from './models';
+import { makeTree } from '../../engine/nature';
 import type { Sim, SimEvent } from './sim';
 import { Yeti, YetiMode } from './yeti';
 import { World, place as placeOn, slope as slopeOn } from './world';
@@ -69,6 +70,7 @@ export class YetiView {
   /** Switched off for players it makes dizzy. */
   shakes = true;
   /** Where the camera's own ride has got to: it glides on when the rider is stopped dead. */
+  private high = 0;
   private camD = 0; private camV = 0; private lastD = 0;
   /** 0..1: the camera has pulled back and the Yeti is in the picture. And the side he is on, sliding from -1 to 1. */
   chaseK = 0; private side = 1;
@@ -464,6 +466,8 @@ export class YetiView {
       pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4 + K * 1.1) + (sim.h + this.lift) * 0.25;
       this.place(c + 13, this.camX * (0.75 + tall * 0.13) + sim.x * 0.15 + this.side * K * (0.5 + tall * 0.7), 0.9, at);
       at.y += (sim.h + this.lift) * 0.4;
+      // A rider who fell over a log lies behind it: look over the top.
+      this.high = damp(this.high, this.fell === 'log' && sim.crashT > 0 ? 1 : 0, 9, dt); pos.y += this.high * 2.3; at.lerp(this.rider.position, this.high * 0.55);
       if (sim.fallT > 0) { // swing out over the valley and look back at the tumble
         const r = this.rider.position;
         pos.set(r.x + Math.sign(sim.x) * 3.5, r.y + 4.5, r.z + 7.5); at.copy(r); ease = 1 - Math.exp(-7 * dt);

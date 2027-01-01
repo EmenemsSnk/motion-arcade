@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { MORNING, groundNormals, snowMaterial } from '../../engine/outdoors';
 import { HALF_WIDTH, Route, mulberry } from './course';
-import { TREES, chairGeometry, flat, makeFinish, makeHut, pylonGeometry, softMat, treeGeometry, treeGeometryFar, treeMat, warningPost } from './models';
+import { plant } from '../../engine/nature';
+import { chairGeometry, flat, makeFinish, makeHut, pylonGeometry, softMat, warningPost } from './models';
 
 const START = -90, CHUNK = 40, ROW = 2.5;
 
@@ -72,7 +73,7 @@ function lift(route: Route) {
 
 export class World extends THREE.Group {
   private chairs = new THREE.InstancedMesh(chairGeometry(), softMat, 26);
-  private chunks: { from: number; g: THREE.Group; near: THREE.InstancedMesh[]; far: THREE.InstancedMesh }[] = [];
+  private chunks: { from: number; g: THREE.Group; trees: THREE.InstancedMesh }[] = [];
 
   constructor(private route: Route) {
     super();
@@ -80,7 +81,6 @@ export class World extends THREE.Group {
     this.add(this.chairs, lift(route));
     this.chairs.frustumCulled = false;
     const snow = snowMaterial(HALF_WIDTH, 0, MORNING);
-    const treeG = Array.from({ length: TREES }, (_, i) => treeGeometry(i)), farG = treeGeometryFar(), treeM = treeMat();
     const pole = new THREE.CylinderGeometry(0.06, 0.06, 1.9, 5); pole.translate(0, 0.8, 0);
     const poleM = new THREE.MeshStandardMaterial({ color: 0xe23d3d, roughness: 0.8 });
     const warnG = warningPost(), warnM = flat();
@@ -88,18 +88,16 @@ export class World extends THREE.Group {
     for (let from = START; from < END; from += CHUNK) {
       const g = new THREE.Group();
       g.add(snowChunk(route, from, snow));
-      const spots: { m: THREE.Matrix4; kind: number; color: THREE.Color }[] = [];
+      const spots: { m: THREE.Matrix4; color: THREE.Color }[] = [];
       for (let i = 0; i < route.shape.trees; i++) {
         const side = rnd() < 0.5 ? -1 : 1, d = from + rnd() * CHUNK, off = HALF_WIDTH + 4.5 + rnd() ** 1.5 * 62, size = 0.8 + rnd() * 0.9;
         // Clearings around both huts.
         if ((d < 14 && off < 34) || (d > LENGTH + 5 && off < 34) || cliff(d, side) > 0.05 || cliff(d - 6, side) > 0.05 || cliff(d + 6, side) > 0.05) continue;
         q.setFromAxisAngle(up, rnd() * 6);
-        const kind = rnd() < 0.5 ? 0 : rnd() < 0.55 ? 1 : 2, k = 0.82 + rnd() * 0.3;
-        // Bluish, dark and olive greens; now and then one that is going brown.
-        spots.push({ m: new THREE.Matrix4().compose(place(route, d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.35), size)), kind, color: rnd() < 0.06 ? new THREE.Color(1.25, 0.95, 0.72) : new THREE.Color(k * (0.92 + rnd() * 0.2), k, k * (0.9 + rnd() * 0.22)) });
+        const k = 0.82 + rnd() * 0.3;
+        spots.push({ m: new THREE.Matrix4().compose(place(route, d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.35), size)), color: new THREE.Color(k * (0.95 + rnd() * 0.1), k, k * (0.94 + rnd() * 0.12)) });
       }
-      const plant = (geo: THREE.BufferGeometry, list: typeof spots) => { const t = new THREE.InstancedMesh(geo, treeM, list.length); list.forEach((s, i) => { t.setMatrixAt(i, s.m); t.setColorAt(i, s.color); }); t.computeBoundingSphere(); g.add(t); return t; };
-      const near = treeG.map((geo, i) => plant(geo, spots.filter((s) => s.kind === i))).filter((t) => t.count), far = plant(farG, spots);
+      const trees = plant(spots); g.add(trees);
       const poles = new THREE.InstancedMesh(pole, poleM, 4);
       for (let i = 0; i < 4; i++) poles.setMatrixAt(i, m4.makeTranslation(place(route, from + (i >> 1) * 20, (i % 2 ? 1 : -1) * (HALF_WIDTH + 1.1))));
       poles.castShadow = true; poles.computeBoundingSphere(); g.add(poles);
@@ -111,7 +109,7 @@ export class World extends THREE.Group {
         at.forEach((p, i) => posts.setMatrixAt(i, m4.makeRotationX(slope(route, -p.z, s * (HALF_WIDTH + 0.2))).setPosition(p)));
         posts.computeBoundingSphere(); g.add(posts);
       }
-      this.chunks.push({ from, g, near, far }); this.add(g);
+      this.chunks.push({ from, g, trees }); this.add(g);
     }
     const home = makeHut(); home.position.copy(place(route, -17, -12.5, -0.6)); home.rotation.y = -0.35; this.add(home);
     const shelter = makeHut(); shelter.position.copy(place(route, LENGTH + 62, 15.5, -0.6)); shelter.rotation.y = Math.PI - 0.5; this.add(shelter);
@@ -128,9 +126,7 @@ export class World extends THREE.Group {
     this.chairs.instanceMatrix.needsUpdate = true;
     for (const c of this.chunks) {
       c.g.visible = c.from + CHUNK > d - 75 && c.from < d + 250;
-      // Full trees and tree shadows only where the player can tell.
-      const close = c.from < d + 40, shade = c.from + CHUNK > d - 12 && c.from < d + 45;
-      c.far.visible = !close; for (const t of c.near) { t.visible = close; t.castShadow = shade; }
+      c.trees.castShadow = c.from + CHUNK > d - 12 && c.from < d + 45; // only where the player can tell
     }
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as M from '../src/games/yeti-run/models';
+import { makeTree } from '../src/engine/nature';
 import { Yeti, YetiMode } from '../src/games/yeti-run/yeti';
 import { idleMotion } from '../src/engine/motion';
 
@@ -22,7 +23,7 @@ const jumper = (a: number, b: number, c: number) => { const g = new M.Jumper(tru
 const yeti = (mode: YetiMode, blow?: Yeti['blow']) => { const y = new Yeti(); if (blow) y.blow = blow; for (let i = 0; i < 60; i++) y.animate(i / 60 + Number(q.get('t') ?? 0), mode, !!blow || mode === 'run'); return y; };
 const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.softMat);
 const all: Record<string, () => THREE.Object3D> = {
-  tree: M.makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
+  tree: makeTree, rock: M.makeRock, log: M.makeLog, arch: M.makeArch, ramp: M.makeRamp, sheep: M.makeSheep, cheese,
   rider: () => rider(), lean: () => rider(1), crouch: () => rider(0, 1), up: () => rider(0, 0, true),
   rail: M.makeRail, chair: () => new THREE.Mesh(M.chairGeometry(), M.softMat), switch: () => { const g = rider(); g.stance(-1); g.pose(0, 0.2, idle.left, idle.right, 0); return g; },
   grab: () => { const g = rider(0, 1); g.grab = 1; g.pose(0, 1, idle.left, idle.right, 0); return g; }, slide: () => { const g = rider(0, 0.5); g.slide = 1; g.pose(0, 0.5, idle.left, idle.right, 0); return g; },
@@ -36,7 +37,7 @@ const names = q.get('m')?.split(',') ?? Object.keys(all);
 const cols = Math.min(names.length, Math.ceil(Math.sqrt(names.length * 1.6))), rows = Math.ceil(names.length / cols);
 const w = innerWidth / cols, h = innerHeight / rows, a = (Number(q.get('a') ?? 30) * Math.PI) / 180;
 r.setScissorTest(true);
-names.forEach((n, i) => {
+const shoot = () => names.forEach((n, i) => {
   const o = all[n](); scene.add(o);
   const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere());
   const cam = new THREE.PerspectiveCamera(35, w / h, 0.1, 200);
@@ -44,4 +45,6 @@ names.forEach((n, i) => {
   const x = (i % cols) * w, y = innerHeight - (Math.floor(i / cols) + 1) * h;
   r.setViewport(x, y, w, h); r.setScissor(x, y, w, h); r.render(scene, cam); scene.remove(o);
 });
-document.title = 'ok';
+
+
+shoot(); THREE.DefaultLoadingManager.onLoad = () => { shoot(); document.title = 'ok'; }; setTimeout(() => { shoot(); document.title = 'ok'; }, 4000); // photographs arrive a moment later

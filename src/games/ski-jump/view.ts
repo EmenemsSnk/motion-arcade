@@ -5,7 +5,8 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { mulberry } from '../yeti-run/course';
 import { Snowfall, Spray } from '../yeti-run/fx';
-import { Jumper, makeHut, makeSheep, softMat, treeGeometry, treeGeometryFar, treeMat } from '../yeti-run/models';
+import { plant } from '../../engine/nature';
+import { Jumper, makeHut, makeSheep, softMat } from '../yeti-run/models';
 import { Yeti } from '../yeti-run/yeti';
 import { DAY, DUSK, NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
 import type { Hill } from './hill';
@@ -95,11 +96,9 @@ function scenery(hill: Hill) {
     const key = Math.floor((s - S0) / AREA) * 2 + (Math.abs(x) < WIDTH + 17 && i % 3 ? 0 : 1); if (!spots.has(key)) spots.set(key, []);
     spots.get(key)!.push(new THREE.Matrix4().compose(at(x, s, -0.3), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(k, k * 1.15, k)));
   }
-  const trees = [treeGeometry(), treeGeometryFar()], bark = treeMat();
-  spots.forEach((l, key) => { const i = key % 2, t = new THREE.InstancedMesh(trees[i], bark, l.length), e = new THREE.Vector3(), c = new THREE.Color(); l.forEach((m, j) => { t.setMatrixAt(j, m); t.setColorAt(j, c.setScalar(night ? clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9) : 1)); }); t.castShadow = !i; g.add(t); });
+  spots.forEach((l, key) => { const e = new THREE.Vector3(), t = plant(l.map((m) => ({ m, color: new THREE.Color().setScalar(night ? clamp(1.25 - Math.abs(e.setFromMatrixPosition(m).x) / 34, 0.1, 0.9) : 1) }))); t.castShadow = key % 2 === 0; g.add(t); });
   // The far end closes with trees too
-  const wall = new THREE.InstancedMesh(treeGeometryFar(), treeMat(), 46);
-  for (let i = 0; i < 46; i++) wall.setMatrixAt(i, new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3))), wall.setColorAt(i, new THREE.Color().setScalar(night ? 0.22 : 1));
+  const wall = plant(Array.from({ length: 46 }, (_, i) => ({ m: new THREE.Matrix4().makeScale(1.8, 2.2 + rnd(), 1.8).setPosition(at(-68 + i * 3, END - 8 - rnd() * 22, -0.3)), color: new THREE.Color().setScalar(night ? 0.22 : 1) })));
   g.add(wall);
 
   if (night) {

@@ -1,5 +1,6 @@
 import { idleMotion } from '../src/engine/motion';
 import { Stage } from '../src/engine/stage';
+import { photosReady } from '../src/engine/nature';
 import { ROUTES } from '../src/games/yeti-run/course';
 import { Sim } from '../src/games/yeti-run/sim';
 import { Shot, YetiView } from '../src/games/yeti-run/view';
@@ -37,6 +38,7 @@ for (let i = 0; i < 20000; i++) {
   v.render(sim, m, 1 / 60);
   if (v.shot === 'ride') { const { rider, cam } = v as unknown as { rider: { position: import('three').Vector3 }; cam: import('three').Camera }, x = Math.abs(rider.position.clone().project(cam).x); side = Math.max(side, x); if (x > 0.85) out++; }
 }
+for (let i = 0; i < 200 && !photosReady(); i++) await new Promise((r) => setTimeout(r, 50)); console.log('photos', photosReady(), performance.now() | 0);
 draw = true; v.render(sim, m, 1 / 60); await new Promise(requestAnimationFrame); v.render(sim, m, 1 / 60);
 console.log('d', sim.d.toFixed(0), 'gap', sim.gap.toFixed(1), 'tri', stage.renderer.info.render.triangles, 'side', side.toFixed(2), 'edge frames', out, 'calls', stage.renderer.info.render.calls);
 document.title = 'ok';

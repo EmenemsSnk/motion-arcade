@@ -118,7 +118,7 @@ export class World extends THREE.Group {
     }
     const home = makeHut(); home.position.copy(place(route, -17, -12.5, -0.6)); home.rotation.y = -0.35; this.add(home);
     const shelter = makeHut(); shelter.position.copy(place(route, LENGTH + 62, 13, -0.6)); shelter.rotation.y = Math.PI - 0.5; this.add(shelter);
-    const finish = makeFinish('META'); finish.position.copy(place(route, LENGTH, 0)); this.add(finish);
+    const finish = makeFinish(); finish.position.copy(place(route, LENGTH, 0)); this.add(finish);
   }
 
   /** Keeps only the nearby slope switched on and the lift turning. */

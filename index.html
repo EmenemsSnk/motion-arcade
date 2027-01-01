@@ -15,10 +15,10 @@
 
   <div id="hud">
     <div class="yeti">
-    <div class="score"><b id="score">0</b><span>pkt</span></div>
+    <div class="score"><b id="score">0</b><span data-en="pts">pkt</span></div>
     <div class="mirror"><div id="mirror"></div><p id="gap">Yeti 30 m</p></div>
-    <div class="cheese"><b id="cheese">0</b><span>oscypki</span><i id="ammo"></i></div>
-    <div class="route" aria-hidden="true"><i id="rYou">Ty</i><em>Meta</em></div>
+    <div class="cheese"><b id="cheese">0</b><span data-en="cheeses">oscypki</span><i id="ammo"></i></div>
+    <div class="route" aria-hidden="true"><i id="rYou" data-en="You">Ty</i><em data-en="Finish">Meta</em></div>
     </div>
     <div class="jump">
       <div class="score"><b id="jTotal">0</b><span id="jRound"></span></div>
@@ -30,79 +30,81 @@
       <div class="cheese"><b id="kNeed">3</b><span id="kUnit"></span></div>
       <div id="shots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
-    <button id="pause" type="button" aria-label="Pauza"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
+    <button id="pause" type="button" aria-label="Pauza" data-en-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5v14M17 5v14"/></svg></button>
     <div id="prompt" role="status"></div>
     <div id="pops" aria-hidden="true"></div>
     <div id="notes" hidden></div>
   </div>
 
-  <button id="skip" type="button" data-hand>Pomiń</button>
-  <canvas id="cam" aria-label="Podgląd z kamery"></canvas>
+  <button id="skip" type="button" data-hand data-en="Skip">Pomiń</button>
+  <canvas id="cam" aria-label="Podgląd z kamery" data-en-label="Camera preview"></canvas>
   <div id="big" role="status"></div>
 
   <main>
     <section data-screen="title" class="panel">
       <h1>Motion&nbsp;Arcade</h1>
-      <p class="lead">Snowboard, skoki narciarskie i bramka, którymi sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać je powtarza.</p>
-      <button id="start" class="go" type="button">Włącz kamerę i dźwięk</button>
+      <p class="lead" data-en="Snowboarding, ski jumping and goalkeeping, all played with your own body. The camera sees you move and your character does the same.">Snowboard, skoki narciarskie i bramka, którymi sterujesz własnym ciałem. Kamera widzi Twoje ruchy, a postać je powtarza.</p>
+      <button id="start" class="go" type="button" data-en="Turn on camera and sound">Włącz kamerę i dźwięk</button>
       <p id="error" class="error" role="alert" hidden></p>
-      <p class="note">Obraz z kamery nie opuszcza tego urządzenia.</p>
-      <p class="note">Postaw ekran na wysokości brzucha i odejdź na około 2 metry.</p>
-      <button id="keys" class="link" type="button">Testuj na klawiaturze</button>
+      <p class="note" data-en="The camera picture never leaves this device.">Obraz z kamery nie opuszcza tego urządzenia.</p>
+      <p class="note" data-en="Put the screen at belly height and step back about 2 metres (6 feet).">Postaw ekran na wysokości brzucha i odejdź na około 2 metry.</p>
+      <button class="lang link" type="button"></button>
+      <button id="keys" class="link" type="button" data-en="Try it with a keyboard">Testuj na klawiaturze</button>
     </section>
 
     <section data-screen="loading" class="panel">
-      <h2>Przygotowuję kamerę</h2>
-      <p class="lead" id="loading">Zgódź się na użycie kamery.</p>
+      <h2 data-en="Getting the camera ready">Przygotowuję kamerę</h2>
+      <p class="lead" id="loading" data-en="Please allow the camera.">Zgódź się na użycie kamery.</p>
       <div class="bar busy"><i></i></div>
     </section>
 
     <section data-screen="calibrate" class="calib">
-      <h2 id="hint">Stań przed kamerą</h2>
+      <h2 id="hint" data-en="Stand in front of the camera">Stań przed kamerą</h2>
       <div class="bar"><i id="holdBar"></i></div>
     </section>
 
     <section data-screen="menu" class="panel">
-      <h2>W co gramy?</h2>
-      <button id="toRoutes" class="go" type="button" data-hand>Yeti Run<small>Snowboard, dwie trasy</small></button>
-      <button id="toHills" class="go two" type="button" data-hand>Wielki Lot<small>Skoki i loty narciarskie</small></button>
+      <h2 data-en="What shall we play?">W co gramy?</h2>
+      <button id="toRoutes" class="go" type="button" data-hand>Yeti Run<small data-en="Snowboarding, two trails">Snowboard, dwie trasy</small></button>
+      <button id="toHills" class="go two" type="button" data-hand><span data-en="Giant Leap">Wielki Lot</span><small data-en="Ski jumping, sensible and otherwise">Skoki i loty narciarskie</small></button>
       <button id="playKeeper" class="go three" type="button" data-hand>Last Chance Keeper<small id="bestKeeper"></small></button>
       <div class="pair">
-        <button id="recal" type="button" data-hand>Skalibruj</button>
+        <button id="recal" type="button" data-hand data-en="Recalibrate">Skalibruj</button>
         <button class="sound" type="button" data-hand>Dźwięk: tak</button>
       </div>
       <div class="pair">
         <button class="shakes" type="button" data-hand>Wstrząsy: tak</button>
+        <button class="lang" type="button" data-hand></button>
       </div>
-      <p class="note" id="menuHelp">Podnieś dłoń i przytrzymaj kursor na przycisku.</p>
+      <p class="note" id="menuHelp" data-en="Raise a hand and hold the pointer over a button.">Podnieś dłoń i przytrzymaj kursor na przycisku.</p>
     </section>
 
     <section data-screen="routes" class="panel">
-      <h2>Którą trasą?</h2>
-      <button id="playMeadow" class="go three" type="button" data-hand>Ośla łączka<small id="bestMeadow"></small></button>
-      <button id="play" class="go" type="button" data-hand>Las<small id="bestYeti"></small></button>
+      <h2 data-en="Which way down?">Którą trasą?</h2>
+      <button id="playMeadow" class="go three" type="button" data-hand><span data-en="Bunny Slope">Ośla łączka</span><small id="bestMeadow"></small></button>
+      <button id="play" class="go" type="button" data-hand><span data-en="The Forest">Las</span><small id="bestYeti"></small></button>
       <button id="face" type="button" data-hand hidden></button>
       <div class="pair">
-        <button class="menu" type="button" data-hand>Wstecz</button>
+        <button class="menu" type="button" data-hand data-en="Back">Wstecz</button>
       </div>
     </section>
 
     <section data-screen="hills" class="panel">
-      <h2>Która skocznia?</h2>
-      <button id="playJump" class="go two" type="button" data-hand>Duża skocznia<small id="bestJump"></small></button>
-      <button id="playFly" class="go sky" type="button" data-hand>Mamut<small id="bestFly"></small></button>
-      <button id="playGiant" class="go dusk" type="button" data-hand>Gigant<small id="bestGiant"></small></button>
+      <h2 data-en="Which hill?">Która skocznia?</h2>
+      <button id="playJump" class="go two" type="button" data-hand><span data-en="Large Hill">Duża skocznia</span><small id="bestJump"></small></button>
+      <button id="playFly" class="go sky" type="button" data-hand><span data-en="Mammoth">Mamut</span><small id="bestFly"></small></button>
+      <button id="playGiant" class="go dusk" type="button" data-hand><span data-en="Colossus">Gigant</span><small id="bestGiant"></small></button>
       <div class="pair">
         <button id="eyes" type="button" data-hand>Widok: zza pleców</button>
-        <button class="menu" type="button" data-hand>Wstecz</button>
+        <button class="menu" type="button" data-hand data-en="Back">Wstecz</button>
       </div>
     </section>
 
     <section data-screen="pause" class="panel">
-      <h2 id="pauseTitle">Pauza</h2>
+      <h2 id="pauseTitle" data-en="Paused">Pauza</h2>
       <p class="lead" id="pauseText"></p>
       <div class="bar" id="backBar"><i id="back"></i></div>
-      <button id="resume" class="go" type="button" data-hand>Jedź dalej</button>
+      <button id="resume" class="go" type="button" data-hand data-en="Ride on">Jedź dalej</button>
       <div class="pair">
         <button class="menu" type="button" data-hand>Menu</button>
         <button class="sound" type="button" data-hand>Dźwięk: tak</button>
@@ -112,7 +114,7 @@
     <section data-screen="result" class="panel">
       <h2 id="verdict"></h2>
       <p class="lead" id="verdictText"></p>
-      <p class="total"><b id="total">0</b> pkt <span id="record" hidden>rekord!</span></p>
+      <p class="total"><b id="total">0</b> <span data-en="pts">pkt</span> <span id="record" hidden data-en="new best!">rekord!</span></p>
       <dl id="stats"></dl>
       <div id="clipBox" hidden>
         <p class="note" id="clipNote"></p>
@@ -120,7 +122,7 @@
         <button id="watch" type="button" data-hand data-en="Watch your clip">Obejrzyj klip</button>
       </div>
       <div class="pair">
-        <button id="again" class="go" type="button" data-hand>Jeszcze raz</button>
+        <button id="again" class="go" type="button" data-hand data-en="Again!">Jeszcze raz</button>
         <button class="menu" type="button" data-hand>Menu</button>
       </div>
     </section>

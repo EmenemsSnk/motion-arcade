@@ -30,7 +30,7 @@ const all: Record<string, () => THREE.Object3D> = {
   run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
   ...Object.fromEntries((['laugh', 'miss', 'tumble', 'pant', 'share', 'hug', 'sad'] as const).map((k) => [k, () => yeti(k)])),
   wind: () => yeti('run', { arm: 1, wind: 1, hit: 0 }), hit: () => yeti('run', { arm: 1, wind: 1, hit: 1 }), slam: () => yeti('run', { arm: 0, wind: 1, hit: 0 }), slammed: () => yeti('run', { arm: 0, wind: 1, hit: 1 }),
-  hut: M.makeHut, finish: () => M.makeFinish('SCHRONISKO'),
+  hut: M.makeHut, finish: M.makeFinish,
 };
 const names = q.get('m')?.split(',') ?? Object.keys(all);
 const cols = Math.min(names.length, Math.ceil(Math.sqrt(names.length * 1.6))), rows = Math.ceil(names.length / cols);

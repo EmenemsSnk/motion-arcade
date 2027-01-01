@@ -1,3 +1,4 @@
+import { L, paint } from '../../ui/i18n';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -428,17 +429,20 @@ export function makeHut() {
   return g;
 }
 
-export function makeFinish(text: string) {
+export function makeFinish() {
   const g = new THREE.Group();
   g.add(mesh([-1, 1].flatMap((s) => [
     tint(at(cyl(0.35, 0.45, 7.5, 7), s * 9, 3.2, 0), WOOD, 0.2), tint(at(ico(0.8), s * 9, 7.1, 0).scale(1, 1, 1), SNOW)])));
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
   const x = c.getContext('2d')!;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  paint(() => {
   x.fillStyle = '#e23d3d'; x.fillRect(0, 0, 1024, 128);
   x.fillStyle = '#fff6e6'; x.font = "italic 800 100px 'Barlow Condensed', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 512, 70);
+  x.fillText(L('META', 'FINISH'), 512, 70);
   for (let i = 0; i < 16; i++) for (const s of [0, 1]) if ((i + s) % 2) { x.fillRect(i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); x.fillRect(1008 - i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  });
   const b = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.25), new THREE.MeshBasicMaterial({ map: tex }));
   b.position.y = 5.6;
   const back = b.clone(); back.rotation.y = Math.PI; g.add(b, back);

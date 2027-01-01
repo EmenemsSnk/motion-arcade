@@ -1,3 +1,4 @@
+import { L, paint } from '../../ui/i18n';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { at, ball, cyl, loft, pill, rbox, soft, softMat, softMesh } from '../yeti-run/models';
@@ -187,9 +188,8 @@ export function makeBall() {
 export function makeToilet() {
   const g = new THREE.Group(), BLUE = 0x2476c9;
   g.add(softMesh([soft(at(rbox(1.3, 2.4, 1.3, 0.06), 0, 1.25, 0), BLUE), soft(at(rbox(1.02, 2, 0.06, 0.03), 0, 1.15, -0.65), 0x3d92e6), soft(at(rbox(1.42, 0.16, 1.42, 0.06), 0, 2.48, 0), 0xe9f1fa), soft(at(rbox(0.05, 0.2, 0.07, 0.02), 0.38, 1.1, -0.7), 0x39414f), ...[0, 1, 2].map((i) => soft(at(rbox(0.5, 0.04, 0.03, 0.01), 0, 0.45 + i * 0.09, -0.69), 0x1a5a9e))]));
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!;
-  x.fillStyle = '#fff6e6'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#e23d3d'; x.fillRect(0, 74, 256, 54); x.font = "italic 800 64px 'Barlow Condensed', sans-serif"; x.textAlign = 'center'; x.fillStyle = '#231d3a'; x.fillText('WC', 128, 60); x.fillStyle = '#fff'; x.font = "italic 800 46px 'Barlow Condensed', sans-serif"; x.fillText('ZAJĘTE', 128, 116);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!, t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  paint(() => { x.fillStyle = '#fff6e6'; x.fillRect(0, 0, 256, 128); x.fillStyle = '#e23d3d'; x.fillRect(0, 74, 256, 54); x.font = "italic 800 64px 'Barlow Condensed', sans-serif"; x.textAlign = 'center'; x.fillStyle = '#231d3a'; x.fillText('WC', 128, 60); x.fillStyle = '#fff'; x.font = "italic 800 46px 'Barlow Condensed', sans-serif"; x.fillText(L('ZAJĘTE', 'IN USE'), 128, 116); t.needsUpdate = true; });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.36).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: t })); sign.position.set(0, 1.78, -0.69); g.add(sign); return g;
 }
 

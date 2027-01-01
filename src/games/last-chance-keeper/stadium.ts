@@ -1,4 +1,5 @@
 /** The stadium of the galactic final: floating in space, floodlit, sold out. */
+import { L, paint } from '../../ui/i18n';
 import * as THREE from 'three';
 import { mulberry } from '../yeti-run/course';
 import { fanGeometry } from './models';
@@ -51,11 +52,11 @@ function crowdTexture() {
 }
 
 function adverts() {
-  const [c, x] = canvas(2048, 64); let u = 0;
-  for (const [s, a, b] of [['KIEŁBASKI U CIEBIE, RZĄD 7', '#e23d3d', '#fff6e6'], ['OSCYPEK: YETI POLECA', '#ffc93c', '#231d3a'], ['BABCIA HALINA: KURS WŁÓCZKI', '#7a3fd0', '#ffffff'], ['WC PRZY BRAMCE, KLUCZ U SĘDZIEGO', '#18c2b2', '#231d3a']] as const) {
+  const [c, x] = canvas(2048, 64), t = texture(c);
+  paint(() => { let u = 0; for (const [s, a, b] of [[L('KIEŁBASKI U CIEBIE, RZĄD 7', 'YOUR OWN SAUSAGES, ROW 7'), '#e23d3d', '#fff6e6'], [L('OSCYPEK: YETI POLECA', 'SMOKED CHEESE. YETI APPROVED'), '#ffc93c', '#231d3a'], [L('BABCIA HALINA: KURS WŁÓCZKI', 'KNIT HAPPENS WITH GRANDMA HALINA'), '#7a3fd0', '#ffffff'], [L('WC PRZY BRAMCE, KLUCZ U SĘDZIEGO', 'TOILET BY THE GOAL. REF HAS THE KEY'), '#18c2b2', '#231d3a']] as const) {
     x.fillStyle = a; x.fillRect(u, 0, 512, 64); x.fillStyle = b; x.font = "italic 800 40px 'Barlow Condensed', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s, u + 256, 35, 480); u += 512;
-  }
-  const t = texture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+  } t.needsUpdate = true; });
+  t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
 
 const STRETCH = 26; // radius of the curved stand

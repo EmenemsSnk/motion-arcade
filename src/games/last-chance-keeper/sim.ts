@@ -1,3 +1,4 @@
+import { L } from '../../ui/i18n';
 import type { Motion, Vec2 } from '../../engine/motion';
 import { mulberry } from '../yeti-run/course';
 
@@ -21,10 +22,10 @@ export interface Rival {
   help: number;
 }
 export const RIVALS: Rival[] = [
-  { id: 'halina', name: 'Babcia Halina', line: '„Łap, wnusiu! Tylko podkręcam.”', flight: [1.65, 1.4], curl: 1.7, arc: 1, aim: 1.9, help: 0.8 },
-  { id: 'robot', name: 'Robot RX-9', line: '„CEL WYBRANY. PATRZ NA ŚWIATEŁKO.”', flight: [0.95, 0.74], curl: 0, arc: 0.15, aim: 2.3, help: 0.72 },
-  { id: 'alien', name: 'Kosmita', line: '„Trzy piłki. Jedna prawdziwa. Pilnuj złotej!”', flight: [1.55, 1.35], curl: 0.5, arc: 0.7, aim: 3.4, help: 0.72 },
-  { id: 'coach', name: 'Trener', line: '„Postawiłem na przeciwników. Nic osobistego.”', flight: [1.1, 0.88], curl: 1.1, arc: 0.5, aim: 2.1, help: 0.62 },
+  { id: 'halina', get name() { return L('Babcia Halina', 'Grandma Halina'); }, get line() { return L('„Łap, wnusiu! Tylko podkręcam.”', '“Catch, sweetie! Just a little spin on it.”'); }, flight: [1.65, 1.4], curl: 1.7, arc: 1, aim: 1.9, help: 0.8 },
+  { id: 'robot', name: 'Robot RX-9', get line() { return L('„CEL WYBRANY. PATRZ NA ŚWIATEŁKO.”', '“TARGET LOCKED. WATCH THE LITTLE LIGHT.”'); }, flight: [0.95, 0.74], curl: 0, arc: 0.15, aim: 2.3, help: 0.72 },
+  { id: 'alien', get name() { return L('Kosmita', 'The Alien'); }, get line() { return L('„Trzy piłki. Jedna prawdziwa. Pilnuj złotej!”', '“Three balls. One is real. Follow the gold!”'); }, flight: [1.55, 1.35], curl: 0.5, arc: 0.7, aim: 3.4, help: 0.72 },
+  { id: 'coach', get name() { return L('Trener', 'The Coach'); }, get line() { return L('„Postawiłem na przeciwników. Nic osobistego.”', '“I bet on the other team. Nothing personal.”'); }, flight: [1.1, 0.88], curl: 1.1, arc: 0.5, aim: 2.1, help: 0.62 },
 ];
 
 export type Phase = 'opening' | 'intro' | 'aim' | 'flight' | 'after' | 'replay' | 'verdict' | 'over';

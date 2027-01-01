@@ -16,7 +16,7 @@ import { SkiJump } from './games/ski-jump/game';
 import { YetiRun } from './games/yeti-run/game';
 import { Reel, Shape, clipType } from './games/yeti-run/reel';
 import { $, big, num, prompt, store, text } from './ui/dom';
-import { L } from './ui/i18n';
+import { L, preferred, repaint, setLang } from './ui/i18n';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
@@ -24,12 +24,13 @@ type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | '
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
+setLang(preferred(params.get('lang') ?? store.get('lang'), navigator.languages ?? [navigator.language]));
 
 // iOS cannot give WebGL to a page in Lockdown Mode, and old machines may have it off.
 let stage: Stage;
 try { stage = new Stage($<HTMLCanvasElement>('#stage'), Number(params.get('q')) || undefined); } catch (e) {
   $('#start').hidden = $('#keys').hidden = true;
-  showError('Ta przeglądarka nie potrafi wyświetlić grafiki 3D (WebGL). Spróbuj w innej albo włącz akcelerację sprzętową.');
+  showError(L('Ta przeglądarka nie potrafi wyświetlić grafiki 3D (WebGL). Spróbuj w innej albo włącz akcelerację sprzętową.', 'This browser cannot show 3D graphics (WebGL). Try another one, or turn on hardware acceleration.'));
   throw e;
 }
 const audio = new Audio();
@@ -73,23 +74,23 @@ function showError(m: string) { const e = $('#error'); e.textContent = m; e.hidd
 
 function cameraError(e: unknown): string {
   const n = (e as Error)?.name;
-  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Brak zgody na kamerę. Zezwól na nią w ustawieniach strony (ikona obok adresu) i spróbuj ponownie.';
-  if (n === 'NotFoundError') return 'Nie widzę żadnej kamery. Podłącz ją i spróbuj ponownie.';
-  if (n === 'NotReadableError' || n === 'AbortError') return 'Kamera jest zajęta przez inną aplikację. Zamknij ją i spróbuj ponownie.';
-  if (n === 'NotSupportedError') return 'Ta przeglądarka nie daje dostępu do kamery. Otwórz grę w Safari lub Chrome.';
-  return 'Nie udało się uruchomić rozpoznawania ruchu. Odśwież stronę i spróbuj ponownie.';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return L('Brak zgody na kamerę. Zezwól na nią w ustawieniach strony (ikona obok adresu) i spróbuj ponownie.', 'The camera is not allowed. Allow it in the site settings (the icon next to the address) and try again.');
+  if (n === 'NotFoundError') return L('Nie widzę żadnej kamery. Podłącz ją i spróbuj ponownie.', 'I cannot find a camera. Plug one in and try again.');
+  if (n === 'NotReadableError' || n === 'AbortError') return L('Kamera jest zajęta przez inną aplikację. Zamknij ją i spróbuj ponownie.', 'Another app is using the camera. Close it and try again.');
+  if (n === 'NotSupportedError') return L('Ta przeglądarka nie daje dostępu do kamery. Otwórz grę w Safari lub Chrome.', 'This browser gives no access to the camera. Open the game in Safari or Chrome.');
+  return L('Nie udało się uruchomić rozpoznawania ruchu. Odśwież stronę i spróbuj ponownie.', 'Motion tracking would not start. Reload the page and try again.');
 }
 
 async function startCamera() {
-  audio.unlock(); showError(''); text('#loading', 'Zgódź się na użycie kamery.'); go('loading');
+  audio.unlock(); showError(''); text('#loading', L('Zgódź się na użycie kamery.', 'Please allow the camera.')); go('loading');
   let video: HTMLVideoElement | undefined;
   try {
     video = await openCamera();
     camera = video;
-    text('#loading', 'Ładuję rozpoznawanie ruchu. Za pierwszym razem trwa to chwilę.');
+    text('#loading', L('Ładuję rozpoznawanie ruchu. Za pierwszym razem trwa to chwilę.', 'Loading motion tracking. The first time takes a moment.'));
     source = await startCameraPose(video, onPose);
     video.srcObject instanceof MediaStream && video.srcObject.getTracks().forEach((t) => t.addEventListener('ended', () => {
-      source?.stop(); source = undefined; camera = undefined; go('title'); showError('Kamera się rozłączyła. Podłącz ją i zacznij od nowa.');
+      source?.stop(); source = undefined; camera = undefined; go('title'); showError(L('Kamera się rozłączyła. Podłącz ją i zacznij od nowa.', 'The camera got disconnected. Plug it in and start again.'));
     }));
     ready();
   } catch (e) {
@@ -105,7 +106,7 @@ function ready() { tracker.recalibrate(); keepAwake(); go('calibrate'); }
 // The player stands two metres away and never touches the screen, so it would switch off.
 async function keepAwake() { try { await navigator.wakeLock?.request('screen'); } catch { /* battery saver */ } }
 
-const HINTS: Record<CalibrationHint, string> = {
+const hints = (): Record<CalibrationHint, string> => L({
   nobody: 'Stań przed kamerą',
   'too-close': 'Za blisko. Zrób krok w tył',
   'too-far': 'Za daleko. Podejdź bliżej',
@@ -114,7 +115,16 @@ const HINTS: Record<CalibrationHint, string> = {
   center: 'Stań na środku',
   hold: 'Świetnie. Stój prosto i nie ruszaj się',
   done: 'Gotowe!',
-};
+}, {
+  nobody: 'Stand in front of the camera',
+  'too-close': 'Too close. Take a step back',
+  'too-far': 'Too far. Come closer',
+  headroom: 'Your head is cut off. Step back or tilt the screen',
+  hips: 'Step back until your hips are in the picture',
+  center: 'Move to the middle',
+  hold: 'Great. Stand straight and hold still',
+  done: 'Done!',
+});
 
 // --- Game flow ----------------------------------------------------------------
 
@@ -130,21 +140,21 @@ function startTest() {
 
 function pause(gone: boolean) {
   absent = gone; go('pause');
-  text('#pauseTitle', gone ? 'Gdzie jesteś?' : 'Pauza');
-  text('#pauseText', gone ? 'Wróć przed kamerę, a gramy dalej. Yeti poczeka.' : 'Yeti też łapie oddech.');
+  text('#pauseTitle', gone ? L('Gdzie jesteś?', 'Where did you go?') : L('Pauza', 'Paused'));
+  text('#pauseText', gone ? L('Wróć przed kamerę, a gramy dalej. Yeti poczeka.', 'Step back in front of the camera and we go on. The Yeti will wait.') : L('Yeti też łapie oddech.', 'The Yeti is catching his breath too.'));
   $('#backBar').hidden = !gone; $('#resume').hidden = gone;
 }
 
 const best = (id: string) => Number(store.get(id + '.best')) || 0;
 function showBest() {
-  text('#bestYeti', best('yeti') ? `Rekord: ${num(best('yeti'))}` : 'Szybko, przepaście i owce');
-  text('#bestMeadow', best('meadow') ? `Rekord: ${num(best('meadow'))}` : 'Łatwa: wolniej i luźniej');
-  text('#bestJump', best('jump') ? `Rekord: ${num(best('jump'))}` : 'Punkt K 110 m, nocą');
-  text('#bestKeeper', best('keeper') ? `Rekord: ${num(best('keeper'))}` : 'Finał galaktyki, Ty na bramce');
-  text('#bestGiant', best('giant') ? `Rekord: ${num(best('giant'))}` : 'Loty na 500 m, o zachodzie');
-  text('#bestFly', best('fly') ? `Rekord: ${num(best('fly'))}` : 'Loty na ponad 200 m');
+  const row = (at: string, id: string, pl: string, en: string) => text(at, best(id) ? `${L('Rekord', 'Best')}: ${num(best(id))}` : L(pl, en));
+  row('#bestYeti', 'yeti', 'Szybko, przepaście i owce', 'Fast, with cliffs and sheep');
+  row('#bestMeadow', 'meadow', 'Łatwa: wolniej i luźniej', 'Easy: slower, with more room');
+  row('#bestJump', 'jump', 'Punkt K 110 m, nocą', 'K-point 110 m, at night');
+  row('#bestKeeper', 'keeper', 'Finał galaktyki, Ty na bramce', 'The galactic final, you in goal');
+  row('#bestGiant', 'giant', 'Loty na 500 m, o zachodzie', '500 m flights at sunset');
+  row('#bestFly', 'fly', 'Loty na ponad 200 m', 'Flights beyond 200 m');
 }
-showBest();
 
 function results() {
   const o = game.outcome!, id = game.record ?? game.id, before = best(id);
@@ -237,7 +247,7 @@ function frame(now: number) {
 
   switch (state) {
     case 'calibrate':
-      text('#hint', HINTS[tracker.hint]); $('#holdBar').style.width = `${tracker.progress * 100}%`;
+      text('#hint', hints()[tracker.hint]); $('#holdBar').style.width = `${tracker.progress * 100}%`;
       if (!tracker.calibrated) clock = 0; else if (clock > 0.7) { audio.select(); if (test) startTest(); else go('menu'); }
       break;
     case 'play':
@@ -255,7 +265,7 @@ function frame(now: number) {
         // The player may come back to another spot, so measure them again.
         if (!m.present) { tracker.recalibrate(); $('#back').style.width = '0'; }
         else {
-          text('#pauseText', tracker.calibrated ? 'Jesteś!' : HINTS[tracker.hint]);
+          text('#pauseText', tracker.calibrated ? L('Jesteś!', 'There you are!') : hints()[tracker.hint]);
           $('#back').style.width = `${tracker.progress * 100}%`;
           if (tracker.calibrated) go('resume');
         }
@@ -277,9 +287,9 @@ function frame(now: number) {
   poseClock += real;
   if (poseClock > 1) { poseRate = poses / poseClock; poses = 0; poseClock = 0; }
   if (debug) {
-    text('#debug', [`obraz ${fps.toFixed(0)} kl/s, ${stage.quality}`, `ruch ${poseRate.toFixed(0)}/s, ${source?.backend ?? '-'}, opóźnienie ${(source?.delay ?? 0).toFixed(0)} ms (rozpoznanie ${(source?.work ?? 0).toFixed(0)})`,
-      `przechył ${m.lean.toFixed(2)}  przysiad ${m.crouch.toFixed(2)}`, `skoki ${m.jumps}  machnięcia ${m.flaps}  wykrok ${m.lunge.toFixed(1)}  ręce ${m.armsUp ? 'góra' : m.armsWide ? 'boki' : m.oneArmUp ? 'jedna' : '-'}`,
-      `stan ${game.id} ${state}`].join('\n'));
+    text('#debug', [`${L('obraz', 'picture')} ${fps.toFixed(0)} ${L('kl/s', 'fps')}, ${stage.quality}`, `${L('ruch', 'motion')} ${poseRate.toFixed(0)}/s, ${source?.backend ?? '-'}, ${L('opóźnienie', 'delay')} ${(source?.delay ?? 0).toFixed(0)} ms (${L('rozpoznanie', 'tracking')} ${(source?.work ?? 0).toFixed(0)})`,
+      `${L('przechył', 'lean')} ${m.lean.toFixed(2)}  ${L('przysiad', 'crouch')} ${m.crouch.toFixed(2)}`, `${L('skoki', 'jumps')} ${m.jumps}  ${L('machnięcia', 'flaps')} ${m.flaps}  ${L('wykrok', 'lunge')} ${m.lunge.toFixed(1)}  ${L('ręce', 'arms')} ${m.armsUp ? L('góra', 'up') : m.armsWide ? L('boki', 'wide') : m.oneArmUp ? L('jedna', 'one') : '-'}`,
+      `${L('stan', 'state')} ${game.id} ${state}`].join('\n'));
   }
 }
 const debug = params.has('debug');
@@ -291,8 +301,7 @@ const on = (s: string, f: () => void) => document.querySelectorAll(s).forEach((b
 on('#start', () => { if (test === 'clip') { audio.unlock(); startTest(); } else void startCamera(); });
 on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
-  text('#menuHelp', 'Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.');
-  ready();
+  keys = true; speak(); ready();
 });
 on('#toRoutes', () => { showFace(); go('routes'); });
 on('#face', () => { if (face) { face = false; showFace(); } else go('consent'); });
@@ -313,9 +322,8 @@ on('#playJump', () => startJump('big'));
 on('#playFly', () => startJump('mammoth'));
 on('#playGiant', () => startJump('giant'));
 let eyes = store.get('eyes') === '1';
-const showEyes = () => text('#eyes', `Widok: ${eyes ? 'oczami skoczka' : 'zza pleców'}`);
+const showEyes = () => text('#eyes', eyes ? L('Widok: oczami skoczka', 'View: jumper’s eyes') : L('Widok: zza pleców', 'View: from behind'));
 on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(); });
-showEyes();
 on('#again', () => start(game, true));
 on('#recal', ready);
 on('#skip', () => yeti.skipEnding());
@@ -325,16 +333,29 @@ on('.menu', () => { dropClips(); game = yeti; go('menu'); });
 on('.sound', () => { setSound(audio.muted); });
 function setSound(yes: boolean) {
   audio.setMuted(!yes); store.set('sound', yes ? '1' : '0');
-  document.querySelectorAll('.sound').forEach((b) => { b.textContent = `Dźwięk: ${yes ? 'tak' : 'nie'}`; });
+  document.querySelectorAll('.sound').forEach((b) => { b.textContent = yes ? L('Dźwięk: tak', 'Sound: on') : L('Dźwięk: nie', 'Sound: off'); });
 }
-setSound(store.get('sound') !== '0');
 on('.shakes', () => { setShakes(!shakes); });
 let shakes = true;
 function setShakes(yes: boolean) {
   shakes = yeti.shakes = yes; store.set('shakes', yes ? '1' : '0');
-  document.querySelectorAll('.shakes').forEach((b) => { b.textContent = `Wstrząsy: ${yes ? 'tak' : 'nie'}`; });
+  document.querySelectorAll('.shakes').forEach((b) => { b.textContent = yes ? L('Wstrząsy: tak', 'Shake: on') : L('Wstrząsy: nie', 'Shake: off'); });
 }
-setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/** Everything whose text depends on more than the language. */
+let keys = false;
+function speak() {
+  document.title = 'Motion Arcade'; document.querySelector('meta[name=description]')!.setAttribute('content', L('Gry 3D w przeglądarce, którymi sterujesz ciałem przez kamerę.', '3D browser games you play with your body, through the camera.'));
+  document.querySelectorAll('.lang').forEach((b) => { b.textContent = L('English', 'Polski'); b.setAttribute('lang', L('en', 'pl')); });
+  setSound(store.get('sound') !== '0'); setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  showBest(); showEyes(); showFace();
+  if (keys) text('#menuHelp', L('Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.', 'Keyboard: arrows lean, crouch and raise both arms, space jumps, E arms wide, Q one arm, R and T turn, G flaps, F steps forward, N leaves the picture, P pauses.'));
+  if (test === 'clip' && !auto) { text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true; } // one tap, because without it browsers give no sound
+}
+on('.lang', () => { const next = L('en', 'pl') as 'pl' | 'en'; store.set('lang', next); setLang(next); speak(); showError(''); });
+speak();
+// The signs on the slope were painted before the font had arrived.
+document.fonts.load("italic 800 40px 'Barlow Condensed'", 'METAŻÓŁĆ').then(repaint, () => {});
 
 addEventListener('keydown', (e) => {
   if (document.body.dataset.state === 'end' && (e.code === 'Enter' || e.code === 'Escape')) { yeti.skipEnding(); return; }
@@ -347,8 +368,5 @@ document.addEventListener('visibilitychange', () => {
   else if (source) void keepAwake();
 });
 if (test && auto) startTest();
-if (test === 'clip' && !auto) { // one tap, because without it browsers give no sound
-  $('#start').removeAttribute('data-en'); text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true;
-}
 if (debug) Object.assign(window, { arcade: { get sim() { return (game as YetiRun).sim; }, stage, tracker, get state() { return state; }, get backend() { return source?.backend; }, onPose } });
 requestAnimationFrame(frame);

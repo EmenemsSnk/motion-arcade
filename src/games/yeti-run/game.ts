@@ -13,13 +13,16 @@ import { ENDING, YetiView } from './view';
 
 const INTRO = 4.8;
 /** What is said in the last scene, and when. */
-const LINES = {
+const lines = () => L({
   finish: [[0.1, ''], [0.5, '„Stój! STÓÓÓJ!”'], [3.3, '„Uff… nareszcie…”'], [4.7, '„Oscypek BEZ żurawiny? Tak się nie robi!”'], [6.5, '„Masz. Pół na pół.”']],
   caught: [[0.1, ''], [0.3, '„MAM CIĘ!”'], [2.1, '„Tyle biegłem… a sam jeść nie lubię.”'], [4.4, '„Pół dla Ciebie. Zakładaj śliniak.”'], [6.2, '„Smacznego!”']],
-} as const;
+} as const, {
+  finish: [[0.1, ''], [0.5, '“Wait! WAAAAIT!”'], [3.3, '“Phew… finally…”'], [4.7, '“Cheese with NO cranberry jam? Are you a monster?”'], [6.5, '“There. Half each.”']],
+  caught: [[0.1, ''], [0.3, '“GOTCHA!”'], [2.1, '“All that running… and I hate eating alone.”'], [4.4, '“Half is yours. Bib on.”'], [6.2, '“Bon appetit!”']],
+} as const);
 const trickName = (t: Trick) => L({ flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' }, { flip: 'Backflip', spin: '360 spin', half: '180 spin', grab: 'Grab' })[t];
 
-const TRICKS: Prompt[] = [['up', 'Ręce w górę: salto!', true], ['turn', 'Obróć się: 180!', true], ['wide', 'Ręce szeroko: 360!', true], ['crouch', 'Przysiądź: grab!', true]];
+const tricks = (): Prompt[] => [['up', L('Ręce w górę: salto!', 'Arms up: backflip!'), true], ['turn', L('Obróć się: 180!', 'Turn sideways: 180!'), true], ['wide', L('Ręce szeroko: 360!', 'Arms wide: 360!'), true], ['crouch', L('Przysiądź: grab!', 'Crouch: grab!'), true]];
 
 export class YetiRun implements Game {
   readonly id = 'yeti';
@@ -80,7 +83,7 @@ export class YetiRun implements Game {
     if (sim.over) {
       view.shot = 'end'; $('#danger').style.opacity = '0';
       const before = this.overT; this.overT += dt;
-      for (const [at, line] of LINES[sim.over]) if (before < at && this.overT >= at) { big(line, true); if (line) audio.mumble(at > 1); }
+      for (const [at, line] of lines()[sim.over]) if (before < at && this.overT >= at) { big(line, true); if (line) audio.mumble(at > 1); }
       if (this.overT > ENDING[sim.over].end) this.finish();
     }
     view.render(sim, m, dt); this.noise(sim);
@@ -97,7 +100,7 @@ export class YetiRun implements Game {
   /** Starts making a clip. Call its `frame` instead of `after` until it is done. */
   film(shape: Shape, done: (clip: Blob | null) => void) {
     const over = (clip: Blob | null) => { this.restore(); done(clip); };
-    return new Reel(this.stage, this.view, this.audio, this.tape, shape, { sound: (e, sim) => this.sound(e, sim), noise: (sim) => this.noise(sim), label: (e) => this.label(e), line: (how, t) => LINES[how].filter(([at]) => at <= t).at(-1)?.[1] ?? '' }, over);
+    return new Reel(this.stage, this.view, this.audio, this.tape, shape, { sound: (e, sim) => this.sound(e, sim), noise: (sim) => this.noise(sim), label: (e) => this.label(e), line: (how, t) => lines()[how].filter(([at]) => at <= t).at(-1)?.[1] ?? '' }, over);
   }
   /** Back to the two of them eating. */
   private restore() { const { view, sim } = this; view.reset(sim); view.resize(); view.shot = 'end'; view.handle({ type: sim.over! }, sim); view.panel = true; for (let t = 0; t < ENDING[sim.over!].eat + 1; t += 1 / 30) view.render(sim, this.still0, 1 / 30, false); }
@@ -117,9 +120,9 @@ export class YetiRun implements Game {
   private attack(): Prompt {
     const k = this.sim.chase;
     if (!k) return null;
-    if (k.phase !== 'warn' && k.phase !== 'strike') return k.phase === 'enter' ? ['lean', 'Yeti! Patrz na jego łapę'] : null;
+    if (k.phase !== 'warn' && k.phase !== 'strike') return k.phase === 'enter' ? ['lean', L('Yeti! Patrz na jego łapę', 'Yeti! Watch his paw')] : null;
     const now = k.phase === 'strike' || k.time - k.t < 0.75;
-    return k.side < 0 ? ['right', 'Uciekaj w prawo!', now] : k.side > 0 ? ['left', 'Uciekaj w lewo!', now] : ['crouch', 'Schyl się!', now];
+    return k.side < 0 ? ['right', L('Uciekaj w prawo!', 'Dodge right!'), now] : k.side > 0 ? ['left', L('Uciekaj w lewo!', 'Dodge left!'), now] : ['crouch', L('Schyl się!', 'Duck!'), now];
   }
 
   /** Straight to the results. */
@@ -133,7 +136,7 @@ export class YetiRun implements Game {
     this.clock += dt; this.view.intro = this.clock / INTRO;
     if (this.view.intro > 0.12 && before <= 0.12) this.audio.roar();
     const left = Math.ceil((INTRO - this.clock) / 0.75);
-    if (left > 3) big(this.clock > 0.5 ? 'Kto zjadł mój oscypek?!' : '', true);
+    if (left > 3) big(this.clock > 0.5 ? L('Kto zjadł mój oscypek?!', 'Who ate my cheese?!') : '', true);
     else if (left !== this.count && left > 0) { this.count = left; big(String(left)); this.audio.tick(); }
     if (this.clock >= INTRO) { big(''); this.audio.tick(true); this.view.shot = 'ride'; }
     this.view.render(this.sim, m, dt);
@@ -142,10 +145,10 @@ export class YetiRun implements Game {
   private finish() {
     const { sim } = this, won = sim.over === 'finish'; this.view.panel = true; big('');
     this.outcome ??= {
-      title: won ? 'Meta, i to z deserem!' : 'Yeti był szybszy',
-      text: won ? `${num(sim.gap)} m przewagi na mecie. Cała ta pogoń poszła o słoik żurawiny.` : `Do mety zostało ${num(sim.route.length - sim.d)} m. Chciał się tylko podzielić, a Ty masz teraz własny śliniak.`,
+      title: won ? L('Meta, i to z deserem!', 'Finished, with dessert!') : L('Yeti był szybszy', 'The Yeti was faster'),
+      text: won ? L(`${num(sim.gap)} m przewagi na mecie. Cała ta pogoń poszła o słoik żurawiny.`, `You won by ${num(sim.gap)} m. All that chasing over a jar of cranberry jam.`) : L(`Do mety zostało ${num(sim.route.length - sim.d)} m. Chciał się tylko podzielić, a Ty masz teraz własny śliniak.`, `${num(sim.route.length - sim.d)} m short of the finish. He only wanted to share, and now you have your own bib.`),
       total: sim.total,
-      rows: [['Dystans', num(sim.d) + ' m'], ['Oscypki', num(sim.cheese)], ['Triki', num(sim.tricks)], ['Upadki', num(sim.crashes + sim.falls)]],
+      rows: [[L('Dystans', 'Distance'), num(sim.d) + ' m'], [L('Oscypki', 'Cheeses'), num(sim.cheese)], [L('Triki', 'Tricks'), num(sim.tricks)], [L('Upadki', 'Falls'), num(sim.crashes + sim.falls)]],
     };
   }
 
@@ -199,28 +202,28 @@ export class YetiRun implements Game {
   private lesson(): Prompt {
     const { sim } = this, d = sim.d;
     if (sim.crashT > 0 || sim.fallT > 0) return null;
-    if (d > 84 && d < 128) return ['turn', 'Podskocz i obróć się bokiem', d > 96];
-    if (d > 12 && d < 84) return ['lean', 'Przechyl się, żeby skręcać'];
+    if (d > 84 && d < 128) return ['turn', L('Podskocz i obróć się bokiem', 'Jump and turn sideways'), d > 96];
+    if (d > 12 && d < 84) return ['lean', L('Przechyl się, żeby skręcać', 'Lean to steer')];
     // The camera adds a delay, so "now" comes a little before the best moment.
-    if (d > 140 && d < 190) return d > 190 - sim.speed && !sim.air ? ['jump', 'Teraz!', true] : ['jump', 'Kłoda: podskocz'];
-    if (d > 212 && d < 266) return d > 266 - sim.speed * 1.3 ? ['crouch', 'Teraz!', true] : ['crouch', 'Gałąź: przysiądź'];
-    if (d > 285 && d < 335) return ['lean', 'Najedź na skocznię'];
-    if (d >= 335 && d < 375 && sim.air) return ['up', 'Ręce w górę: salto!', true];
-    if (d > 372 && d < 425 && sim.cheese >= THROW_COST) return ['one', 'Jedna ręka w górę: rzut serem'];
+    if (d > 140 && d < 190) return d > 190 - sim.speed && !sim.air ? ['jump', L('Teraz!', 'Now!'), true] : ['jump', L('Kłoda: podskocz', 'Log ahead: jump')];
+    if (d > 212 && d < 266) return d > 266 - sim.speed * 1.3 ? ['crouch', L('Teraz!', 'Now!'), true] : ['crouch', L('Gałąź: przysiądź', 'Branch ahead: crouch')];
+    if (d > 285 && d < 335) return ['lean', L('Najedź na skocznię', 'Ride onto the ramp')];
+    if (d >= 335 && d < 375 && sim.air) return ['up', L('Ręce w górę: salto!', 'Arms up: backflip!'), true];
+    if (d > 372 && d < 425 && sim.cheese >= THROW_COST) return ['one', L('Jedna ręka w górę: rzut serem', 'One arm up: throw some cheese')];
     this.wasClose = sim.gap < 12 || (this.wasClose && sim.gap < 17);
-    if (d > 425 && this.wasClose && sim.cheese >= THROW_COST && sim.yetiEatT === 0) return ['one', 'Rzuć mu oscypki!', true];
-    if (sim.air && sim.h > 1.5 && !sim.trick && sim.vh > 2) return TRICKS[Math.floor(d / 60) % TRICKS.length];
+    if (d > 425 && this.wasClose && sim.cheese >= THROW_COST && sim.yetiEatT === 0) return ['one', L('Rzuć mu oscypki!', 'Throw him some cheese!'), true];
+    if (sim.air && sim.h > 1.5 && !sim.trick && sim.vh > 2) return tricks()[Math.floor(d / 60) % 4];
     const rail = sim.items.find((o) => o.kind === 'rail' && o.d > d - RAIL && o.d < d + 34);
-    if (rail) return sim.rail ? ['turn', 'Obróć się albo zeskocz'] : ['lean', 'Rura! Najedź na nią'];
+    if (rail) return sim.rail ? ['turn', L('Obróć się albo zeskocz', 'Spin, or hop off')] : ['lean', L('Rura! Najedź na nią', 'A rail! Ride onto it')];
     const drop = sim.route.shape.cliffs.find((c) => d > c.from - 45 && d < c.from + 25);
-    if (drop) return ['lean', drop.side < 0 ? 'Przepaść z lewej!' : 'Przepaść z prawej!', true];
+    if (drop) return ['lean', drop.side < 0 ? L('Przepaść z lewej!', 'Cliff on the left!') : L('Przepaść z prawej!', 'Cliff on the right!'), true];
     return null;
   }
 
   private hud() {
     const { sim } = this;
     text('#score', num(sim.total)); text('#cheese', String(sim.cheese));
-    text('#gap', sim.fallT > 0 ? 'Yeti się śmieje' : sim.yetiEatT > 0 ? 'Yeti je' : sim.chase ? `Przewaga ${Math.round(sim.chase.lead)} m` : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = (sim.chase?.lead ?? sim.gap) < 12 ? 'near' : '';
+    text('#gap', sim.fallT > 0 ? L('Yeti się śmieje', 'Yeti is laughing') : sim.yetiEatT > 0 ? L('Yeti je', 'Yeti is eating') : sim.chase ? `${L('Przewaga', 'Lead')} ${Math.round(sim.chase.lead)} m` : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = (sim.chase?.lead ?? sim.gap) < 12 ? 'near' : '';
     const k = sim.chase, aim = k && (k.phase === 'warn' || k.phase === 'strike');
     $('#hud').classList.toggle('chase', !!k);
     // In a chase the picture itself is the warning: only the side the blow comes from lights up.

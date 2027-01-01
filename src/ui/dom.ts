@@ -1,8 +1,9 @@
 import { Figure, figure } from './figures';
+import { L } from './i18n';
 
 export const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 export const text = (s: string, v: string) => { const e = $(s); if (e.textContent !== v) e.textContent = v; };
-export const num = (n: number, digits = 0) => n.toLocaleString('pl-PL', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const num = (n: number, digits = 0) => n.toLocaleString(L('pl-PL', 'en-GB'), { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** Remembered between visits when the browser allows it. */
 export const store = {

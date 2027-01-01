@@ -3,7 +3,7 @@ const deg = Math.PI / 180, STEP = 0.5;
 const read = (t: number[], v: number) => { const i = Math.min(t.length - 2, Math.max(0, Math.floor(v / STEP))), f = v / STEP - i; return t[i] + (t[i + 1] - t[i]) * f; };
 
 interface Shape {
-  id: 'big' | 'mammoth' | 'giant'; name: string;
+  id: 'big' | 'mammoth' | 'giant';
   /** Start of the in-run and end of the out-run, metres from the lip. */
   gate: number; end: number;
   k: number; width: number;
@@ -57,7 +57,7 @@ export class Hill {
 }
 
 export const HILLS = {
-  big: new Hill({ id: 'big', name: 'Duża skocznia', gate: -92, end: 330, k: 110, width: 11, table: 3, knoll: 42, steep: 35, out: [104, 168], base: 60, meter: 1.2, lift: 1, marks: [60, 80, 100, 110, 120, 140], step: 10, light: 'night' }),
-  mammoth: new Hill({ id: 'mammoth', name: 'Mamut', gate: -128, end: 520, k: 200, width: 14, table: 4.4, knoll: 60, steep: 34, out: [205, 300], base: 120, meter: 0.6, lift: 1.1, marks: [100, 140, 180, 200, 220, 240], step: 20, light: 'day' }),
-  giant: new Hill({ id: 'giant', name: 'Gigant', gate: -240, end: 1000, k: 400, width: 18, table: 20, knoll: 50, steep: 31, out: [560, 760], base: 120, meter: 0.3, lift: 1, marks: [200, 300, 350, 400, 450, 500, 550], step: 50, light: 'dusk' }),
+  big: new Hill({ id: 'big', gate: -92, end: 330, k: 110, width: 11, table: 3, knoll: 42, steep: 35, out: [104, 168], base: 60, meter: 1.2, lift: 1, marks: [60, 80, 100, 110, 120, 140], step: 10, light: 'night' }),
+  mammoth: new Hill({ id: 'mammoth', gate: -128, end: 520, k: 200, width: 14, table: 4.4, knoll: 60, steep: 34, out: [205, 300], base: 120, meter: 0.6, lift: 1.1, marks: [100, 140, 180, 200, 220, 240], step: 20, light: 'day' }),
+  giant: new Hill({ id: 'giant', gate: -240, end: 1000, k: 400, width: 18, table: 20, knoll: 50, steep: 31, out: [560, 760], base: 120, meter: 0.3, lift: 1, marks: [200, 300, 350, 400, 450, 500, 550], step: 50, light: 'dusk' }),
 };

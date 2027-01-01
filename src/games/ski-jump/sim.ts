@@ -1,3 +1,4 @@
+import { L } from '../../ui/i18n';
 import type { Motion } from '../../engine/motion';
 import { mulberry } from '../yeti-run/course';
 import { HILLS, Hill } from './hill';
@@ -15,7 +16,7 @@ const LAG = 0.13, WINDOW = 0.5;
 const HOP = 2.6, HOP_G = 6.5;
 
 export const RIVALS = [
-  { name: 'Yeti', skill: 0.93 }, { name: 'Robot RX-9', skill: 0.84 }, { name: 'Babcia Halina', skill: 0.74 }, { name: 'Kosmita', skill: 0.58 }, { name: 'Owca Dolores', skill: 0.4 },
+  { name: 'Yeti', skill: 0.93 }, { name: 'Robot RX-9', skill: 0.84 }, { get name() { return L('Babcia Halina', 'Grandma Halina'); }, skill: 0.74 }, { get name() { return L('Kosmita', 'The Alien'); }, skill: 0.58 }, { get name() { return L('Owca Dolores', 'Dolores the Sheep'); }, skill: 0.4 },
 ] as const;
 
 /** Rules of the ski jumping contest. No rendering here, so tests can jump too. */
@@ -58,7 +59,7 @@ export class JumpSim {
   get toLip() { return this.phase === 'run' ? -this.s / Math.max(1, this.speed) : 9; }
   /** Everybody, best first. */
   get table() {
-    return [...this.rivals.map((r) => ({ ...r, you: false })), { name: 'Ty', points: this.total, you: true }].sort((a, b) => b.points - a.points);
+    return [...this.rivals.map((r) => ({ ...r, you: false })), { name: L('Ty', 'You'), points: this.total, you: true }].sort((a, b) => b.points - a.points);
   }
 
   step(dt: number, c: Controls) {

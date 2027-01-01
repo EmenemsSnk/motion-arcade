@@ -3,6 +3,7 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
+import { bot } from './bot';
 import { RAIL, ROUTES } from './course';
 import { Sim, SimEvent, THROW_COST, Trick } from './sim';
 import { YetiView } from './view';
@@ -24,6 +25,8 @@ export class YetiRun implements Game {
   private count = -1;
   private overT = 0;
   private wasClose = false;
+  private step = 0;
+  set shakes(on: boolean) { this.view.shakes = on; }
 
   constructor(stage: Stage, private audio: Audio, private seed?: number) {
     this.view = new YetiView(stage, $('#mirror'));
@@ -40,26 +43,45 @@ export class YetiRun implements Game {
     this.view.render(this.sim, m, dt);
   }
 
+  /** Test entry: starts right before a scene. `auto` lets the bot steer. */
+  skip: 'chase' | 'finale' | null = null; auto = false;
+  private botState = { jumps: 0 };
+
   begin(quick: boolean) {
     this.sim = new Sim(this.seed ?? 1 + Math.floor(Math.random() * 40), this.route); // courses the bot is tested on
     this.view.reset(this.sim); this.view.shot = 'intro';
     this.outcome = null; this.overT = 0; this.wasClose = false; this.count = -1;
     this.clock = quick ? INTRO * 0.5 : 0; this.view.intro = 0;
+    this.botState = { jumps: 0 };
+    if (this.skip) { // no intro, and only once: playing again is a normal run
+      const { chases } = this.route.shape;
+      this.sim.skipTo(this.skip === 'chase' ? chases[0].from - 30 : this.route.length - 75, 7); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
+    }
     this.hud();
   }
 
-  play(dt: number, m: Motion) {
-    const { sim, view, audio } = this;
+  play(dt: number, real: Motion) {
+    const { sim, view, audio } = this, m = this.auto ? { ...real, ...bot(sim, this.botState) } : real;
     if (this.clock < INTRO) { this.intro(dt, m); return; }
     const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
     for (let i = 0; i < steps; i++) sim.step(dt / steps, m);
     sim.events.splice(0).forEach((e) => this.event(e));
-    this.hud(); prompt(sim.over ? null : this.lesson());
+    this.hud(); prompt(sim.over ? null : this.attack() ?? this.lesson());
     if (sim.over) {
       view.shot = 'end'; $('#danger').style.opacity = '0'; audio.ride(0, 0, 0);
       if ((this.overT += dt) > (sim.over === 'finish' ? 1.7 : 2.3)) this.finish();
     } else audio.ride(sim.air ? sim.speed * 0.7 : sim.speed, sim.air ? 0 : Math.abs(sim.lean), 1 - Math.min(1, sim.gap / 30));
     view.render(sim, m, dt);
+    if (view.steps !== this.step) { this.step = view.steps; if (!sim.over && sim.yetiEatT === 0) audio.stomp(Math.max(0, 1 - sim.gap / 22)); }
+  }
+
+  /** The one move that matters during a blow. */
+  private attack(): Prompt {
+    const k = this.sim.chase;
+    if (!k) return null;
+    if (k.phase !== 'warn' && k.phase !== 'strike') return k.phase === 'enter' ? ['lean', 'Yeti! Patrz na jego łapę'] : null;
+    const now = k.phase === 'strike' || k.time - k.t < 0.75;
+    return k.side < 0 ? ['right', 'Uciekaj w prawo!', now] : k.side > 0 ? ['left', 'Uciekaj w lewo!', now] : ['crouch', 'Schyl się!', now];
   }
 
   still(m: Motion) { if (this.clock < INTRO) this.clock = INTRO; this.view.shot = 'ride'; this.view.render(this.sim, m, 0); }
@@ -99,6 +121,11 @@ export class YetiRun implements Game {
       case 'railed': audio.near(); if (e.points) pop(`Rura +${e.points}`, 'gold'); break;
       case 'throw': audio.throwIt(); pop('Smacznego, Yeti!', 'gold'); break;
       case 'yeti-close': audio.roar(); if (sim.cheese < THROW_COST) pop('Yeti tuż za Tobą!', 'bad'); break;
+      case 'chase': audio.roar(); big('Yeti atakuje!', true); setTimeout(() => big(''), 1100); break;
+      case 'chase-end': if (e.clean) { audio.trick(); pop('Bez draśnięcia! +200', 'gold'); } break;
+      case 'warn': audio.growl(e.side === 0); break;
+      case 'dodge': audio.whoosh(); audio.near(); pop(`Unik! +${e.points}`, 'gold'); break;
+      case 'swiped': audio.whoosh(); audio.slap(); pop('Aua! Yeti bliżej', 'bad'); break;
       case 'fall': audio.whistle(); pop('Poza trasą!', 'bad'); break;
       case 'back': audio.land(); break;
       case 'crash': audio.crash(); if (e.by === 'sheep') { audio.sheep(); pop('Beee!', 'bad'); } else pop('Bęc!', 'bad'); break;
@@ -132,8 +159,13 @@ export class YetiRun implements Game {
   private hud() {
     const { sim } = this;
     text('#score', num(sim.total)); text('#cheese', String(sim.cheese));
-    text('#gap', sim.fallT > 0 ? 'Yeti się śmieje' : sim.yetiEatT > 0 ? 'Yeti je' : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = sim.gap < 12 ? 'near' : '';
-    $('#danger').style.opacity = String(Math.max(0, 1 - sim.gap / 14) * 0.75);
+    text('#gap', sim.fallT > 0 ? 'Yeti się śmieje' : sim.yetiEatT > 0 ? 'Yeti je' : sim.chase ? `Przewaga ${Math.round(sim.chase.lead)} m` : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = (sim.chase?.lead ?? sim.gap) < 12 ? 'near' : '';
+    const k = sim.chase, aim = k && (k.phase === 'warn' || k.phase === 'strike');
+    $('#hud').classList.toggle('chase', !!k);
+    // In a chase the picture itself is the warning: only the side the blow comes from lights up.
+    $('#danger').style.opacity = k ? '0' : String(Math.max(0, 1 - sim.gap / 14) * 0.75);
+    const threat = $('#threat'); threat.dataset.side = aim ? ['left', 'top', 'right'][k.side + 1] : '';
+    threat.style.opacity = aim ? String(k.phase === 'strike' ? 1 : 0.35 + 0.65 * (k.t / k.time)) : '0';
     [...$('#ammo').children].forEach((c, i) => c.classList.toggle('on', sim.cheese > i));
     $('#rYou').style.left = `${sim.progress * 92}%`;
   }

@@ -1,5 +1,5 @@
-/** Plays Yeti Run by itself: used by the tests and by dev/view.html. */
-import type { Controls, Sim } from '../src/games/yeti-run/sim';
+/** Plays Yeti Run by itself: used by the tests, by dev/view.html and by the ?auto test entries. */
+import type { Controls, Sim } from './sim';
 
 export const none: Controls = { lean: 0, crouch: 0, jumps: 0, hops: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false };
 
@@ -23,7 +23,9 @@ export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { 
     if (o.kind === 'log' && eta < 0.42 && state.armed !== o) { state.armed = o; c.jumps = ++state.jumps; }
     if (o.kind === 'arch' && eta < 0.5) c.crouch = 1;
   }
+  const k = s.chase;
+  if (k && (k.phase === 'strike' || (k.phase === 'warn' && k.t > 0.4))) { if (k.side) c.lean = -k.side; else c.crouch = 1; }
   c.armsUp = s.air && s.h > 0.5;
-  c.oneArmUp = opts.throws && !s.air && s.cheese >= 5 && s.gap < 25;
+  c.oneArmUp = opts.throws && !s.air && s.cheese >= 5 && s.gap < 25 && !k;
   return c;
 }

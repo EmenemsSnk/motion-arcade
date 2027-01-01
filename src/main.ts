@@ -35,6 +35,9 @@ const tracker = new MotionTracker();
 const preview = new Preview($<HTMLCanvasElement>('#cam'));
 const hand = new HandPointer($('#hand'), $<SVGElement>('#ring'), () => audio.select());
 
+/** ?test=chase|finale starts right before that scene once the player is calibrated. &auto needs no player at all: a bot rides. &route=meadow picks the easy route. */
+const test = params.get('test'), auto = params.has('auto');
+
 let state: State = 'title';
 const yeti = new YetiRun(stage, audio, seed);
 let jump: SkiJump | undefined; // built on first use, so the start stays quick
@@ -57,6 +60,7 @@ function go(next: State) {
   audio.setMusic(next === 'play');
   if (next !== 'play') { audio.ride(0, 0, 0); prompt(null); $('#danger').style.opacity = '0'; }
   else { jumpsSkipped = tracker.motion.jumps - jumpsGiven; game.resized(); }
+  if (next !== 'play') $('#threat').style.opacity = '0';
 }
 
 // --- Camera -----------------------------------------------------------------
@@ -114,6 +118,13 @@ const HINTS: Record<CalibrationHint, string> = {
 
 function start(g: Game, quick: boolean) { game = g; jumpsGiven = 0; game.begin(quick); go('play'); }
 
+let tested = false;
+function startTest() {
+  if (tested) { go('menu'); return; }
+  tested = true; yeti.auto = auto; yeti.skip = test === 'finale' ? 'finale' : 'chase';
+  yeti.pick(params.get('route') === 'meadow' ? 'meadow' : 'forest'); start(yeti, true);
+}
+
 function pause(gone: boolean) {
   absent = gone; go('pause');
   text('#pauseTitle', gone ? 'Gdzie jesteś?' : 'Pauza');
@@ -157,8 +168,8 @@ function countdown(left: number) {
 let last = performance.now(), fps = 60, poseRate = 0, poseClock = 0, previewClock = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const real = (now - last) / 1000; last = now;
-  const dt = Math.min(real, 0.1), m = tracker.motion;
+  const real = Math.max(0, now - last) / 1000; last = now; // the first frame may be stamped earlier than the page got going
+  const dt = Math.min(real, 0.1), m = auto ? { ...tracker.motion, present: true } : tracker.motion;
   clock += dt;
 
   // Leaving the frame while the ride is on.
@@ -168,7 +179,7 @@ function frame(now: number) {
   switch (state) {
     case 'calibrate':
       text('#hint', HINTS[tracker.hint]); $('#holdBar').style.width = `${tracker.progress * 100}%`;
-      if (!tracker.calibrated) clock = 0; else if (clock > 0.7) { audio.select(); go('menu'); }
+      if (!tracker.calibrated) clock = 0; else if (clock > 0.7) { audio.select(); if (test) startTest(); else go('menu'); }
       break;
     case 'play':
       jumpsGiven = m.jumps - jumpsSkipped;
@@ -246,6 +257,13 @@ function setSound(yes: boolean) {
   document.querySelectorAll('.sound').forEach((b) => { b.textContent = `Dźwięk: ${yes ? 'tak' : 'nie'}`; });
 }
 setSound(store.get('sound') !== '0');
+on('.shakes', () => { setShakes(!shakes); });
+let shakes = true;
+function setShakes(yes: boolean) {
+  shakes = yeti.shakes = yes; store.set('shakes', yes ? '1' : '0');
+  document.querySelectorAll('.shakes').forEach((b) => { b.textContent = `Wstrząsy: ${yes ? 'tak' : 'nie'}`; });
+}
+setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 addEventListener('keydown', (e) => {
   if (e.code !== 'KeyP' && e.code !== 'Escape' || e.repeat) return;
@@ -256,5 +274,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if ((state === 'play' && game.active) || state === 'resume') pause(false); }
   else if (source) void keepAwake();
 });
+if (test && auto) startTest();
 if (debug) Object.assign(window, { arcade: { get sim() { return (game as YetiRun).sim; }, stage, tracker, get state() { return state; }, get backend() { return source?.backend; }, onPose } });
 requestAnimationFrame(frame);

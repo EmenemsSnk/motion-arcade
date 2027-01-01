@@ -1,6 +1,8 @@
 /** Stick figures for the move prompts: readable from across the room. */
 const F = {
   lean: '<circle cx="66" cy="16" r="12"/><path d="M61 32 46 66M46 66l-12 28M46 66l14 28M58 38 36 48M58 38l18 18"/><path class="move" d="M84 40h12m-5-6 6 6-6 6M24 40H8m5-6-6 6 6 6"/>',
+  left: '<circle cx="44" cy="16" r="12"/><path d="M48 32 62 66M62 66 48 94M62 66l12 28M52 38l22 10M52 38 34 56"/><path class="move" d="M30 78H6m10-10L6 78l10 10"/>',
+  right: '<circle cx="56" cy="16" r="12"/><path d="M52 32 38 66M38 66l14 28M38 66 26 94M48 38 26 48M48 38l18 18"/><path class="move" d="M70 78h24M84 68l10 10-10 10"/>',
   jump: '<circle cx="50" cy="13" r="12"/><path d="M50 28v28M50 56 34 72l4 12M50 56l16 16-4 12M50 36 30 28M50 36l20-8"/><path class="move" d="M16 84V56m-7 8 7-8 7 8M84 84V56m-7 8 7-8 7 8"/>',
   crouch: '<circle cx="50" cy="40" r="12"/><path d="M50 54v18M50 72 30 74l6 20M50 72l20 2-6 20M50 60 32 62M50 60l18 2"/><path class="move" d="M16 26v26m-7-8 7 8 7-8M84 26v26m-7-8 7 8 7-8"/>',
   up: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27"/><path class="move" d="M50 48 28 34V8M50 48l22-14V8"/>',

@@ -14,6 +14,12 @@ body { font: 500 var(--u)/1.3 'Barlow Condensed', 'Arial Narrow', sans-serif; co
 #stage { position: fixed; z-index: -1; inset: 0; width: 100%; height: 100%; }
 #danger { position: fixed; inset: 0; opacity: 0; box-shadow: inset 0 0 18vmin 3vmin var(--red); pointer-events: none; }
 
+/* The side a blow comes from: claw marks that grow. */
+#threat { position: fixed; inset: 0; opacity: 0; pointer-events: none; --claw: linear-gradient(90deg, #e23d3de6, #e23d3d00); background-repeat: no-repeat; }
+#threat[data-side=left] { background-image: var(--claw); background-size: 20vmin 100%; }
+#threat[data-side=right] { background-image: linear-gradient(270deg, #e23d3de6, #e23d3d00); background-size: 20vmin 100%; background-position: 100% 0; }
+#threat[data-side=top] { background-image: linear-gradient(#e23d3de6, #e23d3d00); background-size: 100% 18vmin; }
+
 /* Screens */
 main { position: fixed; inset: 0; pointer-events: none; }
 section { display: none; position: absolute; pointer-events: auto; }
@@ -72,6 +78,8 @@ body:is([data-state=play], [data-state=resume], [data-state=pause]) #hud { visib
 body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 .mirror { position: absolute; top: var(--t); left: 50%; translate: -50%; width: min(44vw, 72vh, 400px); text-align: center; }
 #mirror { aspect-ratio: 2.7; border: 5px solid var(--ink); border-radius: 8px; }
+#hud.chase #mirror { visibility: hidden; } #hud.chase .mirror { translate: -50% calc(-1 * min(44vw, 72vh, 400px) / 2.7); }
+.mirror { transition: translate .25s; }
 #gap { display: inline-block; margin-top: -5px; padding: .1em .8em .15em; background: var(--ink); border-radius: 0 0 8px 8px; text-shadow: none; font-weight: 700; font-size: calc(var(--u) * 1.15); font-variant-numeric: tabular-nums; }
 #gap.near { background: var(--red); }
 .score, .cheese { position: absolute; top: var(--t); line-height: 1; font-weight: 600; font-size: calc(var(--u) * 1.05); }

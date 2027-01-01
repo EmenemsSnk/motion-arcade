@@ -82,6 +82,11 @@ export class Audio {
   referee() { for (let i = 0; i < 9; i++) this.tone('square', 2150 + (i % 2) * 170, 2150 + (i % 2) * 170, 0.045, 0.045, (this.ctx?.currentTime ?? 0) + i * 0.034); }
   whistle() { this.tone('sine', 1100, 130, 1.4, 0.2); }
   crowd(k: number) { for (let i = 0; i < 5; i++) this.hiss(700 + i * 260, 1.4 + k, 0.1 + 0.16 * k, (this.ctx?.currentTime ?? 0) + i * 0.09); this.tone('triangle', 520, 780, 0.5, 0.06 * k); }
+  /** A heavy foot in the snow. */
+  stomp(vol: number) { this.tone('sine', 85, 34, 0.2, 0.55 * vol); this.hiss(420, 0.14, 0.4 * vol); }
+  /** Drawing back for a blow: a rising growl, higher for one over the top. */
+  growl(high: boolean) { const f = high ? 120 : 75; this.tone('sawtooth', f, f * 2.1, 0.7, 0.2); this.tone('square', f * 1.01, f * 2, 0.7, 0.08); this.hiss(500, 0.6, 0.16); }
+  whoosh() { this.hiss(700, 0.3, 0.6); this.hiss(1600, 0.2, 0.3); }
   roar() {
     const c = this.ctx; if (!c) return;
     const t = c.currentTime, f = c.createBiquadFilter(), g = c.createGain();

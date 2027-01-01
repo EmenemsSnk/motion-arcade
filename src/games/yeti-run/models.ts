@@ -412,8 +412,14 @@ export class Yeti extends THREE.Group {
     }
   }
 
+  /** Goes up each time a foot comes down. */
+  steps = 0;
+  /** An arm drawn back (wind 0..1) and swung (hit 0..1). arm: -1 his left, 1 his right, 0 both over the top. */
+  blow = { arm: 0, wind: 0, hit: 0 };
+
   animate(t: number, mode: 'run' | 'roar' | 'eat' | 'stand') {
     const k = mode === 'run' ? 1 : 0, w = t * 13;
+    if (k) this.steps = Math.floor(w / Math.PI);
     this.legs.forEach((l, i) => { l.rotation.x = Math.sin(w + i * Math.PI) * 0.95 * k; });
     this.body.position.y = 1.75 + Math.abs(Math.sin(w)) * 0.24 * k + (k ? 0 : Math.sin(t * 2.4) * 0.03);
     this.body.rotation.set(mode === 'run' ? -0.22 : mode === 'roar' ? 0.2 : 0, 0, Math.sin(w) * 0.09 * k);
@@ -422,6 +428,11 @@ export class Yeti extends THREE.Group {
       const s = i ? 1 : -1;
       a.rotation.x += (x + Math.sin(w + i * Math.PI) * 0.45 * k + (mode === 'eat' ? Math.sin(t * 16) * 0.12 : 0) - a.rotation.x) * 0.25;
       a.rotation.z += (s * z - a.rotation.z) * 0.25;
+      const { arm, wind, hit } = this.blow, e = Math.sin(Math.min(1, hit) * Math.PI * 0.5);
+      if (wind <= 0 || (arm && arm !== s)) { a.rotation.y = 0; return; }
+      // Back and out, then across in front of him; or up over the head, then down.
+      const to = arm ? [1.5 - 0.3 * e, s * (1.5 - 2.1 * e)] : [3 - 1.7 * e, s * 0.25], q = Math.min(1, wind * 1.6);
+      a.rotation.x += (to[0] - a.rotation.x) * q; a.rotation.z += (to[1] - a.rotation.z) * q;
     });
     this.jaw.scale.y = mode === 'roar' ? 2.2 + Math.sin(t * 40) * 0.25 : mode === 'eat' ? 0.6 + Math.abs(Math.sin(t * 16)) : 1;
   }

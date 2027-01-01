@@ -28,12 +28,16 @@ export function mulberry(seed: number) {
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 interface Cliff { from: number; to: number; side: -1 | 1 }
+/** A stretch without obstacles where the Yeti catches up and lashes out. */
+interface ChaseZone { from: number; to: number; attacks: number }
 interface Shape {
   id: 'forest' | 'meadow'; length: number;
   /** Metres down per metre along, and how wide the bends swing. */
   pitch: number; bend: number;
   /** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
   cliffs: Cliff[];
+  /** Where the chase scenes are, and seconds from the first sign of an attack to the attack. At least 1: the camera is late. */
+  chases: ChaseZone[]; warn: number;
   /** Speed at the top and what is added by the bottom, how much faster the Yeti is, his distance at the start. */
   speed: number; gain: number; yeti: number; gap: number;
   /** Seconds a jump or a duck may come after the obstacle: the camera is late. */
@@ -57,6 +61,8 @@ export class Route {
   cliff(d: number, side: number) {
     return this.shape.cliffs.reduce((m, c) => (c.side === Math.sign(side) ? Math.max(m, smooth(c.from, c.from + 14, d) * (1 - smooth(c.to - 14, c.to, d))) : m), 0);
   }
+  /** Metres from d to the next place where one side drops away. */
+  cliffIn(d: number) { return this.shape.cliffs.reduce((m, c) => (c.to > d ? Math.min(m, Math.max(0, c.from - d)) : m), 1e9); }
   /** Snow height at world (x, d). Banks rise outside the piste. */
   ground(x: number, d: number): number {
     const side = x - this.centre(d), off = Math.max(0, Math.abs(side) - HALF_WIDTH - 0.5);
@@ -70,12 +76,14 @@ export const ROUTES = {
   forest: new Route({
     id: 'forest', length: 1900, pitch: 0.24, bend: 1, speed: 18.5, gain: 3.5, yeti: 0.9, gap: 30, mercy: 0.2, space: 34, tighten: 13, trees: 52,
     cliffs: [{ from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 }],
+    chases: [{ from: 664, to: 818, attacks: 2 }, { from: 1252, to: 1410, attacks: 2 }, { from: 1604, to: 1780, attacks: 3 }], warn: 1.25,
     mix: [['trees', 0.42], ['log', 0.13], ['arch', 0.13], ['ramp', 0.1], ['rail', 0.12], ['sheep', 0.1]],
   }),
   /** The nursery slope: slower, open, no cliffs, no sheep, one thing at a time. */
   meadow: new Route({
     id: 'meadow', length: 1300, pitch: 0.18, bend: 0.6, speed: 14.5, gain: 1.5, yeti: 0.4, gap: 36, mercy: 0.3, space: 50, tighten: 6, trees: 20,
-    cliffs: [], mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
+    cliffs: [], chases: [{ from: 480, to: 612, attacks: 2 }, { from: 780, to: 912, attacks: 2 }, { from: 1080, to: 1215, attacks: 2 }], warn: 1.75,
+    mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
   }),
 };
 
@@ -101,12 +109,21 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
   let open = 2;
   let d = 420;
   let last = '';
+  const zones = [...shape.chases];
   while (d < LENGTH - 70) {
+    // Nothing but cheese where the Yeti attacks: dodging him must never mean hitting something else.
+    if (zones[0] && d > zones[0].from - 24) {
+      const z = zones.shift()!;
+      line(z.from + 6, open, 2, 8); line(z.to - 34, 2, 2, 5);
+      d = z.to + 12; open = 2; last = ''; continue;
+    }
     const p = d / LENGTH;
     const gap = shape.space - shape.tighten * p;
     const r = rnd();
     let pick = 'trees', sum = 0;
     for (const [k, chance] of shape.mix) if (r < (sum += chance)) { pick = k; break; }
+    // These take up a long stretch and must not reach into a chase.
+    if (['ramp', 'rail', 'sheep'].includes(pick) && zones[0] && d + 62 > zones[0].from) pick = 'trees';
     // An arch needs firm ground on both sides.
     if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(route.cliff(d, 1), route.cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;

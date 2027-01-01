@@ -4,7 +4,7 @@ import type { Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { DAY, backdrop, lights } from '../../engine/outdoors';
 import { HALF_WIDTH, Item, ROUTES, Route } from './course';
-import { Snowfall, Spray, Track } from './fx';
+import { Snowfall, Spray, Track, pawShadow } from './fx';
 import { Rider, Yeti, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep, makeTree } from './models';
 import type { Sim, SimEvent } from './sim';
 import { World, place as placeOn, slope as slopeOn } from './world';
@@ -55,6 +55,13 @@ export class YetiView {
   private snap = true;
   private lift = 0;
   private shake = 0;
+  /** Switched off for players it makes dizzy. */
+  shakes = true;
+  /** 0..1: the camera has pulled back and the Yeti is in the picture. And the side he is on, sliding from -1 to 1. */
+  chaseK = 0; private side = 1;
+  private paw = pawShadow();
+  /** Footsteps of the Yeti, for the sound. */
+  get steps() { return this.yeti.steps; }
   private roarT = 0;
   private coast = 0; private coastV = 0;
   private endT = 0;
@@ -64,7 +71,7 @@ export class YetiView {
     const s = this.scene;
     s.background = backdrop(stage.renderer, DAY);
     s.fog = new THREE.Fog(DAY.fog, 60, 330);
-    s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses);
+    s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses, this.paw);
     s.add(this.day.fill, this.sunlight, this.sunlight.target);
     this.cheeses.frustumCulled = false; this.cheeses.castShadow = true;
 
@@ -105,7 +112,7 @@ export class YetiView {
     for (const c of this.thrown) this.scene.remove(c.m);
     this.thrown = []; this.track.clear(); this.path = [];
     this.lift = this.shake = this.roarT = this.coast = this.endT = 0; this.coastV = 0;
-    this.camX = 0; this.snap = true;
+    this.camX = 0; this.snap = true; this.chaseK = 0; this.yeti.blow.wind = 0; this.paw.visible = false;
   }
 
   handle(e: SimEvent, sim: Sim) {
@@ -116,7 +123,9 @@ export class YetiView {
     else if (e.type === 'crash') { this.spray.emit(p, new THREE.Vector3(0, 3.5, -8), 5, 90); this.shake = 0.7; }
     else if (e.type === 'fall') { this.spray.emit(p, new THREE.Vector3(sim.vx, 4, -8), 5, 90); this.shake = 0.5; }
     else if (e.type === 'back') this.snap = true;
-    else if (e.type === 'yeti-close') this.roarT = 1.1;
+    else if (e.type === 'yeti-close' || e.type === 'chase') this.roarT = e.type === 'chase' ? 0.8 : 1.1;
+    else if (e.type === 'swiped') { this.spray.emit(p, new THREE.Vector3(-e.side * 6, 3.5, -6), 4, 80); this.shake = 0.45; }
+    else if (e.type === 'dodge') this.spray.emit(this.paw.position, new THREE.Vector3(0, 3, -sim.speed * 0.5), 4, 60);
     else if (e.type === 'throw') {
       for (let i = 0; i < 5; i++) {
         const m = new THREE.Mesh(this.cheeseG, this.cheeses.material); m.position.copy(p); m.position.y += 1.9;
@@ -134,7 +143,9 @@ export class YetiView {
     if (over) { this.endT += dt; this.coast += this.coastV * dt; this.coastV = Math.max(0, this.coastV - (sim.over === 'finish' ? 6.5 : 7) * dt); }
     const d = sim.d + this.coast;
     this.moveRider(sim, motion, d, dt);
-    this.moveYeti(sim, d);
+    const beside = sim.chase && sim.chase.phase !== 'exit' && !over;
+    this.chaseK = this.shot === 'ride' ? damp(this.chaseK, beside ? 1 : 0, beside ? 2.6 : 2, dt) : damp(this.chaseK, 0, 3, dt);
+    this.moveYeti(sim, d, dt);
     this.moveProps(sim, d, dt);
     this.moveCamera(sim, d, dt);
     this.world.update(d, this.t);
@@ -154,7 +165,8 @@ export class YetiView {
     this.odd = !this.odd || dt === 0;
     this.sunlight.castShadow = this.stage.shadows;
     r.shadowMap.needsUpdate = this.stage.shadows && (this.odd || this.shot !== 'ride');
-    const mirror = this.shot === 'ride' && !over ? this.mirrorBox : null;
+    // While he runs beside the rider there is nothing behind to show.
+    const mirror = this.shot === 'ride' && !over && !sim.chase ? this.mirrorBox : null;
     if (mirror && (!this.odd || dt === 0 || this.mirrorCold)) {
       this.mirrorCold = false;
       this.yeti.visible = true; this.rider.visible = false; this.track.mesh.visible = true;
@@ -164,7 +176,7 @@ export class YetiView {
     }
     if (mirror) {
       // Behind the chase camera there is nothing to see; up close he steps into the picture.
-      this.yeti.visible = sim.gap < 4.5;
+      this.yeti.visible = sim.gap < 4.5 || this.chaseK > 0.05;
     }
     r.setViewport(0, 0, this.w, this.h);
     r.clear(); r.render(this.scene, this.cam);
@@ -202,6 +214,9 @@ export class YetiView {
     const grab = sim.trick?.name === 'grab' && !sim.over ? Math.sin(Math.min(1, sim.trick.p * 1.1) * Math.PI) ** 0.5 : 0;
     r.grab = damp(r.grab, grab || 0, 16, dt); r.slide = damp(r.slide, sim.rail ? 1 : 0, 12, dt);
     const tuck = sim.trick?.name === 'flip' ? 0.7 : grab ? 0.9 : sim.rail ? 0.5 : sim.air ? 0.4 : 0;
+    // A blow that landed: the rider spins on the spot and flails.
+    const stun = sim.over ? 0 : sim.stunT / 0.8;
+    if (stun > 0) { r.spin.rotation.z += Math.sin(stun * 14) * 0.5 * stun; r.spin.rotation.y += (1 - smoothstep(1 - stun, 0, 1)) * Math.PI * 2; }
     r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? 1 : sim.over === 'caught' ? Math.min(1, this.endT * 2) : 0);
 
     const ride = this.shot === 'ride' || this.shot === 'end';
@@ -215,9 +230,9 @@ export class YetiView {
     }
   }
 
-  private moveYeti(sim: Sim, d: number) {
+  private moveYeti(sim: Sim, d: number, dt: number) {
     const y = this.yeti;
-    this.roarT = Math.max(0, this.roarT - 1 / 60);
+    this.roarT = Math.max(0, this.roarT - dt); this.paw.visible = false;
     if (this.shot === 'menu' || this.shot === 'intro') {
       // Waiting by the hut door, bib on, fork ready.
       const k = this.shot === 'intro' ? smoothstep(this.intro, 0.62, 1) : 0;
@@ -238,11 +253,43 @@ export class YetiView {
     const i = Math.floor(sim.d / 2);
     for (let k = this.path.length; k <= i; k++) this.path.push(clamp(sim.x, -HALF_WIDTH, HALF_WIDTH));
     const x = this.path[clamp(Math.floor(sim.yetiD / 2), 0, i)] ?? 0;
+    if (sim.chase) { this.runBeside(sim, dt); return; }
+    y.blow.wind = 0;
     const beside = (1 - smoothstep(sim.gap, 3, 9)) * (sim.x > 0 ? -2.2 : 2.2);
     const at = this.place(sim.yetiD, x + beside), k = this.snap ? 1 : 0.2;
     y.position.set(lerp(y.position.x, at.x, k), at.y, at.z); y.rotation.y = 0;
     y.animate(this.t, sim.yetiEatT > 0 ? 'eat' : this.roarT > 0 ? 'roar' : 'run');
   }
+
+  /** The chase scene: he runs next to the rider, draws back and strikes. */
+  private runBeside(sim: Sim, dt: number) {
+    const y = this.yeti, k = sim.chase!, tall = this.tall, warn = k.phase === 'warn', strike = k.phase === 'strike', p = k.t / k.time;
+    this.side = k.phase === 'enter' ? k.stand : damp(this.side, k.stand, 7, dt);
+    const crossing = 1 - Math.abs(this.side), out = (strike && k.side ? lerp(3.1, 2.3, Math.sin(p * Math.PI)) : 3.1) - tall * 0.9;
+    const x = lerp(this.path[clamp(Math.floor(sim.yetiD / 2), 0, this.path.length - 1)] ?? sim.x, sim.x, smoothstep(sim.gap, 14, 4) || 0);
+    const at = this.place(sim.yetiD - crossing * 1.6, (sim.gap > 14 ? x : sim.x) + this.side * out);
+    y.position.set(damp(y.position.x, at.x, this.snap ? 1e3 : 12, dt || 1), at.y, at.z);
+    y.rotation.y = damp(y.rotation.y, this.side * 0.62 * this.chaseK, 8, dt);
+    // He stands on the left, so he hits with the right, and the other way round.
+    y.blow.arm = k.side ? (-k.side as 1 | -1) : 0;
+    y.blow.wind = warn ? smoothstep(p, 0, 0.45) : strike ? 1 : Math.max(0, y.blow.wind - dt * 4);
+    y.blow.hit = strike ? smoothstep(p, 0, 0.55) : 0;
+    y.animate(this.t, sim.yetiEatT > 0 ? 'eat' : 'run');
+    if (warn || strike) { // the paw's shadow creeps over the spot the rider has to leave
+      const s = this.paw, grow = warn ? smoothstep(p, 0, 0.8) : 1;
+      this.place(sim.d - 0.2, sim.x + k.side * lerp(2.1, 0.9, grow), 0.06, s.position);
+      s.rotation.set(this.slope(sim.d, sim.x), -k.side * 1.1, 0, 'YXZ'); s.scale.setScalar(lerp(1.6, 4, grow));
+      (s.material as THREE.MeshBasicMaterial).opacity = strike ? 0.85 * (1 - p) : lerp(0.25, 0.85, grow) * (0.85 + 0.15 * Math.sin(this.t * 20)); s.visible = true;
+    }
+    if (dt && y.steps !== this.stepped) { // snow from under his feet
+      const foot = y.position.clone(); foot.x += (y.steps & 1 ? 0.45 : -0.45);
+      this.spray.emit(foot, new THREE.Vector3(0, 2.6, -sim.speed * 0.35), 2.6, 16); this.shake = Math.max(this.shake, 0.07);
+    }
+    this.stepped = y.steps;
+  }
+  private stepped = 0;
+  /** 1 on an upright phone. */
+  private get tall() { return clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75; }
 
   private moveProps(sim: Sim, d: number, dt: number) {
     for (const p of this.props) {
@@ -265,15 +312,15 @@ export class YetiView {
   }
 
   private moveCamera(sim: Sim, d: number, dt: number) {
-    const tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75; // 1 on an upright phone
+    const tall = this.tall, K = smoothstep(this.chaseK, 0, 1);
     const pos = new THREE.Vector3(), at = new THREE.Vector3();
     let fov = 58, ease = 1;
     const chase = () => {
-      const back = 6.6 + tall * 3.2, wide = HALF_WIDTH - 1.5;
+      const back = 6.6 + tall * 3.2 + K * (2.7 + tall * 1.2), wide = HALF_WIDTH - 1.5;
       this.camX = this.snap ? sim.x * 0.8 : damp(this.camX, clamp(sim.x * 0.8, -wide, wide), 5, dt);
-      this.place(d - back, this.camX, 2.5 + tall * 1.3, pos);
-      pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4) + (sim.h + this.lift) * 0.25;
-      this.place(d + 13, this.camX * 0.75 + sim.x * 0.15, 0.9, at);
+      this.place(d - back, this.camX + this.side * K * (0.5 + tall * 0.5), 2.5 + tall * 1.3 + K * 1.1, pos);
+      pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4 + K * 1.1) + (sim.h + this.lift) * 0.25;
+      this.place(d + 13, this.camX * 0.75 + sim.x * 0.15 + this.side * K * (0.5 + tall * 0.7), 0.9, at);
       at.y += (sim.h + this.lift) * 0.4;
       if (sim.fallT > 0) { // swing out over the valley and look back at the tumble
         const r = this.rider.position;
@@ -302,8 +349,8 @@ export class YetiView {
     this.camPos.lerp(pos, ease); this.camAt.lerp(at, ease);
     this.shake = damp(this.shake, 0, 6, dt);
     this.cam.position.copy(this.camPos);
-    this.cam.position.y += Math.sin(this.t * 61) * this.shake * 0.35; this.cam.position.x += Math.sin(this.t * 47) * this.shake * 0.25;
-    this.cam.up.set(this.shot === 'ride' ? sim.lean * 0.045 : 0, 1, 0);
+    if (this.shakes) { const s = Math.min(this.shake, 0.4); this.cam.position.y += Math.sin(this.t * 44) * s * 0.22; this.cam.position.x += Math.sin(this.t * 35) * s * 0.14; }
+    this.cam.up.set(this.shot === 'ride' && this.shakes ? sim.lean * 0.045 * (1 - K * 0.7) : 0, 1, 0);
     this.cam.lookAt(this.camAt);
     if (Math.abs(this.cam.fov - fov) > 0.01) this.cam.fov = this.shot === 'ride' ? damp(this.cam.fov, fov, 4, dt) : fov;
     // Slides the picture aside so the panel does not cover the characters.

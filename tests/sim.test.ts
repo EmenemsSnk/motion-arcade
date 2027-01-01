@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bot, none } from '../dev/bot';
+import { bot, none } from '../src/games/yeti-run/bot';
 import { ROUTES } from '../src/games/yeti-run/course';
 import { Controls, Sim } from '../src/games/yeti-run/sim';
 

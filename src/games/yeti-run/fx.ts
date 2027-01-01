@@ -62,6 +62,20 @@ export class Spray {
   }
 }
 
+/** The shadow of a huge paw on the snow: where the blow will land. */
+export function pawShadow() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;
+  x.fillStyle = '#fff'; x.filter = 'blur(2px)';
+  const dot = (a: number, b: number, w: number, h: number, r = 0) => { x.beginPath(); x.ellipse(a, b, w, h, r, 0, 7); x.fill(); };
+  dot(64, 82, 34, 28); dot(24, 52, 11, 16, -0.5); dot(50, 36, 12, 18, -0.12); dot(78, 36, 12, 18, 0.12); dot(104, 52, 11, 16, 0.5);
+  for (const [a, b, r] of [[17, 29, -0.5], [47, 11, -0.1], [81, 11, 0.1], [111, 29, 0.5]]) dot(a, b, 3.5, 9, r); // claws
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(c), color: 0x2a1746, transparent: true, opacity: 0, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+  }));
+  m.renderOrder = 2; m.visible = false; m.frustumCulled = false;
+  return m;
+}
+
 const TRACK = 260;
 export class Track {
   readonly mesh: THREE.Mesh;

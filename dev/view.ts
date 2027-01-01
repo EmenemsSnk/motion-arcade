@@ -3,7 +3,7 @@ import { Stage } from '../src/engine/stage';
 import { ROUTES } from '../src/games/yeti-run/course';
 import { Sim } from '../src/games/yeti-run/sim';
 import { Shot, YetiView } from '../src/games/yeti-run/view';
-import { bot, none } from './bot';
+import { bot, none } from '../src/games/yeti-run/bot';
 
 const q = new URLSearchParams(location.search), num = (k: string, v: number) => Number(q.get(k) ?? v);
 const stage = new Stage(document.querySelector('#c')!, 1);
@@ -14,6 +14,8 @@ const real = stage.renderer.render.bind(stage.renderer);
 let draw = false;
 stage.renderer.render = (...a) => { if (draw) real(...a); };
 const until: Record<string, () => boolean> = {
+  enter: () => sim.chase?.phase === 'enter' && sim.chase.t > num('at', 1), warn: () => sim.chase?.phase === 'warn' && sim.chase.t > num('at', 0.9) && (!q.has('side') || sim.chase.side === num('side', 0)),
+  strike: () => sim.chase?.phase === 'strike' && sim.chase.t > num('at', 0.15) && (!q.has('side') || sim.chase.side === num('side', 0)), stun: () => sim.stunT > 0 && sim.stunT < 0.6, exit: () => sim.chase?.phase === 'exit' && sim.chase.t > num('at', 0.4),
   fall: () => sim.fallT > 0 && sim.fallT < num('at', 0.9),
   rail: () => !!sim.rail, railnear: () => sim.items.some((o) => o.kind === 'rail' && o.d > sim.d && o.d < sim.d + 13), grab: () => sim.trick?.name === 'grab' && sim.trick.p > 0.4, half: () => sim.trick?.name === 'half' && sim.trick.p > num('p', 0.5),
   air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.6, trick: () => (sim.trick?.p ?? 0) > 0.35,

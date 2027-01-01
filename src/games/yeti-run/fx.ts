@@ -34,29 +34,104 @@ export class Snowfall {
   }
 }
 
+/** Lets every point have its own size and strength. */
+function varied(p: THREE.Points, soft: boolean) {
+  const n = p.geometry.attributes.position.count;
+  p.geometry.setAttribute('look', new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage));
+  p.material = Object.assign(p.material as THREE.PointsMaterial, { customProgramCacheKey: () => `spray ${soft}` }); // or both kinds would share one program
+  (p.material as THREE.PointsMaterial).onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 look; varying float vLook;').replace('gl_PointSize = size;', 'gl_PointSize = size * look.x; vLook = look.y;')
+      .replace('#include <fog_vertex>', `#include <fog_vertex>\ngl_PointSize = min(gl_PointSize, ${soft ? '260.' : '40.'});`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLook;').replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a *= vLook;${soft ? ' diffuseColor.rgb *= mix(vec3(.42, .56, .86), vec3(1.05, 1., .94), smoothstep(.85, .25, gl_PointCoord.y));' : ''}`);
+  };
+  return p;
+}
+function smoke() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!;
+  for (let i = 0; i < 26; i++) { // lumpy, so a few of them look like many
+    const a = i * 2.4, r = Math.sqrt(i / 26) * 17, s = 15 - r * 0.35, px = 32 + Math.cos(a) * r, py = 32 + Math.sin(a) * r, g = x.createRadialGradient(px, py, 0, px, py, s);
+    g.addColorStop(0, '#ffffff4c'); g.addColorStop(1, '#ffffff00'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+/** Thrown snow: grains that fly and fall, and mist that swells, hangs and fades. */
 export class Spray {
-  readonly points = points(420, 0.2, 0.95);
-  private v = new Float32Array(420 * 3);
-  private life = new Float32Array(420);
-  private next = 0;
+  readonly points: THREE.Points; readonly mist: THREE.Points;
+  private v: Float32Array; private life: Float32Array; private next = 0;
+  private mv: Float32Array; private ml: Float32Array; private ms: Float32Array; private mnext = 0;
+  constructor(grains = 420, mist = 1) {
+    this.points = varied(points(grains, 0.23, 0.95), false); this.mist = varied(points(mist, 1, 0.66), true);
+    const m = this.mist.material as THREE.PointsMaterial; m.map = smoke(); m.needsUpdate = true; this.mist.renderOrder = 3;
+    this.v = new Float32Array(grains * 3); this.life = new Float32Array(grains); this.mv = new Float32Array(mist * 3); this.ml = new Float32Array(mist); this.ms = new Float32Array(mist);
+  }
   emit(p: THREE.Vector3, vel: THREE.Vector3, spread: number, n: number) {
-    const a = this.points.geometry.attributes.position as THREE.BufferAttribute;
+    const a = this.points.geometry.attributes.position as THREE.BufferAttribute, look = this.points.geometry.attributes.look as THREE.BufferAttribute;
     const r = () => (Math.random() - 0.5) * 2 * spread;
     for (let k = 0; k < n; k++) {
       const i = this.next = (this.next + 1) % this.life.length;
       a.setXYZ(i, p.x + r() * 0.06, p.y + 0.05, p.z + r() * 0.12);
       this.v.set([vel.x + r(), vel.y + Math.abs(r()) * 0.8, vel.z + r()], i * 3);
-      this.life[i] = 0.45 + Math.random() * 0.5;
+      this.life[i] = 0.45 + Math.random() * 0.5; look.setX(i, 0.35 + Math.random() ** 2 * 1.1);
     }
   }
+  /** Fine snow that hangs in the air. */
+  puff(p: THREE.Vector3, vel: THREE.Vector3, spread: number, n: number, size: number) {
+    const a = this.mist.geometry.attributes.position as THREE.BufferAttribute, r = () => (Math.random() - 0.5) * 2 * spread;
+    for (let k = 0; k < n; k++) {
+      const i = this.mnext = (this.mnext + 1) % this.ml.length;
+      a.setXYZ(i, p.x + r() * 0.3, p.y + 0.15 + Math.random() * 0.2, p.z + r() * 0.5); this.mv.set([vel.x + r(), vel.y + r() * 0.4, vel.z + r()], i * 3);
+      this.ml[i] = 1; this.ms[i] = size * (0.7 + Math.random() * 0.6);
+    }
+  }
+  /** A landing: a ring of snow rolling outwards. */
+  cloud(p: THREE.Vector3, speed: number, k: number) {
+    const v = new THREE.Vector3(), n = Math.round(10 + 16 * k);
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; v.set(Math.cos(a) * (2 + 3.5 * k), 0.8 + k, Math.sin(a) * (1.5 + 2 * k) - speed); this.puff(p, v, 0.6, 1, 0.7 + k * 0.7); }
+  }
+  /** Thins the mist out at once, so that it does not drift over someone who has stopped. */
+  settle() { for (let i = 0; i < this.ml.length; i++) this.ml[i] = Math.min(this.ml[i], 0.22); for (let i = 0; i < this.mv.length; i++) this.mv[i] *= 0.2; }
   update(dt: number) {
-    const a = this.points.geometry.attributes.position as THREE.BufferAttribute;
+    const a = this.points.geometry.attributes.position as THREE.BufferAttribute, look = this.points.geometry.attributes.look as THREE.BufferAttribute;
     for (let i = 0; i < this.life.length; i++) {
       if (this.life[i] <= 0) continue;
       if ((this.life[i] -= dt) <= 0) { a.setXYZ(i, 0, -1e5, 0); continue; }
       const j = i * 3;
-      this.v[j + 1] -= 9 * dt;
+      this.v[j + 1] -= 9 * dt; look.setY(i, Math.min(1, this.life[i] * 4));
       a.setXYZ(i, a.getX(i) + this.v[j] * dt, a.getY(i) + this.v[j + 1] * dt, a.getZ(i) + this.v[j + 2] * dt);
+    }
+    a.needsUpdate = look.needsUpdate = true;
+    const b = this.mist.geometry.attributes.position as THREE.BufferAttribute, l = this.mist.geometry.attributes.look as THREE.BufferAttribute, drag = Math.exp(-2.6 * dt);
+    for (let i = 0; i < this.ml.length; i++) {
+      if (this.ml[i] <= 0) continue;
+      const j = i * 3, t = this.ml[i] -= dt / 1.15;
+      if (t <= 0) { b.setXYZ(i, 0, -1e5, 0); l.setXY(i, 0, 0); continue; }
+      for (let q = 0; q < 3; q++) this.mv[j + q] *= drag;
+      b.setXYZ(i, b.getX(i) + this.mv[j] * dt, b.getY(i) + (this.mv[j + 1] - 0.25) * dt, b.getZ(i) + this.mv[j + 2] * dt);
+      l.setXY(i, this.ms[i] * (1 + 1.9 * (1 - t)), Math.min(1, (1 - t) * 9) * t * Math.sqrt(t));
+    }
+    b.needsUpdate = l.needsUpdate = true;
+  }
+}
+
+/** Streaks at the edges of the picture, only when the ride is really fast. */
+export class Streaks {
+  readonly lines: THREE.LineSegments;
+  private static readonly N = 46; private seed = Float32Array.from({ length: Streaks.N * 3 }, () => Math.random()); private k = 0;
+  constructor() {
+    const g = new THREE.BufferGeometry(), col = new Float32Array(Streaks.N * 8).fill(1);
+    for (let i = 0; i < Streaks.N; i++) col[i * 8 + 3] = 0; // the far end fades out
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(Streaks.N * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false })); this.lines.frustumCulled = false; this.lines.visible = false;
+  }
+  update(cam: THREE.PerspectiveCamera, speed: number, t: number) {
+    this.k += (THREE.MathUtils.smoothstep(speed, 19.5, 24) - this.k) * 0.08;
+    this.lines.visible = this.k > 0.02; if (!this.lines.visible) return;
+    (this.lines.material as THREE.LineBasicMaterial).opacity = this.k * 0.42;
+    const a = this.lines.geometry.attributes.position as THREE.BufferAttribute, p = new THREE.Vector3(), wide = Math.min(1, cam.aspect);
+    for (let i = 0; i < Streaks.N; i++) {
+      const [u, v, w] = [this.seed[i * 3], this.seed[i * 3 + 1], this.seed[i * 3 + 2]], ang = u * Math.PI * 2, r = 2.6 + v * 2.4, z = -22 + mod(w * 22 + t * (34 + v * 14), 22), len = 1.2 + this.k * 2.4;
+      for (const e of [0, 1]) { p.set(Math.cos(ang) * r * (0.5 + 0.9 * wide), Math.sin(ang) * r * 0.8 + 0.4, z - (1 - e) * len).applyMatrix4(cam.matrixWorld); a.setXYZ(i * 2 + e, p.x, p.y, p.z); }
     }
     a.needsUpdate = true;
   }
@@ -107,26 +182,32 @@ export function pawShadow() {
   dot(64, 82, 34, 28); dot(24, 52, 11, 16, -0.5); dot(50, 36, 12, 18, -0.12); dot(78, 36, 12, 18, 0.12); dot(104, 52, 11, 16, 0.5);
   for (const [a, b, r] of [[17, 29, -0.5], [47, 11, -0.1], [81, 11, 0.1], [111, 29, 0.5]]) dot(a, b, 3.5, 9, r); // claws
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(c), color: 0x2a1746, transparent: true, opacity: 0, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    map: new THREE.CanvasTexture(c), color: 0x3d1786, transparent: true, opacity: 0, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -30, polygonOffsetUnits: -60,
   }));
-  m.renderOrder = 2; m.visible = false; m.frustumCulled = false;
+  m.renderOrder = 4; m.visible = false; m.frustumCulled = false;
   return m;
 }
 
+/** Across the track: thrown-up edge, steep wall in the shade, pressed floor, sunny wall, edge. Alpha says how much of the snow it covers. */
+function groove() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 1; const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 128, 0);
+  for (const [at, color] of [[0, '#ffffff00'], [0.08, '#ffffffcc'], [0.17, '#ffffffff'], [0.22, '#5f84c4f0'], [0.33, '#7d9dd2e0'], [0.45, '#aac2e8b8'], [0.64, '#b4caecb0'], [0.76, '#e9f1ffd8'], [0.83, '#ffffffff'], [0.92, '#ffffffb0'], [1, '#ffffff00']] as const) g.addColorStop(at, color);
+  x.fillStyle = g; x.fillRect(0, 0, 128, 1); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 const TRACK = 260;
 export class Track {
   readonly mesh: THREE.Mesh;
   private pts: { l: THREE.Vector3; r: THREE.Vector3 }[] = [];
   private last = -1e9;
   constructor() {
-    const g = new THREE.BufferGeometry(), idx: number[] = [];
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACK * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    const g = new THREE.BufferGeometry(), idx: number[] = [], uv = new Float32Array(TRACK * 4), up = new Float32Array(TRACK * 6);
+    for (let i = 0; i < TRACK; i++) { uv[i * 4 + 2] = 1; up[i * 6 + 1] = up[i * 6 + 4] = 1; }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACK * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
     for (let i = 1; i < TRACK; i++) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: 0x8fabd4, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+    // Lit like the snow around it, so it goes dark in the shade too.
+    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: groove(), transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1; this.mesh.receiveShadow = true;
   }
   clear() { this.pts = []; this.last = -1e9; this.write(); }
   /** `at` gives a point on the snow for a sideways offset. Width 0 breaks the track, e.g. in the air. */

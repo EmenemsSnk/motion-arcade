@@ -11,19 +11,26 @@ export type YetiMode = 'run' | 'roar' | 'eat' | 'stand' | 'laugh' | 'miss' | 'tu
 
 const FUR = 0xf6f9ff, SHADE = 0xa9bbe2, FACE = 0x6f8fd8, PALE = 0x8fabea, DARK = 0x231d3a;
 
-/** Locks of hair hanging off an ellipsoid: bluish at the root, white at the tip. */
+/** Locks of hair hanging off an ellipsoid: bent, tapering, bluish at the root, cream at the tip. */
 function fur(n: number, r: [number, number, number], y: number, len: number, seed: number, skip: (v: THREE.Vector3) => boolean = () => false, wide = 0.15): G[] {
-  const rnd = mulberry(seed), list: G[] = [], root = new THREE.Color(SHADE), tip = new THREE.Color(FUR), c = new THREE.Color();
+  const rnd = mulberry(seed), list: G[] = [], root = new THREE.Color(SHADE), mid = new THREE.Color(0xe4ecff), tip = new THREE.Color(0xfffaf0), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const h = 1 - (i / (n - 1)) * 1.9, q = Math.sqrt(Math.max(0.02, 1 - h * h)), a = i * 2.39996 + rnd() * 0.3;
+    const h = 1 - (i / (n - 1)) * 1.9, q = Math.sqrt(Math.max(0.02, 1 - h * h)), a = i * 2.39996 + rnd() * 0.5;
     const v = new THREE.Vector3(Math.cos(a) * q, h, Math.sin(a) * q);
     if (skip(v)) continue;
-    const l = len * (0.8 + rnd() * 0.5), g = new THREE.ConeGeometry(wide, l, 5, 2, true).rotateX(Math.PI).translate(0, -l * 0.32, 0).toNonIndexed(), p = g.attributes.position;
+    const l = len * (0.7 + rnd() * 0.65), w = wide * (0.75 + rnd() * 0.4), bend = (rnd() - 0.5) * 0.5, g = new THREE.CylinderGeometry(w * 0.72, 0.004, l, 4, 3, true).toNonIndexed(), p = g.attributes.position;
     g.deleteAttribute('uv');
-    const col = new Float32Array(p.count * 3), dim = 0.9 + rnd() * 0.1;
-    for (let k = 0; k < p.count; k++) c.copy(root).lerp(tip, clamp(0.25 - p.getY(k) / l, 0, 1)).multiplyScalar(dim).toArray(col, k * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.3, -1.5, (rnd() - 0.5) * 0.3)).normalize()));
+    const col = new Float32Array(p.count * 3), dim = 0.88 + rnd() * 0.14;
+    for (let k = 0; k < p.count; k++) {
+      const t = 0.5 - p.getY(k) / l, fat = 1 + Math.sin(Math.min(1, t * 1.7) * Math.PI) * 0.35; // swells a little, then runs out to a point
+      p.setXYZ(k, p.getX(k) * fat + bend * l * t * t, -t * l * 0.94 + l * 0.18, p.getZ(k) * fat * 0.62 - t * t * l * 0.16);
+      (t < 0.45 ? c.copy(root).lerp(mid, t / 0.45) : c.copy(mid).lerp(tip, (t - 0.45) / 0.55)).multiplyScalar(dim).toArray(col, k * 3);
+    }
+    g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // Hair that faces outwards first, then hangs.
+    const out = Math.atan2(v.x, v.z); g.rotateY(out); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), v.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.3, -1.5, (rnd() - 0.5) * 0.3)).normalize()));
+    // Shade the coat as one round body, with the locks only hinted at.
+    const nn = g.attributes.normal, m = new THREE.Vector3(); for (let k = 0; k < nn.count; k++) { m.fromBufferAttribute(nn, k).multiplyScalar(0.55).addScaledVector(v, 0.8).normalize(); nn.setXYZ(k, m.x, m.y, m.z); }
     g.translate(v.x * r[0] * 0.97, y + v.y * r[1] * 0.97, v.z * r[2] * 0.97); list.push(g);
   }
   return list;
@@ -55,7 +62,7 @@ export class Yeti extends THREE.Group {
     super();
     const noBib = (v: THREE.Vector3) => v.z < -0.5 && Math.abs(v.x) < 0.56 && v.y > -0.62 && v.y < 0.8;
     this.torso.add(softMesh([
-      soft(ball(1, 22).scale(1.02, 1.05, 0.84), 0xe2e9fa), ...fur(190, [1.02, 1.05, 0.84], 0, 0.62, 5, noBib),
+      soft(ball(1, 22).scale(1.02, 1.05, 0.84), 0xe2e9fa), ...fur(300, [1.02, 1.05, 0.84], 0, 0.62, 5, noBib),
       // He came for dinner: a bib.
       ...Array.from({ length: 20 }, (_, i) => { const x = i % 4 - 1.5, y = Math.floor(i / 4), a = 0.52 - y * 0.23; return soft(at(rbox(0.235, 0.235, 0.05, 0.015), x * 0.23, a, -0.86 * Math.sqrt(1 - (a / 1.25) ** 2) - 0.07 + Math.abs(x) * 0.045, -a * 0.75, -x * 0.14), (i + y) % 2 ? 0xffffff : 0xe23d3d); }),
     ]));
@@ -63,7 +70,7 @@ export class Yeti extends THREE.Group {
 
     const noFace = (v: THREE.Vector3) => v.z < -0.28 && v.y > -0.8 && v.y < 0.62;
     this.head.add(softMesh([
-      soft(ball(0.68, 20).scale(1, 0.98, 0.92), 0xe2e9fa), ...fur(105, [0.68, 0.67, 0.63], 0, 0.4, 9, noFace, 0.12),
+      soft(ball(0.68, 20).scale(1, 0.98, 0.92), 0xe2e9fa), ...fur(170, [0.68, 0.67, 0.63], 0, 0.4, 9, noFace, 0.12),
       soft(at(ball(0.56, 22).scale(1.05, 0.98, 0.56), 0, 0.02, -0.36), FACE),
       soft(at(ball(0.3, 16).scale(1.3, 0.72, 0.75), 0, -0.16, -0.56), PALE), soft(at(ball(0.1, 12).scale(1.35, 0.85, 0.85), 0, 0.03, -0.77), 0x344a8c),
       ...[-1, 1].flatMap((s) => [

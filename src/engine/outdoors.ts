@@ -2,10 +2,15 @@
 import * as THREE from 'three';
 import { snowTextures } from './textures';
 
-export interface Weather { sun: THREE.Vector3; fog: number; zenith: number; horizon: number; glow: number; light: number; power: number; above: number; below: number; fill: number; night: boolean }
+export interface Weather { sun: THREE.Vector3; fog: number; zenith: number; horizon: number; glow: number; light: number; power: number; above: number; below: number; fill: number; night: boolean; /** The valley ahead lies open, full of cloud. */ sea?: boolean; /** Light from behind the camera, for faces turned away from the sun. */ front?: number; /** Where the key light hangs, if not in the usual place. */ lamp?: THREE.Vector3 }
 export const DAY: Weather = {
   sun: new THREE.Vector3(-0.42, 0.24, -0.9).normalize(), fog: 0xc4d9ee, zenith: 0x0d3f8f, horizon: 0xa9cdec, glow: 0xfff0cf,
   light: 0xfff0da, power: 3.5, above: 0xa9c8ff, below: 0xdfe9fa, fill: 1.35, night: false,
+};
+/** Yeti Run: an hour after sunrise. Low warm sun ahead, blue shadows, and the valley under a sea of clouds. */
+export const MORNING: Weather = {
+  sun: new THREE.Vector3(-0.27, 0.2, -0.94).normalize(), fog: 0xcddbeb, zenith: 0x2a68b8, horizon: 0xbfd8ec, glow: 0xffe7c8, front: 1.15,
+  light: 0xfff0dc, power: 3.2, above: 0x8cbaf5, below: 0xc0d4ec, fill: 1.35, night: false, sea: true, lamp: new THREE.Vector3(-17, 25, -44),
 };
 /** The sun is about to go down behind the peaks. */
 export const DUSK: Weather = {
@@ -35,13 +40,15 @@ const ridged = (x: number, y: number) => {
   return sum;
 };
 
-/** Rocky peaks under snow, all the way round. Drawn far to near, so they need no depth. */
+/** Dark rocky peaks with snow in the gullies, all the way round. Drawn far to near, so they need no depth. */
 function mountains(w: Weather) {
-  const N = 300, M = 18, pos = new Float32Array(N * M * 3), idx: number[] = [];
+  const N = 720, M = 34, pos = new Float32Array(N * M * 3), idx: number[] = [], ahead = Math.atan2(w.sun.z, w.sun.x);
   for (let r = 0; r < M; r++) for (let i = 0; i < N; i++) {
     const t = r / (M - 1), a = (i / N) * Math.PI * 2, R = 470 + 400 * t, x = Math.cos(a) * R, z = Math.sin(a) * R;
     const k = ridged(x / 250 + 9, z / 250 + 4);
-    pos.set([x, -150 + t * 105 + (30 + 235 * t) * k ** 1.5, z], (r * N + i) * 3);
+    // The peaks step aside where the valley opens under the sun, and stand higher on its left.
+    const off = Math.atan2(Math.sin(a - ahead), Math.cos(a - ahead)), open = w.sea ? 0.12 + 0.98 * THREE.MathUtils.smoothstep(Math.abs(off + 0.1), 0.2, 0.75) + (off < 0 ? 0.22 : 0) * THREE.MathUtils.smoothstep(-off, 0.25, 0.8) : 1;
+    pos.set([x, -150 + t * 105 + (30 + 235 * t) * k ** 1.5 * open, z], (r * N + i) * 3);
   }
   for (let r = M - 1; r > 0; r--) for (let i = 0; i < N; i++) {
     const j = (i + 1) % N, a = (r - 1) * N + i, b = (r - 1) * N + j, c = r * N + i, d = r * N + j;
@@ -50,23 +57,31 @@ function mountains(w: Weather) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   if (g.attributes.normal.getY(N * 5) < 0) for (let i = 0, n = g.attributes.normal; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: new THREE.Vector3(w.sun.x, 0.62, w.sun.z * 0.35).normalize() }, haze: { value: new THREE.Color(w.fog) }, dim: { value: w.night ? new THREE.Vector3(0.045, 0.075, 0.15) : new THREE.Vector3(1, 1, 1) } },
+    side: THREE.DoubleSide, depthWrite: false, fog: false, transparent: true,
+    uniforms: {
+      sun: { value: new THREE.Vector3(w.sun.x, 0.62, w.sun.z * 0.35).normalize() }, real: { value: w.sun }, haze: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, sea: { value: w.sea ? 1 : 0 },
+      dim: { value: w.night ? new THREE.Vector3(0.045, 0.075, 0.15) : new THREE.Vector3(1, 1, 1) },
+    },
     vertexShader: 'varying vec3 p, n; void main(){ p = position; n = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 p, n; uniform vec3 sun, haze, dim; ${NOISE}
+    fragmentShader: `varying vec3 p, n; uniform vec3 sun, real, haze, glow, dim; uniform float sea; ${NOISE}
       void main() {
-        vec2 q = vec2(atan(p.z, p.x) * 60., p.y * .1);
+        float az = atan(p.z, p.x) * 60.;
+        vec2 q = vec2(az, p.y * .1);
         float f = fbm(q * .7), g = fbm(vec2(q.x * 1.9 + p.y * .05, q.y * .9) + 3.);
-        vec3 nn = normalize(normalize(n) + vec3(f - .5, 0., g - .5) * .9);
+        vec3 nn = normalize(normalize(n) + vec3(f - .5, (g - .5) * .5, g - .5) * 1.1);
         float steep = 1. - normalize(n).y;
-        float rock = smoothstep(.4, .54, steep + (g - .5) * 1.05 + (f - .5) * .6);
+        // Gullies run down the face and hold the snow.
+        float gully = smoothstep(.56, .66, fbm(vec2(az * .55 + f * 2.2, p.y * .018 + 5.)) + (f - .5) * .25), rib = fbm(vec2(az * 1.5 + g * 2., p.y * .05));
+        float rock = smoothstep(.2, .36, steep + (g - .5) * .7 + (f - .5) * .4 + (rib - .5) * .8) * (1. - gully * .92);
         float light = max(dot(nn, sun), 0.);
-        vec3 snow = mix(vec3(.30, .43, .68), vec3(1., .97, .92), smoothstep(.12, .75, light));
-        vec3 stone = mix(vec3(.045, .055, .09), vec3(.27, .235, .21), light) * (.7 + g * .6);
-        vec3 c = mix(snow, stone, rock * .95) * dim;
-        float far = length(p.xz);
-        c = mix(c, haze, clamp(.06 + (far - 470.) / 400. * .16 + (1. - smoothstep(-125., 15., p.y)) * .7, 0., 1.));
-        gl_FragColor = vec4(c, 1.); ${OUT} }`,
+        vec3 snow = mix(vec3(.25, .39, .66), vec3(1., .95, .86), smoothstep(.2, .85, light));
+        vec3 stone = mix(vec3(.008, .012, .024), vec3(.105, .08, .062), light * light) * (.25 + rib * 1.5);
+        vec3 c = mix(snow, stone, rock * .97) * dim;
+        float far = length(p.xz), s = max(dot(normalize(p), real), 0.);
+        vec3 air = mix(haze, glow, pow(s, 7.) * .6 * step(.1, dim.x));
+        c = mix(c, air, clamp(.02 + (far - 470.) / 400. * .15 + (1. - smoothstep(-125., -10., p.y)) * .5 + pow(s, 14.) * .3, 0., 1.));
+        float mist = smoothstep(-85., -20., p.y + (noise(vec2(az * .16, p.y * .012)) - .5) * 55. + (noise(vec2(az * .5, p.y * .03)) - .5) * 18.);
+        gl_FragColor = vec4(c, mix(1., mist, sea)); ${OUT} }`,
   }));
   m.renderOrder = -9; m.frustumCulled = false;
   return m;
@@ -87,19 +102,36 @@ function sky(w: Weather) {
   const g = new THREE.Group();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, mist: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 } },
+    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, mist: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 }, sea: { value: w.sea ? 1 : 0 } },
     vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow, mist; uniform float night; ${NOISE}
+    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow, mist; uniform float night, sea; ${NOISE}
+      float peaks(float a, float f) { float r = 1. - abs(noise(vec2(a * f, f)) * 2. - 1.), q = 1. - abs(noise(vec2(a * f * 2.7 + 5., f)) * 2. - 1.); return r * r * .7 + q * q * .22 + noise(vec2(a * f * 9., 2.)) * .08; }
       void main() {
         vec3 n = normalize(v); float h = max(n.y, 0.), s = max(dot(n, sun), 0.);
         vec3 c = mix(low, up, pow(smoothstep(0., .62, h), .55));
-        c = mix(c, mist, smoothstep(.02, -.12, n.y)); // the valley: the same mist that swallows the far end of the hill
+        vec3 air = mix(mist, glow, pow(s, 7.) * .55 * (1. - night));
+        c = mix(c, air, smoothstep(.02, -.12, n.y)); // the valley: the same mist that swallows the far end of the hill
+        if (sea > .5) {
+          c = mix(c, air, exp(-h * 13.) * .65);
+          float a = atan(n.z, n.x);
+          // Ranges behind ranges, each one paler.
+          for (int i = 0; i < 4; i++) {
+            float k = float(i), top = (.058 - k * .012) * peaks(a + k * 3.1, 7. + k * 4.) * 1.5 + .012 - k * .006, edge = smoothstep(top + .0025, top - .0015, n.y);
+            vec3 hill = mix(vec3(.17, .29, .50), vec3(.62, .74, .88), smoothstep(.4, 1., n.y / max(top, .001) + (noise(vec2(a * 160., n.y * 260.)) - .5) * 1.1) * .55);
+            c = mix(c, mix(hill, air, .84 - (3. - k) * -.0 - (k) * .15 + pow(s, 8.) * .1), edge);
+          }
+          // The sea of clouds: billows lit from the sun's side, packed tighter towards the horizon.
+          float y = max(-n.y + .004, .004); vec2 q = n.xz / (y + .02) * .8;
+          float fade = smoothstep(.0, .16, y), b = fbm(q * 1.7 + 3.), b2 = fbm(q * 1.7 + 3. + normalize(sun.xz) * .28);
+          vec3 cloud = mix(vec3(.27, .42, .70), vec3(1., .965, .90), smoothstep(-.12, .15, b - b2 + (b - .5) * .5));
+          c = mix(c, mix(air, cloud, .45 + .55 * fade), smoothstep(.003, -.012, n.y + (b - .5) * .02));
+        }
         vec2 q = n.xz / (n.y + .22);
-        float cloud = smoothstep(.52, .8, fbm(q * vec2(1.3, 2.4) + 4.)) * smoothstep(.02, .16, h) * (1. - smoothstep(.45, .9, h));
+        float cloud = smoothstep(.52, .8, fbm(q * mix(vec2(1.3, 2.4), vec2(1.1, 3.6), sea) + 4.)) * mix(1., .55, sea) * smoothstep(.02, .16, h) * (1. - smoothstep(.45, .9, h));
         c = mix(c, night > .5 ? vec3(.05, .07, .13) : vec3(.97, .98, 1.), cloud * .7);
         vec2 star = floor(n.xz / (n.y + .6) * 170.);
         c += night * step(.9965, hash(star)) * smoothstep(.05, .3, h) * (1. - cloud) * .8;
-        c += glow * (pow(s, 10.) * .22 + pow(s, 90.) * .5) * (1. - night * .75);
+        c += glow * (pow(s, 10.) * mix(.22, .16, sea) + pow(s, 90.) * mix(.5, .3, sea) + sea * (pow(s, 4.) * .07 + pow(s, 400.) * .5)) * (1. - night * .75);
         c = mix(c, vec3(1.15, 1.12, 1.02), smoothstep(night > .5 ? .9992 : .9982, night > .5 ? .9995 : .9996, s));
         gl_FragColor = vec4(c, 1.); ${OUT} }`,
   }));
@@ -113,30 +145,40 @@ export function lights(w: Weather, reach: number) {
   const sun = new THREE.DirectionalLight(w.light, w.power), c = sun.shadow.camera;
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0009; sun.shadow.normalBias = 0.05;
   c.left = c.bottom = -reach; c.right = c.top = reach; c.near = 1; c.far = 150;
-  return { sun, fill: new THREE.HemisphereLight(w.above, w.below, w.fill), offset: w.night ? new THREE.Vector3(-20, 44, -14) : new THREE.Vector3(-36, 32, -30) };
+  const front = new THREE.DirectionalLight(0xdfe9ff, w.front ?? 0); front.position.set(6, 9, 20);
+  return { sun, front, fill: new THREE.HemisphereLight(w.above, w.below, w.fill), offset: w.lamp ?? (w.night ? new THREE.Vector3(-20, 44, -14) : new THREE.Vector3(-36, 32, -30)) };
 }
 
 /**
- * Snow: loose beside the run, cut up by edges on it, with glitter up close.
+ * Snow: soft drifts beside the run, ridden flat on it, blue in the shade, and glittering when looked at against the sun.
  * The `side` attribute is metres from the centre line. At night only `lit` metres around x = 0 are under the lamps.
  */
-export function snowMaterial(half: number, lit = 0) {
+export function snowMaterial(half: number, lit = 0, w: Weather = DAY) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true }), { powder, piste } = snowTextures();
+  m.customProgramCacheKey = () => `snow ${half} ${lit}`; // the numbers are written into the shader
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.powder = { value: powder }; sh.uniforms.piste = { value: piste };
+    Object.assign(sh.uniforms, { powder: { value: powder }, piste: { value: piste }, toSun: { value: w.sun }, sunGlow: { value: new THREE.Color(w.glow).multiplyScalar(w.night ? 0.25 : 1) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float side; varying float vSide; varying vec3 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = side; vAt = (modelMatrix * vec4(position, 1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste; vec3 relief;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste; uniform vec3 toSun, sunGlow; vec3 relief; float on;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float far = length(vViewPosition), on = 1. - smoothstep(${(half - 1.2).toFixed(1)}, ${(half + 0.3).toFixed(1)}, abs(vSide));
-        relief = mix(texture2D(powder, vAt.xz / 10.).xyz, texture2D(piste, vec2(vSide / 9., vAt.z / 14.)).xyz, on);
-        diffuseColor.rgb *= .86 + .3 * relief.z;
-        ${lit ? `diffuseColor.rgb *= mix(.1, 1., 1. - smoothstep(${lit.toFixed(1)}, ${(lit * 2.6).toFixed(1)}, abs(vAt.x)));` : ''}
-        vec2 cell = floor(vAt.xz * 11.);
-        float spark = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-        diffuseColor.rgb += step(.988, spark) * .55 * (1. - smoothstep(4., 18., far)) * step(length(fract(vAt.xz * 11.) - .5), .28);`)
+        float far = length(vViewPosition); on = 1. - smoothstep(${(half - 1.6).toFixed(1)}, ${(half + 0.9).toFixed(1)}, abs(vSide));
+        // Two scales turned against each other, so the eye finds no repeat.
+        vec3 big = texture2D(powder, mat2(.83, -.56, .56, .83) * vAt.xz / 37.).xyz;
+        relief = mix(texture2D(powder, vAt.xz / 10.).xyz * .62 + big * .38, texture2D(piste, vec2(vSide / 13., vAt.z / 17.) + (big.xy - .5) * .05).xyz * .68 + big * .32, on);
+        diffuseColor.rgb *= .84 + .32 * relief.z;
+        ${lit ? `diffuseColor.rgb *= mix(.1, 1., 1. - smoothstep(${lit.toFixed(1)}, ${(lit * 2.6).toFixed(1)}, abs(vAt.x)));` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + (viewMatrix * vec4((relief.x - .5) * 2., 0., (relief.y - .5) * 2., 0.)).xyz * mix(1.5, 1.25, on));`);
+        normal = normalize(normal + (viewMatrix * vec4((relief.x - .5) * 2., 0., (relief.y - .5) * 2., 0.)).xyz * mix(1.9, 2.3, on) * mix(1., .55, smoothstep(20., 90., far)));`)
+      .replace('#include <opaque_fragment>', `
+        vec3 look = normalize(vAt - cameraPosition); float against = max(dot(look, normalize(toSun * vec3(1., .2, 1.))), 0.);
+        // Light comes through the snow towards whoever faces the sun.
+        outgoingLight += reflectedLight.directDiffuse * sunGlow * pow(against, 5.) * .1;
+        // Each crystal flashes only from one spot, so they twinkle as the ride goes on.
+        vec2 grain = vAt.xz * 9., cell = floor(grain); float id = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float flash = smoothstep(.86, 1., sin(id * 90. + dot(cameraPosition.xz, vec2(2.1, 1.7)) + cell.y * .7)), near = 1. - smoothstep(6., 26., far);
+        outgoingLight += reflectedLight.directDiffuse * step(.955, id) * flash * near * (.5 + 3.5 * pow(against, 3.)) * smoothstep(.36, .1, length(fract(grain) - .5 + (id - .5) * .3));
+        #include <opaque_fragment>`);
   };
   return m;
 }

@@ -18,11 +18,12 @@ const until: Record<string, () => boolean> = {
   strike: () => sim.chase?.phase === 'strike' && sim.chase.t > num('at', 0.15) && (!q.has('side') || sim.chase.side === num('side', 0)), stun: () => sim.stunT > 0 && sim.stunT < 0.6, exit: () => sim.chase?.phase === 'exit' && sim.chase.t > num('at', 0.4),
   fall: () => sim.fallT > 0 && sim.fallT < num('at', 0.9),
   rail: () => !!sim.rail, railnear: () => sim.items.some((o) => o.kind === 'rail' && o.d > sim.d && o.d < sim.d + 13), grab: () => sim.trick?.name === 'grab' && sim.trick.p > 0.4, half: () => sim.trick?.name === 'half' && sim.trick.p > num('p', 0.5),
-  air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
+  carve: () => Math.abs(sim.lean) > 0.75 && !sim.air && sim.crashT <= 0, air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
   eat: () => sim.yetiEatT > 0 && sim.yetiEatT < 0.8, close: () => sim.gap < num('gap', 9), over: () => sim.over !== null,
 };
 const stop = until[q.get('until') ?? ''] ?? (() => true);
 let put = false;
+let side = 0, out = 0; // how far from the middle the rider gets, and for how many frames near the edge
 let extra = num('after', 0);
 for (let i = 0; i < 20000; i++) {
   if (sim.d >= num('d', 0) && stop()) { if (sim.over) v.shot = 'end'; if ((extra -= 1 / 60) < 0) break; }
@@ -34,7 +35,8 @@ for (let i = 0; i < 20000; i++) {
   if (q.has('hit') && !put && sim.d >= num('d', 0) - 12) { put = true; sim.vx = 0; sim.air = false; sim.h = 0; const kind = q.get('hit') as 'tree'; sim.items = [{ kind, d: sim.d + 12, x: sim.x, h: 0, v: 0, seed: 0.5 }]; (sim as unknown as { from: number }).from = 0; v.reset(sim); }
   sim.events.splice(0).forEach((e) => v.handle(e, sim));
   v.render(sim, m, 1 / 60);
+  if (v.shot === 'ride') { const { rider, cam } = v as unknown as { rider: { position: import('three').Vector3 }; cam: import('three').Camera }, x = Math.abs(rider.position.clone().project(cam).x); side = Math.max(side, x); if (x > 0.85) out++; }
 }
 draw = true; v.render(sim, m, 1 / 60); await new Promise(requestAnimationFrame); v.render(sim, m, 1 / 60);
-console.log('d', sim.d.toFixed(0), 'gap', sim.gap.toFixed(1), 'tri', stage.renderer.info.render.triangles, 'calls', stage.renderer.info.render.calls);
+console.log('d', sim.d.toFixed(0), 'gap', sim.gap.toFixed(1), 'tri', stage.renderer.info.render.triangles, 'side', side.toFixed(2), 'edge frames', out, 'calls', stage.renderer.info.render.calls);
 document.title = 'ok';

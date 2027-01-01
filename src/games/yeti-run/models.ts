@@ -16,6 +16,11 @@ softMat.onBeforeCompile = (sh) => {
   sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
     float rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
     outgoingLight += vec3(.75, .87, 1.) * rim * .3 * (.35 + .65 * clamp(normal.y * .5 + .6, 0., 1.));
+    #if NUM_DIR_LIGHTS > 0
+      // Against the sun the edges light up, fur and cloth alike.
+      vec3 toCam = normalize(vViewPosition), toSun = directionalLights[0].direction; float edge = 1. - clamp(dot(normal, toCam), 0., 1.);
+      outgoingLight += directionalLights[0].color * (diffuseColor.rgb * .7 + .3) * edge * edge * max(-dot(toSun, toCam), 0.) * smoothstep(-.35, .5, dot(normal, toSun)) * .34;
+    #endif
     #include <opaque_fragment>`);
 };
 /** Like tint, but keeps the rounded normals. */
@@ -57,26 +62,35 @@ const WOOD = 0x86613f, SNOW = 0xffffff;
 
 /** Spruce: rings of painted branches around a dark core. */
 export const treeMat = () => new THREE.MeshLambertMaterial({ map: spruceTexture(), alphaTest: 0.45, vertexColors: true });
-function spruce(rings: number, seg: number): G {
-  const list: G[] = [], H = 6.6;
+/** How a tree grew: how wide, how high, how far the branches hang, how much snow lies on top. */
+interface Habit { wide: number; high: number; droop: number; cap: number }
+const HABITS: Habit[] = [{ wide: 1, high: 6.6, droop: 1, cap: 0.5 }, { wide: 0.66, high: 8.3, droop: 1.25, cap: 0.35 }, { wide: 1.12, high: 4.5, droop: 0.85, cap: 1 }];
+function spruce(rings: number, seg: number, { wide, high: H, droop, cap }: Habit = HABITS[0]): G {
+  const list: G[] = [], rnd = mulberry(rings * 7 + Math.round(H * 10));
   const paint = (g: G, color: number, u?: number) => {
     const n = g.index ? g.toNonIndexed() : g, uv = n.attributes.uv, c = new THREE.Color(color), a = new Float32Array(uv.count * 3);
     for (let i = 0; i < uv.count; i++) { a.set([c.r, c.g, c.b], i * 3); if (u === undefined) uv.setXY(i, 0.012, 0.024); else uv.setX(i, uv.getX(i) + u); }
     n.setAttribute('color', new THREE.BufferAttribute(a, 3)); list.push(n);
   };
   paint(at(cyl(0.12, 0.24, 1.6, 5), 0, 0.6), 0x4a3527);
-  paint(at(new THREE.ConeGeometry(0.95, H - 1.3, seg > 8 ? 7 : 5), 0, 0.9 + (H - 1.3) / 2), 0x14291f);
+  paint(at(new THREE.ConeGeometry(0.95 * wide, H - 1.3, seg > 8 ? 7 : 5), 0, 0.9 + (H - 1.3) / 2), 0x14291f);
   for (let i = 0; i < rings; i++) {
-    const t = i / (rings - 1), r = 1.95 * (1 - t) ** 0.85 + 0.42, h = 1.5 * (1 - t * 0.35) * (rings < 6 ? 1.95 : 1.08);
+    const t = i / (rings - 1), r = (1.95 * (1 - t) ** 0.85 + 0.42) * wide * (1 + (rnd() - 0.5) * 0.16), h = 1.5 * (1 - t * 0.35) * (rings < 6 ? 1.95 : 1.08) * droop * (H / 6.6) ** 0.5;
     const g = new THREE.ConeGeometry(r, h, seg, 1, true);
     // Light the branches like a rounded crown, not like a paper cone.
     const p = g.attributes.position, n = g.attributes.normal;
-    for (let k = 0; k < p.count; k++) { const v = new THREE.Vector3(p.getX(k), p.getY(k) < 0 ? r * 0.35 : r * 1.2, p.getZ(k)).normalize(); n.setXYZ(k, v.x, v.y, v.z); }
-    paint(at(g, 0, 0.85 + t * (H - 1.55) + h / 2 - 0.2, 0, 0, i * 1.3), 0xffffff, i * 0.37);
+    for (let k = 0; k < p.count; k++) {
+      // No two branches reach equally far.
+      if (p.getY(k) < 0 && k % (seg + 1) < seg && seg > 8) { const f = 1 + Math.sin(k * 2.7 + i * 1.9) * 0.13; p.setXYZ(k, p.getX(k) * f, p.getY(k) - (f - 1) * 0.5, p.getZ(k) * f); }
+      const v = new THREE.Vector3(p.getX(k), p.getY(k) < 0 ? r * 0.35 : r * 1.2, p.getZ(k)).normalize(); n.setXYZ(k, v.x, v.y, v.z);
+    }
+    paint(at(g, 0, 0.85 + t * (H - 1.55) + h / 2 - 0.2, 0, (rnd() - 0.5) * 0.09, i * 1.3, (rnd() - 0.5) * 0.09), 0xffffff, i * 0.37);
   }
+  if (seg > 8) paint(at(new THREE.ConeGeometry(0.13 + 0.16 * cap, 0.55 + 0.25 * cap, 7), 0, H - 0.02, 0), 0xffffff);
   return mergeGeometries(list);
 }
-export const treeGeometry = () => spruce(7, 10);
+export const treeGeometry = (kind = 0) => spruce(HABITS[kind].high > 7 ? 9 : HABITS[kind].high < 5 ? 5.5 | 0 : 7, 10, HABITS[kind]);
+export const TREES = HABITS.length;
 /** The same tree from far away. */
 export const treeGeometryFar = () => spruce(3, 6);
 export const makeTree = () => { const m = new THREE.Mesh(treeGeometry(), treeMat()); m.castShadow = true; return m; };
@@ -235,7 +249,7 @@ export class Rider extends THREE.Group {
 
   constructor(private skis = false) {
     super();
-    const JACKET = skis ? 0x1e63d6 : 0x7a4231, TRIM = skis ? 0xffffff : 0xff5f57, PANTS = skis ? 0x1e63d6 : 0x20232b, DARK = 0x16181f, HELMET = skis ? 0xff7a1a : 0x1b1d24, SKIN = 0xe5a981, BOOT = skis ? 0xf0f2f6 : 0xe9ecf2;
+    const JACKET = skis ? 0x1e63d6 : 0xf0572a, TRIM = skis ? 0xffffff : 0x17b0a4, PANTS = skis ? 0x1e63d6 : 0x34407c, DARK = skis ? 0x16181f : 0x20264a, HELMET = skis ? 0xff7a1a : 0x27305c, SKIN = 0xe5a981, BOOT = skis ? 0xf0f2f6 : 0xe9ecf2;
     // Rounded outline, both ends curling up.
     const plank = (w: number, len: number, x: number, color: number) => {
       const g = new THREE.BoxGeometry(w, 0.035, len, 2, 1, 40), p = g.attributes.position;
@@ -252,11 +266,11 @@ export class Rider extends THREE.Group {
       g.translate(0, 0.05, 0);
       const deck = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: boardTexture(), roughness: 0.35 })); deck.castShadow = deck.receiveShadow = true;
       this.board.add(deck, softMesh([-0.42, 0.42].flatMap((z) => [
-        soft(at(rbox(0.34, 0.05, 0.2, 0.02), 0, 0.09, z), DARK), soft(at(rbox(0.36, 0.13, 0.17, 0.06), 0.02, 0.16, z), BOOT), soft(at(loft([[0.12, 0.1, 0.095], [0.36, 0.085, 0.085]], 0, 12), -0.07, 0, z), BOOT),
+        soft(at(rbox(0.34, 0.05, 0.2, 0.02), 0, 0.09, z), DARK), soft(at(rbox(0.4, 0.16, 0.21, 0.075), 0.02, 0.17, z), BOOT), soft(at(loft([[0.12, 0.125, 0.115], [0.3, 0.115, 0.11], [0.38, 0.12, 0.118]], 0, 12), -0.07, 0, z), BOOT),
         soft(at(rbox(0.07, 0.035, 0.21, 0.015), 0.07, 0.215, z), DARK), soft(at(rbox(0.05, 0.26, 0.2, 0.03), -0.17, 0.24, z), DARK),
       ])));
     }
-    const W = skis ? 0.8 : 1;
+    const W = skis ? 0.8 : 1.2;
     for (let i = 0; i < 2; i++) {
       const thigh = softMesh([soft(loft([[0.06, 0.05, 0.05], [0, 0.135 * W, 0.14 * W], [-0.2, 0.128 * W, 0.135 * W], [-THIGH, 0.1 * W, 0.105 * W], [-THIGH - 0.07, 0.05, 0.05]], 0.05), PANTS)]);
       const shin = softMesh([soft(loft([[0.08, 0.05, 0.05], [0, 0.102 * W, 0.105 * W], [-0.18, 0.105 * W, 0.11 * W], [-SHIN + 0.09, 0.125 * W, 0.125 * W], [-SHIN + 0.04, 0.118 * W, 0.118 * W]], 0.06), PANTS)]);
@@ -269,8 +283,13 @@ export class Rider extends THREE.Group {
       soft(loft(coat, skis ? 0.03 : 0.055, 22), JACKET), soft(at(ball(0.17).scale(1, 0.8, 0.85), 0, -0.04, 0), PANTS),
       ...(skis ? [soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, 0.14, -0.05), 0xffffff), soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, -0.145, 0.05), 0xffffff), soft(at(rbox(0.16, 0.16, 0.02, 0.005), 0, 0.4, 0.152, -0.05), 0xd8342f)] : [
         soft(loft([[-0.215, 0.235, 0.187], [-0.21, 0.258, 0.21], [-0.15, 0.262, 0.214], [-0.14, 0.24, 0.2]], 0.03, 20), TRIM),
-        // Hood lying on the back, zip and pockets.
-        soft(at(ball(0.17, 16).scale(1.12, 0.85, 0.62), 0, 0.62, 0.15, -0.35), TRIM), soft(at(ball(0.12, 14).scale(1.1, 0.7, 0.5), 0, 0.7, 0.16, -0.35), 0xc23f3d),
+        // Cream shoulders, a band round the chest.
+        soft(loft([[0.44, 0.279, 0.187], [0.5, 0.287, 0.185], [0.6, 0.254, 0.169], [0.67, 0.168, 0.143], [0.72, 0.1, 0.1]], 0.055, 22), 0xfff1d6), soft(loft([[0.405, 0.274, 0.188], [0.41, 0.283, 0.193], [0.445, 0.286, 0.194], [0.45, 0.276, 0.188]], 0.05, 22), TRIM),
+        // The rucksack with the evidence sticking out.
+        soft(at(rbox(0.33, 0.4, 0.17, 0.07), 0, 0.3, 0.255, -0.04), 0x6b4a86), soft(at(rbox(0.25, 0.17, 0.07, 0.03), 0, 0.2, 0.345, -0.04), 0x8763a6), soft(at(rbox(0.35, 0.1, 0.2, 0.045), 0, 0.475, 0.25, -0.12), 0x553a6e),
+        ...[-0.09, 0.09].map((x) => soft(at(rbox(0.03, 0.3, 0.02, 0.008), x, 0.33, 0.345, -0.04), 0xffc93c)), ...[-1, 1].map((s) => soft(at(rbox(0.05, 0.42, 0.03, 0.012), s * 0.15, 0.42, -0.19, 0.08), 0x553a6e)),
+        cheeseGeometry().scale(0.62, 0.62, 0.62).applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.15, 0, -0.42)).setPosition(0.07, 0.62, 0.25)),
+        // Zip and pockets.
         soft(at(rbox(0.022, 0.72, 0.02, 0.008), 0, 0.22, -0.196, 0.03), TRIM), ...[-1, 1].map((s) => soft(at(rbox(0.016, 0.16, 0.02, 0.006), s * 0.14, 0.06, -0.178, 0, -s * 0.5, s * 0.35), TRIM))]),
     ]));
     const shell = new THREE.SphereGeometry(0.2, 22, 14, 0, Math.PI * 2, 0, 2.05).scale(0.96, 1.06, 1.12);
@@ -284,10 +303,10 @@ export class Rider extends THREE.Group {
       ...[-1, 1].map((s) => soft(at(ball(0.07, 10).scale(0.5, 1.1, 0.9), s * 0.175, 0.16, 0.02), DARK)),
       soft(at(loft([[-0.03, 0.12, 0.12], [0.04, 0.135, 0.135], [0.1, 0.125, 0.135, -0.01], [0.13, 0.1, 0.11, -0.01]], 0.06), 0, 0, 0), TRIM),
     ]), new THREE.Mesh(at(lens, 0, 0.225, -0.012), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, side: THREE.DoubleSide })));
-    this.head.position.y = 0.72; this.torso.add(this.head);
+    this.head.position.y = 0.72; if (!skis) this.head.scale.setScalar(1.14); this.torso.add(this.head);
     const limb = () => new Limb(0.34, soft(loft([[0.07, 0.05, 0.05], [0.02, 0.092, 0.096], [-0.15, 0.088, 0.09], [-0.34, 0.075, 0.078], [-0.39, 0.04, 0.04]], 0.07, 12), JACKET),
       mergeGeometries([soft(loft([[0.05, 0.04, 0.04], [0, 0.075, 0.077], [-0.14, 0.078, 0.08], [-0.25, 0.07, 0.072], [-0.27, 0.05, 0.05]], 0.07, 12), JACKET),
-        soft(at(new THREE.TorusGeometry(0.06, 0.02, 6, 12), 0, -0.265, 0, Math.PI / 2), TRIM), soft(at(ball(0.068, 12).scale(0.8, 1.35, 1.05), 0, -0.35, 0), DARK), soft(at(pill(0.024, 0.05), 0, -0.33, -0.07, 0.6), DARK)]));
+        soft(at(new THREE.TorusGeometry(0.06, 0.02, 6, 12), 0, -0.265, 0, Math.PI / 2), TRIM), soft(at(ball(skis ? 0.068 : 0.085, 12).scale(0.85, 1.3, 1.05), 0, -0.35, 0), skis ? DARK : TRIM), soft(at(pill(skis ? 0.024 : 0.03, 0.05), 0, -0.33, -0.08, 0.6), skis ? DARK : TRIM)]));
     this.armL = limb(); this.armR = limb();
     this.armL.position.set(skis ? -0.215 : -0.25, 0.55, 0); this.armR.position.set(skis ? 0.215 : 0.25, 0.55, 0);
     this.torso.add(this.armL, this.armR);

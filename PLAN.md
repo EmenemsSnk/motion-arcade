@@ -3,7 +3,7 @@
 Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz z kamery nie opuszcza urządzenia.
 
 **Sprzęt:** telefon i komputer. TV przez laptop i HDMI; później tryb „telefon to kamera, TV to ekran".
-**Styl:** kolorowe low-poly, zachód słońca w górach, humor. Interfejs po polsku.
+**Styl:** kolorowe low-poly, zachód słońca w górach, humor. Interfejs po polsku i angielsku, domyślnie według przeglądarki.
 
 ## Wspólne dla obu gier
 
@@ -29,7 +29,11 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Zasady:** upadek nie kończy gry, tylko przybliża Yeti. Punkty za dystans, oscypki, triki, przejazd o włos i przewagę na mecie. Na początku trasy gracz uczy się po jednym ruchu i nie może przegrać.
 
-**Widok:** zza pleców, postać kopiuje ręce gracza, Yeti widać w lusterku. Yeti ma śliniak i widelec.
+**Pościg:** kilka razy na trasie Yeti dogania gracza i biegnie obok niego, duży w głównym obrazie. Próbuje go złapać z lewej, z prawej albo górą, a zapowiada to cień łapy, strzałka i ryk, co najmniej sekundę wcześniej (na Oślej łączce dłużej). Unik to przechył w drugą stronę albo przysiad: daje punkty i przewagę. Złapanie zabiera przewagę, ale nie kończy gry.
+
+**Widok:** zza pleców, postać kopiuje ręce gracza. Poza pościgiem Yeti widać w lusterku. Yeti ma śliniak i widelec, a gracz skradziony oscypek w plecaku. Wstrząsy kamery można wyłączyć.
+
+**Klip:** po przejeździe gra składa film z najlepszych momentów, poziomy albo pionowy. Można go obejrzeć, pobrać, udostępnić i usunąć. Obraz z kamery w rogu tylko za osobną zgodą. Nic nie jest wysyłane.
 
 **Trasy:**
 0. **Ośla łączka** (łatwa, gotowa): wolniej, bez przepaści i owiec, przeszkody pojedynczo i daleko od siebie. Około 85 sekund.
@@ -37,7 +41,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 2. **Wioska:** skoki po dachach, góral na skuterze.
 3. **Lodowiec:** szczeliny, zamieć, lawina.
 
-**Finał:** Yeti dogania gracza, ale chce tylko, żeby się podzielił. Odblokowuje się jazda bez końca jako Yeti.
+**Finał** (gotowy): Yeti dogania gracza, ale chce tylko, żeby się podzielił. Osobna scenka dla mety i dla złapania, obie można pominąć. Później: odblokowuje się jazda bez końca jako Yeti.
 
 **Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
 
@@ -87,7 +91,8 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 - [x] 6. Płynność, przepaście i ładniejsze modele w Yeti Run; druga gra: Wielki Lot
 - [x] 7. Grafika według zdjęć gracza (dzień, góry, śnieg, nocna skocznia), obrót 180, grab, rury do ślizgu
 - [x] 8. Last Chance Keeper
-- [ ] 9. Wioska, Lodowiec, finał i jazda bez końca
+- [x] 8a. Yeti Run: pościg, żywsze postacie i upadki, finał, klip po przejeździe, język angielski, nowa grafika (**bez testu na prawdziwej kamerze i telefonie**)
+- [ ] 9. Wioska, Lodowiec i jazda bez końca
 - [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 
 Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.

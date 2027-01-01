@@ -1,6 +1,6 @@
 /** Draws Yeti Run. Reads the simulation, never changes it. */
 import * as THREE from 'three';
-import type { Motion } from '../../engine/motion';
+import type { Arm, Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { DAY, backdrop, lights } from '../../engine/outdoors';
 import { HALF_WIDTH, Item, ROUTES, Route } from './course';
@@ -18,6 +18,11 @@ const MAKE = { tree: makeTree, rock: makeRock, log: makeLog, arch: makeArch, ram
 
 /** Height of the kicker's surface s metres after its start. */
 const kicker = (s: number) => (s <= 0 || s > 5 ? 0 : s < 3 ? (s / 3) * 0.55 : 0.55 + ((s - 3) / 2) * 0.8);
+
+/** When things happen in the last scene, in seconds. Its captions follow the same clock. */
+export const ENDING = { finish: { arrive: 2.1, pant: 3.3, share: 4.7, eat: 6.5, end: 8.2 }, caught: { lift: 0.7, hug: 2.1, down: 4.2, share: 4.7, eat: 6.2, end: 7.8 } };
+/** How hard the rider brakes after the line. */
+const BRAKE = 12;
 
 interface Prop { item: Item; obj: THREE.Object3D; flung: number; /** Where a sheep dropped its rider. */ at?: number; x?: number }
 
@@ -71,7 +76,8 @@ export class YetiView {
   get steps() { return this.yeti.steps; }
   private roarT = 0;
   private coast = 0; private coastV = 0;
-  private endT = 0;
+  /** Seconds into the last scene, and since the results came up beside it. */
+  endT = 0; panel = false; private panelT = 0;
   private path: number[] = [];
 
   constructor(private stage: Stage, private slot: HTMLElement) {
@@ -119,7 +125,7 @@ export class YetiView {
     });
     for (const c of this.thrown) this.scene.remove(c.m);
     this.thrown = []; this.track.clear(); this.path = [];
-    this.lift = this.shake = this.roarT = this.coast = this.endT = 0; this.coastV = 0;
+    this.lift = this.shake = this.roarT = this.coast = this.endT = this.panelT = 0; this.coastV = 0; this.panel = this.cut = false; this.rider.bib.visible = this.rider.food.visible = this.yeti.jam = false;
     this.camX = 0; this.snap = true; this.chaseK = 0; this.yeti.blow.wind = this.moodT = 0; this.paw.visible = this.ball.visible = false; this.rider.reset(); this.scarf.clear();
   }
 
@@ -155,7 +161,7 @@ export class YetiView {
   render(sim: Sim, motion: Motion, dt: number) {
     this.t += dt;
     const over = sim.over !== null;
-    if (over) { this.endT += dt; this.coast += this.coastV * dt; this.coastV = Math.max(0, this.coastV - (sim.over === 'finish' ? 6.5 : 7) * dt); }
+    if (over) { this.endT += dt; this.coast += this.coastV * dt; this.coastV = Math.max(0, this.coastV - (sim.over === 'finish' ? BRAKE : 7) * dt); if (this.panel) this.panelT += dt; }
     const d = sim.d + this.coast;
     this.moveRider(sim, motion, d, dt);
     const beside = sim.chase && sim.chase.phase !== 'exit' && !over;
@@ -235,10 +241,10 @@ export class YetiView {
     if (sim.vh < 0) this.drop = -sim.vh;
     r.flail = damp(r.flail, sim.fallT > 0 || stun > 0 ? 1 : down ? (this.fell === 'tree' ? 0.5 : 0.9) : 0, 14, dt);
     r.live(dt, sim.over ? 0 : sim.lean, sim.speed, sim.air, this.t);
-    r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? (this.fell === 'sheep' || this.fell === 'rock' ? 1 : 0.15) : sim.over === 'caught' ? Math.min(1, this.endT * 2) : 0);
+    r.pose(sim.over ? 0 : sim.lean, Math.max(sim.crouch, tuck), m.left, m.right, this.t, down ? (this.fell === 'sheep' || this.fell === 'rock' ? 1 : 0.15) : 0);
 
-    r.updateMatrixWorld(); this.scarf.update(r.neck(new THREE.Vector3()), r.position.y - h, this.t, dt);
-
+    if (sim.over) this.riderEnds(sim, d, dt);
+    r.updateMatrixWorld(); this.scarf.update(r.neck(new THREE.Vector3()), r.position.y - h - 1, this.t, dt);
     const ride = this.shot === 'ride' || this.shot === 'end';
     if (!ride || dt === 0) return;
     const speed = sim.over ? this.coastV : sim.speed, carve = Math.abs(sim.over ? 0 : sim.lean);
@@ -261,13 +267,7 @@ export class YetiView {
       return;
     }
     if (sim.over) {
-      const stop = sim.over === 'finish' ? this.route.length - 7 : d - 0.4;
-      const from = sim.d - sim.gap, at = Math.min(stop, from + this.endT * (sim.over === 'finish' ? 20 : 9)), there = at >= stop - 0.05;
-      const side = sim.over === 'finish' ? 0 : lerp(0, sim.x > 0 ? -2.3 : 2.3, smoothstep(this.endT, 0, 0.8));
-      this.place(at, lerp(this.path[0] ?? 0, sim.x, sim.over === 'finish' ? 0 : 1) + side, 0, y.position);
-      y.rotation.y = there && sim.over === 'caught' ? damp(y.rotation.y, Math.sign(side) * 0.9, 5, 1 / 60) : 0;
-      y.animate(this.t, !there ? 'run' : sim.over === 'caught' && this.endT > 1.9 ? 'eat' : 'roar');
-      return;
+      this.yetiEnds(sim, d, dt); return;
     }
     // Follows the rider's own line, one gap behind.
     const i = Math.floor(sim.d / 2);
@@ -353,10 +353,54 @@ export class YetiView {
   /** 1 on an upright phone. */
   private get tall() { return clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75; }
 
+  /** Where the two of them meet at the end. */
+  private get meet() { return this.sideEnd * 2.15; }
+  private sideEnd: 1 | -1 = 1; private cut = false;
+  /** He runs up behind, and it turns out he only wanted company for dinner. */
+  private yetiEnds(sim: Sim, d: number, dt: number) {
+    const y = this.yeti, t = this.endT; y.look = 0; y.blow.wind = 0;
+    if (t < 0.05) this.sideEnd = sim.x > 0 ? -1 : 1;
+    if (sim.over === 'finish') {
+      const E = ENDING.finish, stop = sim.d + sim.speed ** 2 / (2 * BRAKE) + 0.3, p = clamp(t / E.arrive, 0, 1), from = sim.d - Math.min(sim.gap, 34);
+      this.place(lerp(from, stop, p * (1.25 - 0.25 * p)), sim.x + this.meet * smoothstep(p, 0.2, 0.9), 0, y.position);
+      // Turned half to the rider, half to the camera in front of them.
+      y.rotation.y = this.sideEnd * 0.75 * smoothstep(t, E.arrive - 0.3, E.arrive + 0.5);
+      y.look = t > E.arrive ? this.sideEnd * 0.3 : 0; y.jam = t > E.share - 0.3;
+      y.animate(this.t, t < E.arrive ? 'run' : t < E.pant ? 'roar' : t < E.share ? 'pant' : t < E.eat ? 'share' : 'eat');
+      if (dt && t < E.arrive && y.steps !== this.stepped) { this.spray.emit(y.position, new THREE.Vector3(0, 2.4, -4), 2.6, 16); this.stepped = y.steps; }
+      return;
+    }
+    const E = ENDING.caught, from = sim.d - sim.gap, apart = smoothstep(t, E.down, E.down + 0.5);
+    this.place(lerp(from, d - 1.05, smoothstep(t, 0, 0.5)) + apart * 0.9, sim.x + this.meet * 0.9 * apart, 0, y.position);
+    y.rotation.y = this.sideEnd * 0.6 * apart; y.look = this.sideEnd * 0.4 * apart;
+    y.animate(this.t, t < 0.45 ? 'run' : t < E.hug ? 'grab' : t < E.down ? 'hug' : t < E.eat ? 'share' : 'eat');
+    if (t > E.hug && t < E.down) y.rotation.z = Math.sin(this.t * 5) * 0.09; else y.rotation.z = 0;
+  }
+  private riderEnds(sim: Sim, d: number, dt: number) {
+    const r = this.rider, t = this.endT, won = sim.over === 'finish', E = won ? ENDING.finish : ENDING.caught, eat = t > E.eat;
+    const arm = (ux: number, uy: number, lx: number, ly: number): [Arm, Arm] => [-1, 1].map((s) => { const a = Math.hypot(ux, uy), b = Math.hypot(lx, ly); return { upper: { x: s * ux / a, y: uy / a }, lower: { x: s * lx / b, y: ly / b } }; }) as [Arm, Arm];
+    let arms = arm(0.45, -0.9, 0.35, -0.94), crouch = 0.1, slide = 0;
+    if (won) {
+      slide = smoothstep(t, 0.15, 0.6); // stops with the board across
+      if (this.coastV > 1 && dt) this.spray.emit(this.place(d + 0.4, sim.x, 0.05), new THREE.Vector3(0, 2.6, -this.coastV * 0.5), 3, 9);
+      const scared = smoothstep(t, ENDING.finish.arrive - 0.5, ENDING.finish.arrive) * (1 - smoothstep(t, ENDING.finish.pant + 0.4, ENDING.finish.share));
+      if (t < 1.3) arms = arm(0.5, 0.85, 0.15, 1); // victory, a little too early
+      else if (scared > 0.3) { arms = arm(0.75, 0.55, -0.75, 0.65); crouch = 0.85; r.position.x += Math.sin(this.t * 55) * 0.018 * scared; }
+    } else {
+      const lift = smoothstep(t, ENDING.caught.lift, ENDING.caught.lift + 0.4) * (1 - smoothstep(t, ENDING.caught.down, ENDING.caught.down + 0.45)), hug = t > ENDING.caught.hug && t < ENDING.caught.down;
+      r.position.x += this.sideEnd * -0.3 * lift; r.position.y += lift * (0.6 + (hug ? Math.sin(this.t * 5) * 0.06 : 0)); r.spin.rotation.z = lift * Math.sin(this.t * (hug ? 5 : 19)) * (hug ? 0.12 : 0.1);
+      if (lift > 0.3) { if (hug) { arms = arm(0.95, 0.1, 0.9, 0.45); r.spin.scale.set(0.84, 1.05, 0.9); } else r.flail = 0.9; crouch = hug ? 0.05 : 0.45; }
+      r.bib.visible = t > ENDING.caught.share;
+    }
+    r.food.visible = t > E.eat - 0.35;
+    if (eat) { const bite = Math.sin(this.t * 9); arms = [arms[0], { upper: { x: 0.5, y: -0.87 }, lower: { x: -0.55 - bite * 0.05, y: 0.83 } }]; }
+    r.slide = damp(r.slide, slide, 9, dt); r.pose(0, crouch, arms[0], arms[1], this.t, 0);
+  }
+
   private moveProps(sim: Sim, d: number, dt: number) {
     for (const p of this.props) {
       const o = p.item;
-      p.obj.visible = o.d > d - 70 && o.d < d + 215 && !(sim.over && o.kind === 'sheep' && o.d > d - 2 && o.d < d + 16);
+      p.obj.visible = o.d > d - 70 && o.d < d + 215 && !(sim.over && o.d > d - 5 && o.d < d + 16);
       if (o.hit && o.kind !== 'sheep' && p.obj.visible && sim.d > o.d) { // knocked over or gone, so it never stands between the camera and the rider
         p.flung += dt; const f = Math.min(1, p.flung / 0.4), side = o.x > sim.x ? 1 : -1;
         if (o.kind === 'tree') { p.obj.rotation.set(-0.3 * f, 0, -side * f * f * 1.5); p.obj.position.y = this.place(o.d, o.x).y + f * 0.3; p.obj.scale.setScalar(Math.max(0.01, 1.1 - Math.max(0, p.flung - 0.2) * 3)); }
@@ -411,11 +455,14 @@ export class YetiView {
       pos.lerpVectors(p2, pos, k); pos.x += swing * 4; pos.y += swing * 1.2;
       at.lerpVectors(a2, at, k); at.x += swing * 7; fov = lerp(f2, fov, k);
     } else if (this.shot === 'end') {
-      const k = smoothstep(this.endT, 0, 2.2), a = lerp(0, sim.over === 'finish' ? 2.7 : 3.5, k) + this.endT * 0.05, R = lerp(7, 5.6, k) + tall * 2.5 + (sim.over === 'caught' ? 1.8 * k : 0);
-      const c = this.rider.position;
-      pos.set(c.x + Math.sin(a) * R, c.y + lerp(2.8, 1.7, k), c.z + Math.cos(a) * R);
-      const floor = this.place(-pos.z, pos.x - this.route.centre(-pos.z)).y + 1;
-      pos.y = Math.max(pos.y, floor); at.copy(c); if (sim.over === 'caught') at.lerp(this.yeti.position, 0.5 * k); at.y += 1.3 - tall * 0.5; fov = lerp(60, 52 + tall * 14, k); ease = this.snap ? 1 : 1 - Math.exp(-7 * dt);
+      const won = sim.over === 'finish';
+      if (this.endT < (won ? 0.45 : 0.3)) { chase(); ease = 1 - Math.exp(-7 * dt); }
+      else { // a cut, not a flight around them: from in front, with him charging up behind
+        if (!this.cut) { this.cut = this.snap = true; }
+        const stop = won ? sim.d + sim.speed ** 2 / (2 * BRAKE) : sim.d + 1.8, near = smoothstep(this.endT, won ? 1.6 : 0.4, won ? 4.6 : 2.4), R = lerp(8.2, 6.1, near) + tall * 2.9;
+        this.place(stop + R, sim.x + this.sideEnd * (1.1 + 1.2 * near) - this.sideEnd * 2.4 * (1 - tall) * Math.sin(this.endT * 0.16), 1, pos); this.place(stop, sim.x + this.meet * 0.5 * (won ? near : smoothstep(this.endT, 4, 5)), 0, at);
+        pos.y = Math.max(pos.y, at.y + 1.3); at.y += 1.6 - tall * 0.25; fov = 46 + tall * 17;
+      }
     } else chase();
     if (this.snap) { this.camPos.copy(pos); this.camAt.copy(at); this.snap = false; }
     this.camPos.lerp(pos, ease); this.camAt.lerp(at, ease);
@@ -426,7 +473,7 @@ export class YetiView {
     this.cam.lookAt(this.camAt);
     if (Math.abs(this.cam.fov - fov) > 0.01) this.cam.fov = this.shot === 'ride' ? damp(this.cam.fov, fov, 4, dt) : fov;
     // Slides the picture aside so the panel does not cover the characters.
-    const aside = this.shot === 'menu' ? 1 : this.shot === 'end' ? smoothstep(this.endT, 0.8, 2.4) : 0;
+    const aside = this.shot === 'menu' ? 1 : this.shot === 'end' ? smoothstep(this.panelT, 0, 0.8) : 0;
     const upright = this.w < this.h;
     if (aside) this.cam.setViewOffset(this.w, this.h, upright || this.shot === 'menu' ? 0 : -0.2 * aside * this.w, upright ? 0.24 * aside * this.h : 0, this.w, this.h);
     else if (this.cam.view) this.cam.clearViewOffset();

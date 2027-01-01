@@ -86,6 +86,8 @@ export class Audio {
   stomp(vol: number) { this.tone('sine', 85, 34, 0.2, 0.55 * vol); this.hiss(420, 0.14, 0.4 * vol); }
   /** Drawing back for a blow: a rising growl, higher for one over the top. */
   growl(high: boolean) { const f = high ? 120 : 75; this.tone('sawtooth', f, f * 2.1, 0.7, 0.2); this.tone('square', f * 1.01, f * 2, 0.7, 0.08); this.hiss(500, 0.6, 0.16); }
+  /** The Yeti says something, in Yeti. */
+  mumble(soft: boolean) { const n = soft ? 7 : 4, c = this.ctx?.currentTime ?? 0; for (let i = 0; i < n; i++) { const f = (soft ? 130 : 105) * (1 + 0.35 * Math.sin(i * 2.3)); this.tone('sawtooth', f, f * 0.85, 0.12, 0.13, c + i * 0.15); this.tone('triangle', f * 3, f * 2.2, 0.1, 0.07, c + i * 0.15); } }
   whoosh() { this.hiss(700, 0.3, 0.6); this.hiss(1600, 0.2, 0.3); }
   roar() {
     const c = this.ctx; if (!c) return;

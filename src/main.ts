@@ -248,6 +248,7 @@ on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(
 showEyes();
 on('#again', () => start(game, true));
 on('#recal', ready);
+on('#skip', () => yeti.skipEnding());
 on('#pause', () => pause(false));
 on('#resume', () => go('resume'));
 on('.menu', () => { game = yeti; go('menu'); });
@@ -266,6 +267,7 @@ function setShakes(yes: boolean) {
 setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 addEventListener('keydown', (e) => {
+  if (document.body.dataset.state === 'end' && (e.code === 'Enter' || e.code === 'Escape')) { yeti.skipEnding(); return; }
   if (e.code !== 'KeyP' && e.code !== 'Escape' || e.repeat) return;
   if (state === 'play' && game.active) pause(false); else if (state === 'pause' && !absent) go('resume');
 });

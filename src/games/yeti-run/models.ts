@@ -179,10 +179,12 @@ export function cheeseGeometry(): G {
 class Limb extends THREE.Group {
   private a = new THREE.Group();
   private b = new THREE.Group();
+  /** Moves with the hand. */
+  readonly hand = new THREE.Group();
   constructor(len: number, up: G, low: G) {
     super();
     this.a.add(softMesh([up])); this.b.add(softMesh([low])); this.b.position.y = -len;
-    this.a.add(this.b); this.add(this.a);
+    this.hand.position.set(0, -0.44, -0.08); this.b.add(this.hand); this.a.add(this.b); this.add(this.a);
   }
   pose(arm: Arm) {
     const u = Math.atan2(arm.upper.x, -arm.upper.y), l = Math.atan2(arm.lower.x, -arm.lower.y);
@@ -224,6 +226,8 @@ export class Rider extends THREE.Group {
   private edge = 0; private dip = 0; private dipV = 0; private sway = 0; private swayV = 0; private lastLean = 0; private airK = 0;
   /** Arms a fall throws about, over whatever the player does: -1 none, else 0..1 flailing. */
   flail = 0;
+  /** Only for the last scene: a bib of one's own and half a cheese in the right hand. */
+  readonly bib: THREE.Mesh; readonly food: THREE.Mesh;
   private boardYaw = 0; private hipYaw = 0;
   /** Skis: how far each foot is moved forward. */
   protected step = 0;
@@ -286,6 +290,9 @@ export class Rider extends THREE.Group {
     this.armL = limb(); this.armR = limb();
     this.armL.position.set(skis ? -0.215 : -0.25, 0.55, 0); this.armR.position.set(skis ? 0.215 : 0.25, 0.55, 0);
     this.torso.add(this.armL, this.armR);
+    this.bib = softMesh(Array.from({ length: 12 }, (_, i) => { const x = i % 3 - 1, y = Math.floor(i / 3); return soft(at(rbox(0.125, 0.125, 0.03, 0.01), x * 0.122, 0.53 - y * 0.122, -0.205 + Math.abs(x) * 0.025, 0.04), (i % 3 + y) % 2 ? 0xffffff : 0xe23d3d); })); this.bib.visible = false;
+    this.food = new THREE.Mesh(cheeseGeometry().scale(0.55, 0.55, 0.55), softMat); this.food.visible = false; this.armR.hand.add(this.food);
+    this.torso.add(this.bib);
     this.body.add(this.torso); this.rig.add(this.body, this.board); this.rig.position.y = -0.9;
     this.spin.add(this.rig); this.spin.position.y = 0.9;
     this.add(this.spin);

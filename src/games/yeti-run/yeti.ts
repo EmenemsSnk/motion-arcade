@@ -7,7 +7,7 @@ type G = THREE.BufferGeometry;
 const { lerp, clamp } = THREE.MathUtils;
 
 /** run, and what the upper body does on the spot or while running (`animate(..., true)`). */
-export type YetiMode = 'run' | 'roar' | 'eat' | 'stand' | 'laugh' | 'miss' | 'tumble' | 'pant' | 'share' | 'hug' | 'sad';
+export type YetiMode = 'run' | 'roar' | 'eat' | 'stand' | 'laugh' | 'miss' | 'tumble' | 'pant' | 'share' | 'hug' | 'grab' | 'sad';
 
 const FUR = 0xf6f9ff, SHADE = 0xa9bbe2, FACE = 0x6f8fd8, PALE = 0x8fabea, DARK = 0x231d3a;
 
@@ -45,6 +45,8 @@ export class Yeti extends THREE.Group {
   private brows: THREE.Mesh[] = []; private lids: THREE.Mesh[] = []; private pupils: THREE.Mesh[] = []; private cheeks: THREE.Mesh;
   private arms: { up: THREE.Group; low: THREE.Group }[] = [];
   private legs: { up: THREE.Group; low: THREE.Group; foot: THREE.Group }[] = [];
+  /** Cranberry sauce instead of the fork. */
+  jam = false; private jar: THREE.Mesh;
   private food = new THREE.Mesh(cheeseGeometry(), softMat); private fork: THREE.Mesh;
   private p: Pose | null = null;
   private last = 0; private gait = 0;
@@ -84,8 +86,8 @@ export class Yeti extends THREE.Group {
       ...[-0.15, 0.15].map((x) => soft(at(new THREE.ConeGeometry(0.05, 0.13, 7), x, -0.03, -0.085, Math.PI), 0xffffff)),
     ]));
     this.jaw.position.set(0, -0.24, -0.68); this.head.add(this.jaw);
-    this.smile = softMesh([soft(new THREE.TorusGeometry(0.2, 0.032, 7, 16, 2.3).rotateZ(Math.PI + 0.42), 0x3b1230), ...[-1, 1].map((s) => soft(at(new THREE.ConeGeometry(0.035, 0.09, 6), s * 0.11, -0.13, -0.03), 0xffffff))]);
-    this.smile.position.set(0, -0.15, -0.86); this.head.add(this.smile);
+    this.smile = softMesh([soft(new THREE.TorusGeometry(0.16, 0.028, 7, 16, 2.3).rotateZ(Math.PI + 0.42), 0x3b1230), ...[-1, 1].map((s) => soft(at(new THREE.ConeGeometry(0.035, 0.09, 6), s * 0.085, -0.1, -0.02), 0xffffff))]);
+    this.smile.position.set(0, -0.12, -0.775); this.head.add(this.smile);
     this.head.position.set(0, 0.98, -0.3); this.torso.add(this.head);
 
     this.fork = softMesh([soft(at(pill(0.045, 1.25), 0, 0, -0.45, Math.PI / 2), 0xd8dcf0), soft(at(pill(0.045, 0.3), 0, 0, -1.08, 0, 0, Math.PI / 2), 0xd8dcf0), ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, 0, -1.28, Math.PI / 2), 0xd8dcf0))]);
@@ -105,6 +107,8 @@ export class Yeti extends THREE.Group {
       leg.position.set(s * 0.42, 1.02, 0); shin.position.y = -0.44; foot.position.y = -0.46; shin.add(foot); leg.add(shin); this.add(leg); this.legs.push({ up: leg, low: shin, foot });
     }
     this.fork.position.set(0, -0.86, -0.1); this.arms[1].low.add(this.fork);
+    this.jar = softMesh([soft(at(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 16), 0, 0, 0), 0xa3122c), soft(at(new THREE.CylinderGeometry(0.215, 0.215, 0.09, 16), 0, 0.22, 0), 0xfff6e6), soft(at(rbox(0.26, 0.17, 0.05, 0.02), 0, -0.01, -0.19), 0xfff6e6), soft(at(ball(0.045, 8), -0.05, 0, -0.22), 0xe23d3d), soft(at(ball(0.045, 8), 0.05, 0.02, -0.22), 0xe23d3d)]);
+    this.jar.position.set(-0.04, -0.98, -0.26); this.jar.rotation.x = -1.35; this.jar.visible = false; this.arms[1].low.add(this.jar);
     this.food.scale.setScalar(0.85); this.food.position.set(0, -0.98, -0.18); this.food.visible = false; this.arms[0].low.add(this.food);
   }
 
@@ -121,8 +125,9 @@ export class Yeti extends THREE.Group {
       case 'miss': { const f = Math.sin(t * 19); Object.assign(p, { pitch: -0.55, roll: f * 0.16, l: [1.2 + f, 1.5, 0.3], r: [1.2 - f, 1.5, 0.3], jaw: 1.3, brow: -0.5, lift: 0.13, lid: 0 }); p.head[0] = 0.5; break; }
       case 'tumble': Object.assign(p, { pitch: -0.3, l: [3, 0.5, 0.1], r: [3, 0.5, 0.1], jaw: 1.6, brow: -0.6, lift: 0.14, lid: 0 }); break;
       case 'pant': { const h = Math.sin(t * 7); Object.assign(p, { y: -0.08, pitch: -0.72 + h * 0.05, l: [0.95, 0.12, 0.15], r: [0.95, 0.12, 0.15], jaw: 1 + h * 0.3, brow: -0.3, lift: 0.04, lid: 0.55, cheek: 0.3 }); p.head[0] = 0.5 + h * 0.06; break; }
-      case 'share': Object.assign(p, { pitch: -0.14, l: [1.45 + breath * 0.05, 0.05, 0.12], r: [0.1, 0.25, 0.3], jaw: 0, brow: -0.42, lift: 0.07, lid: 0.3, smile: 1, cheek: 0.45 }); p.head = [0.05, 0, 0.16 + breath * 0.04]; break;
-      case 'hug': Object.assign(p, { pitch: -0.18, l: [1.25, 0.1, 0.95], r: [1.25, 0.1, 0.95], jaw: 0, brow: -0.3, lift: 0.06, lid: 1, smile: 1, cheek: 0.7 }); p.head = [-0.12, 0, 0.22 + breath * 0.05]; break;
+      case 'share': Object.assign(p, { pitch: -0.14, l: [1.45 + breath * 0.05, 0.05, 0.12], r: [0.1, 0.25, 0.3], jaw: 0, brow: -0.42, lift: 0.07, lid: 0.3, smile: 1, cheek: 0.45 }); if (this.jam) p.r = [1.1, 0.12, 0.35]; p.head = [0.05, 0, 0.16 + breath * 0.04]; break;
+      case 'hug': Object.assign(p, { pitch: -0.18, l: [1.2, -0.38, 0.35], r: [1.2, -0.38, 0.35], jaw: 0, brow: -0.3, lift: 0.06, lid: 1, smile: 1, cheek: 0.7 }); p.head = [-0.12, 0, 0.22 + breath * 0.05]; break;
+      case 'grab': Object.assign(p, { pitch: -0.12, l: [1.2, -0.1, 0.55], r: [1.2, -0.1, 0.55], jaw: 1.5 + Math.sin(t * 30) * 0.1, brow: 0.7, lid: 0 }); p.head[0] = 0.15; break;
       case 'sad': Object.assign(p, { y: -0.05, pitch: -0.2, l: [0.1, 0.08, 0.1], r: [0.1, 0.08, 0.1], jaw: 0.1, brow: -0.6, lift: 0.05, lid: 0.45 }); p.head[0] = -0.3; break;
       case 'stand': p.jaw = 0.05; break;
     }
@@ -169,6 +174,6 @@ export class Yeti extends THREE.Group {
     this.brows.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * p.brow; b.position.y = 0.43 + p.lift - Math.max(0, p.brow) * 0.07; });
     this.lids.forEach((l) => { l.rotation.x = lerp(0.5, -1.45, Math.max(blink, p.lid)); });
     this.pupils.forEach((e2, i) => { e2.position.x = (i ? 1 : -1) * 0.2 - clamp(this.look, -1, 1) * 0.045; e2.visible = Math.max(blink, p.lid) < 0.93; });
-    this.food.visible = mode === 'eat' || mode === 'share'; this.fork.visible = mode !== 'hug' && mode !== 'pant' && mode !== 'share';
+    this.food.visible = mode === 'eat' || mode === 'share'; this.jar.visible = this.jam; this.fork.visible = !this.jam && !['hug', 'grab', 'pant', 'share'].includes(mode);
   }
 }

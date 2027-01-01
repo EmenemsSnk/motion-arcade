@@ -106,6 +106,9 @@ body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 #big { position: fixed; left: 0; right: 0; top: 34%; text-align: center; color: #fff; font-size: min(calc(var(--u) * 8), 34vw); text-shadow: 0 4px 0 var(--ink), 0 0 30px #231d3a99; pointer-events: none; }
 #big.say { top: auto; bottom: 9%; padding: 0 5vw; font-size: min(calc(var(--u) * 3.4), 12vw); }
 
+#skip { display: none; position: fixed; top: calc(var(--t) + 6px); right: var(--r); min-height: 52px; padding: .3em 1.1em; border-radius: 6px; background: #231d3acc; color: #fff; font-weight: 700; font-size: calc(var(--u) * 1.15); }
+body[data-game=yeti][data-state=end] #skip { display: block; } #skip:is(:hover, .aim) { background: var(--ink); }
+
 /* One HUD per game */
 body[data-game=jump][data-state=play] #big { top: 15%; }
 body[data-game=jump] #pops { top: 62%; }

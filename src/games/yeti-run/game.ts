@@ -6,9 +6,14 @@ import type { Game, Outcome } from '../game';
 import { bot } from './bot';
 import { RAIL, ROUTES } from './course';
 import { Sim, SimEvent, THROW_COST, Trick } from './sim';
-import { YetiView } from './view';
+import { ENDING, YetiView } from './view';
 
 const INTRO = 4.8;
+/** What is said in the last scene, and when. */
+const LINES = {
+  finish: [[0.1, ''], [0.5, '„Stój! STÓÓÓJ!”'], [3.3, '„Uff… nareszcie…”'], [4.7, '„Oscypek BEZ żurawiny? Tak się nie robi!”'], [6.5, '„Masz. Pół na pół.”']],
+  caught: [[0.1, ''], [0.3, '„MAM CIĘ!”'], [2.1, '„Tyle biegłem… a sam jeść nie lubię.”'], [4.4, '„Pół dla Ciebie. Zakładaj śliniak.”'], [6.2, '„Smacznego!”']],
+} as const;
 const NAMES: Record<Trick, string> = { flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' };
 
 const TRICKS: Prompt[] = [['up', 'Ręce w górę: salto!', true], ['turn', 'Obróć się: 180!', true], ['wide', 'Ręce szeroko: 360!', true], ['crouch', 'Przysiądź: grab!', true]];
@@ -69,7 +74,9 @@ export class YetiRun implements Game {
     this.hud(); prompt(sim.over ? null : this.attack() ?? this.lesson());
     if (sim.over) {
       view.shot = 'end'; $('#danger').style.opacity = '0'; audio.ride(0, 0, 0);
-      if ((this.overT += dt) > (sim.over === 'finish' ? 1.7 : 2.3)) this.finish();
+      const before = this.overT; this.overT += dt;
+      for (const [at, line] of LINES[sim.over]) if (before < at && this.overT >= at) { big(line, true); if (line) audio.mumble(at > 1); }
+      if (this.overT > ENDING[sim.over].end) this.finish();
     } else audio.ride(sim.air ? sim.speed * 0.7 : sim.speed, sim.air ? 0 : Math.abs(sim.lean), 1 - Math.min(1, sim.gap / 30));
     view.render(sim, m, dt);
     if (view.steps !== this.step) { this.step = view.steps; if (!sim.over && sim.yetiEatT === 0) audio.stomp(Math.max(0, 1 - sim.gap / 22)); }
@@ -83,6 +90,9 @@ export class YetiRun implements Game {
     const now = k.phase === 'strike' || k.time - k.t < 0.75;
     return k.side < 0 ? ['right', 'Uciekaj w prawo!', now] : k.side > 0 ? ['left', 'Uciekaj w lewo!', now] : ['crouch', 'Schyl się!', now];
   }
+
+  /** Straight to the results. */
+  skipEnding() { if (this.sim.over && !this.outcome) { this.view.endT = Math.max(this.view.endT, ENDING[this.sim.over].eat + 0.5); this.finish(); } }
 
   still(m: Motion) { if (this.clock < INTRO) this.clock = INTRO; this.view.shot = 'ride'; this.view.render(this.sim, m, 0); }
   after(dt: number, m: Motion) { this.view.render(this.sim, m, dt); }
@@ -99,10 +109,10 @@ export class YetiRun implements Game {
   }
 
   private finish() {
-    const { sim } = this, won = sim.over === 'finish';
+    const { sim } = this, won = sim.over === 'finish'; this.view.panel = true; big('');
     this.outcome ??= {
-      title: won ? 'Udało się uciec!' : 'Yeti był szybszy',
-      text: won ? `Na mecie ${num(sim.gap)} m przewagi. Yeti składa reklamację w schronisku.` : `Zostało ${num(sim.route.length - sim.d)} m do mety. Oscypek przepadł, ale śliniak robi wrażenie.`,
+      title: won ? 'Meta, i to z deserem!' : 'Yeti był szybszy',
+      text: won ? `${num(sim.gap)} m przewagi na mecie. Cała ta pogoń poszła o słoik żurawiny.` : `Do mety zostało ${num(sim.route.length - sim.d)} m. Chciał się tylko podzielić, a Ty masz teraz własny śliniak.`,
       total: sim.total,
       rows: [['Dystans', num(sim.d) + ' m'], ['Oscypki', num(sim.cheese)], ['Triki', num(sim.tricks)], ['Upadki', num(sim.crashes + sim.falls)]],
     };

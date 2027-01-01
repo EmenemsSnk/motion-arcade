@@ -38,5 +38,8 @@ describe('clip', () => {
     const cut = highlights(log, end, 'caught'), total = cut.reduce((n, s) => n + s.to - s.from, 0);
     expect(total).toBeGreaterThanOrEqual(SHORTEST); expect(total).toBeLessThanOrEqual(LONGEST); expect(cut.some((s) => s.kind === 'fall')).toBe(true);
   });
+  it('a free ride gives a clip of tricks', () => {
+    for (let seed = 1; seed <= 10; seed++) { const { tape } = taped(seed, bot, ROUTES.park), { log, end } = tape.log(), cut = highlights(log, end, 'finish', true), total = cut.reduce((n, s) => n + s.to - s.from, 0); expect(total).toBeGreaterThanOrEqual(SHORTEST); expect(total).toBeLessThanOrEqual(LONGEST); expect(cut.some((s) => s.kind === 'trick')).toBe(true); }
+  });
   it('a ride is a small thing to remember', () => { const { tape } = taped(1, bot); expect(tape.length * 19 * 8).toBeLessThan(1.5e6); });
 });

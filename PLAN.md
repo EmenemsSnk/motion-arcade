@@ -38,10 +38,11 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 **Trasy:**
 0. **Ośla łączka** (łatwa, gotowa): wolniej, bez przepaści i owiec, przeszkody pojedynczo i daleko od siebie. Około 85 sekund.
 1. **Las** (pierwsza wersja): drzewa, kłody, gałęzie, skocznie, owce. Około 90 sekund.
+1a. **Swobodna jazda** (gotowa): własna trasa bez Yeti i przeszkód, skocznie, rury i triki.
 2. **Wioska:** skoki po dachach, góral na skuterze.
 3. **Lodowiec:** szczeliny, zamieć, lawina.
 
-**Finał** (gotowy): Yeti dogania gracza, ale chce tylko, żeby się podzielił. Osobna scenka dla mety i dla złapania, obie można pominąć. Później: odblokowuje się jazda bez końca jako Yeti.
+**Finał** (gotowy): na mecie Yeti daje za wygraną kilka metrów przed graczem, a chciał tylko przynieść żurawinę. Gdy złapie, chce się podzielić. Osobna scenka dla mety i dla złapania, obie można pominąć. Później: odblokowuje się jazda bez końca jako Yeti.
 
 **Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
 

@@ -11,7 +11,7 @@ export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { 
   const hard = ahead.filter((o) => o.kind === 'tree' || o.kind === 'rock' || o.kind === 'sheep');
   const near = hard.filter((o) => o.d < (hard[0]?.d ?? 0) + 6);
   let best = 1e9;
-  for (let x = -8; x <= 8; x += 0.5) {
+  for (let x = -10; x <= 10; x += 0.5) {
     const clear = near.reduce((a, o) => Math.min(a, Math.abs(x - (o.x + o.v * (o.d - s.d) / s.speed))), 9);
     const treat = ahead.find((o) => o.kind === 'cheese' || o.kind === 'ramp' || o.kind === 'rail');
     const cost = (clear < 2 ? (2 - clear) * 100 : 0) + Math.abs(x - s.x) + (treat ? Math.abs(x - treat.x) * 0.8 : Math.abs(x) * 0.2);

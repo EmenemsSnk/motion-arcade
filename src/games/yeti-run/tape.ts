@@ -54,7 +54,7 @@ export const SHORTEST = 10, LONGEST = 20;
 const length = (l: Segment[]) => l.reduce((s, k) => s + k.to - k.from, 0);
 
 /** The best moments in the order they happened: the chase, the best trick, a fall and the last scene. 10 to 20 seconds. */
-export function highlights(log: Logged[], end: number, over: 'finish' | 'caught'): Segment[] {
+export function highlights(log: Logged[], end: number, over: 'finish' | 'caught', free = false): Segment[] {
   const list: Segment[] = [];
   /** Adds a stretch unless it runs into one that is already in. */
   const add = (kind: Kind, from: number, to: number) => {
@@ -63,7 +63,7 @@ export function highlights(log: Logged[], end: number, over: 'finish' | 'caught'
     list.push({ kind, from, to }); return true;
   };
   // The last scene is always the same length, so it comes first. The pause in the middle is cut out.
-  const finale: Segment[] = over === 'finish' ? [{ kind: 'finale', from: end + 0.5, to: end + 3.1 }, { kind: 'finale', from: end + 4.5, to: end + 7.4 }] : [{ kind: 'finale', from: Math.max(0, end - 0.8), to: end + 2.9 }, { kind: 'finale', from: end + 4.3, to: end + 6.9 }];
+  const finale: Segment[] = free ? [{ kind: 'finale', from: end + 0.3, to: end + 3.1 }] : over === 'finish' ? [{ kind: 'finale', from: end + 0.5, to: end + 3.1 }, { kind: 'finale', from: end + 4.5, to: end + 7.4 }] : [{ kind: 'finale', from: Math.max(0, end - 0.8), to: end + 2.9 }, { kind: 'finale', from: end + 4.3, to: end + 6.9 }];
   if (over === 'caught') end = Math.max(0, end - 1);
 
   const chases = log.flatMap(({ t, e }, i) => {

@@ -8,10 +8,13 @@ export type SimEvent =
   | { type: 'crash'; by: Item['kind'] }
   | { type: 'trick'; name: Trick; points: number }
   | { type: 'rail' }
+  /** The board caught on a log or the head on a branch: a moment later it is a crash, unless the move still comes. */
+  | { type: 'trip' }
   | { type: 'railed'; points: number }
   | { type: 'chase' | 'chase-end'; clean: boolean }
   /** The Yeti draws back to strike / the rider got away / the paw landed. */
-  | { type: 'warn' | 'swiped'; side: Side }
+  | { type: 'warn'; side: Side }
+  | { type: 'swiped'; side: Side; lost: number }
   | { type: 'dodge'; side: Side; points: number };
 
 /** Where a blow comes from: the left, the right, or over the top. */
@@ -60,6 +63,8 @@ export class Sim {
   air = false;
   crouch = 0; lean = 0;
   gap: number;
+  /** Points from the best single jump, and rails ridden. */
+  bestAir = 0; rails = 0; private airPoints = 0;
   cheese = 0; score = 0; tricks = 0; crashes = 0;
   crashT = 0; safeT = 0; boostT = 0; yetiEatT = 0;
   /** Counts down while the rider tumbles into the valley. */
@@ -87,6 +92,8 @@ export class Sim {
   private wasClose = false;
   private from = 0;
   private late: { o: Item; t: number } | null = null;
+  /** What the rider is stuck on right now. */
+  get stuck() { return this.late?.o.kind ?? null; }
 
   constructor(seed = 7, readonly route = ROUTES.forest) { this.items = buildCourse(seed, route); this.gap = route.shape.gap; this.rnd = mulberry(seed * 31 + 5); }
 
@@ -120,6 +127,8 @@ export class Sim {
     const rate = down ? 5 : target > this.speed ? (this.safeT > 0 ? 2.2 : 1.1) : 0.7;
     this.speed += (target - this.speed) * Math.min(1, rate * dt);
     this.d += this.speed * dt;
+    // Nobody rides through a log while the game waits to see if the jump was only late.
+    if (this.late) this.d = Math.min(this.d, this.late.o.d + 0.25);
 
     // Steering, with a little push to the outside of bends
     const grip = this.air ? 2.6 : 13;
@@ -155,6 +164,7 @@ export class Sim {
 
     this.collide(dt);
 
+    if (this.route.shape.free) { if (this.d >= this.route.length) this.end('finish'); return; }
     if (this.chase || this.chaseStarts()) this.runChase(dt, c); else this.yetiRuns(dt, base);
 
     if (this.gap <= 1.5) { this.gap = 1.5; this.end('caught'); }
@@ -236,9 +246,10 @@ export class Sim {
       this.events.push({ type: 'dodge', side: k.side, points });
     } else {
       // Costs lead, never the run.
+      const had = k.lead;
       k.hit++; this.swipes++; k.lead = Math.max(MIN_LEAD, k.lead - SWIPE_COST); this.stunT = 0.8; this.speed = Math.max(10, this.speed - 4); this.boostT = 0; this.combo = 0;
       if (!this.air) this.vx = -k.side * 3;
-      this.events.push({ type: 'swiped', side: k.side });
+      this.events.push({ type: 'swiped', side: k.side, lost: Math.round(had - k.lead) });
     }
   }
 
@@ -278,7 +289,7 @@ export class Sim {
 
   private end(how: 'finish' | 'caught') { this.over = how; this.events.push({ type: how }); }
 
-  private launch(v: number) { this.air = true; this.rail = null; this.vh = v; this.bigAir = v > 8; this.grabbed = false; this.tuckT = 0; this.h = Math.max(this.h, 0.01); this.combo = 0; }
+  private launch(v: number) { this.air = true; this.rail = null; this.vh = v; this.bigAir = v > 8; this.grabbed = false; this.tuckT = 0; this.h = Math.max(this.h, 0.01); this.combo = this.airPoints = 0; }
 
   private land() {
     this.h = 0; this.vh = 0; this.air = false; this.trick = null;
@@ -293,7 +304,7 @@ export class Sim {
     if (!end && this.offT < 0.25) return;
     const points = Math.round(Math.min(1, (this.d - r.d) / RAIL) * 15) * 10;
     this.score += points; this.events.push({ type: 'railed', points });
-    this.launch(end ? 5.4 : 2);
+    this.rails++; this.launch(end ? 5.4 : 2);
   }
 
   private timeLeft() { return (this.vh + Math.sqrt(this.vh * this.vh + 2 * GRAVITY * Math.max(0, this.h))) / GRAVITY; }
@@ -309,7 +320,7 @@ export class Sim {
         this.combo++; this.tricks++;
         if (k.name === 'half') this.backwards = !this.backwards;
         const points = PRIZE[k.name] * this.combo;
-        this.score += points; this.boostT = 1.6;
+        this.score += points; this.boostT = 1.6; this.airPoints += points; this.bestAir = Math.max(this.bestAir, this.airPoints);
         this.events.push({ type: 'trick', name: this.trick.name, points });
         this.trick = null;
       }
@@ -329,7 +340,7 @@ export class Sim {
 
   private throwCheese(dt: number, c: Controls) {
     this.armHold = c.oneArmUp || c.armsUp ? this.armHold + dt : 0;
-    if (this.armHold > 0.25 && this.cheese >= THROW_COST && this.throwCd === 0 && this.crashT === 0) {
+    if (this.armHold > 0.25 && !this.route.shape.free && this.cheese >= THROW_COST && this.throwCd === 0 && this.crashT === 0) {
       this.cheese -= THROW_COST; this.throwCd = 2.5; this.yetiEatT = 1.3;
       this.events.push({ type: 'throw' });
     }
@@ -347,7 +358,7 @@ export class Sim {
       if (o.d > this.d + 90) break;
       if (o.kind === 'sheep' && o.d - this.d < 80) {
         o.x += o.v * dt;
-        if (Math.abs(o.x) > 7) o.v = -Math.sign(o.x) * Math.abs(o.v);
+        if (Math.abs(o.x) > HALF_WIDTH - 1.5) o.v = -Math.sign(o.x) * Math.abs(o.v);
       }
       if (o.passed) continue;
       const dd = this.d - o.d, dx = Math.abs(this.x - o.x);
@@ -361,7 +372,7 @@ export class Sim {
       o.passed = true;
       if (o.kind === 'ramp') {
         if (dx < 1.9 && this.h < 0.6 && this.crashT === 0) {
-          this.launch(this.jumpAgo < 0.4 ? 11 : 9.6); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
+          this.launch((this.jumpAgo < 0.4 ? 11 : 9.6) + (this.route.shape.free ? 1.6 : 0)); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
         }
         continue;
       }
@@ -376,7 +387,7 @@ export class Sim {
         : o.kind === 'sheep' ? dx < 1.15 && this.h < 1.1
         : o.kind === 'rock' ? dx < 1.35 && this.h < 1.1
         : dx < 1.05 && this.h < 3.5;
-      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) this.late = { o, t: this.route.shape.mercy };
+      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) { this.late = { o, t: this.route.shape.mercy }; this.events.push({ type: 'trip' }); }
       else if (hit && this.safeT === 0) this.crash(o);
       else if (!hit && dx < 2 && (o.kind === 'tree' || o.kind === 'rock') && this.crashT === 0) {
         this.score += 50; this.events.push({ type: 'near' });

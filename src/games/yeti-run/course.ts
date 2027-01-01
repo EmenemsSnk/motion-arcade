@@ -11,8 +11,8 @@ export interface Item {
   hit?: boolean; passed?: boolean;
 }
 
-export const HALF_WIDTH = 8.5;
-const LANE = 3.2;
+export const HALF_WIDTH = 11;
+const LANE = 4.1;
 /** Length of a slide rail and its height above the snow. */
 export const RAIL = 17, RAIL_H = 0.95;
 
@@ -31,7 +31,7 @@ interface Cliff { from: number; to: number; side: -1 | 1 }
 /** A stretch without obstacles where the Yeti catches up and lashes out. */
 interface ChaseZone { from: number; to: number; attacks: number }
 interface Shape {
-  id: 'forest' | 'meadow'; length: number;
+  id: 'forest' | 'meadow' | 'park'; length: number;
   /** Metres down per metre along, and how wide the bends swing. */
   pitch: number; bend: number;
   /** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
@@ -44,6 +44,8 @@ interface Shape {
   mercy: number;
   /** Metres between obstacles at the top, and how much closer they get. */
   space: number; tighten: number;
+  /** No Yeti and nothing to hit: kickers, rails and tricks. */
+  free?: boolean;
   /** Chances of each obstacle, adding up to 1. */
   mix: [pick: string, chance: number][];
   /** Trees beside the piste per 40 m. */
@@ -74,7 +76,7 @@ export class Route {
 
 export const ROUTES = {
   forest: new Route({
-    id: 'forest', length: 1900, pitch: 0.24, bend: 1, speed: 18.5, gain: 3.5, yeti: 0.9, gap: 30, mercy: 0.2, space: 34, tighten: 13, trees: 52,
+    id: 'forest', length: 1900, pitch: 0.24, bend: 1, speed: 18.5, gain: 3.5, yeti: 0.9, gap: 30, mercy: 0.2, space: 32, tighten: 14, trees: 52,
     cliffs: [{ from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 }],
     chases: [{ from: 664, to: 818, attacks: 2 }, { from: 1252, to: 1410, attacks: 2 }, { from: 1604, to: 1780, attacks: 3 }], warn: 1.25,
     mix: [['trees', 0.42], ['log', 0.13], ['arch', 0.13], ['ramp', 0.1], ['rail', 0.12], ['sheep', 0.1]],
@@ -84,6 +86,11 @@ export const ROUTES = {
     id: 'meadow', length: 1300, pitch: 0.18, bend: 0.6, speed: 14.5, gain: 1.5, yeti: 0.4, gap: 36, mercy: 0.3, space: 50, tighten: 6, trees: 20,
     cliffs: [], chases: [{ from: 480, to: 612, attacks: 2 }, { from: 780, to: 912, attacks: 2 }, { from: 1080, to: 1215, attacks: 2 }], warn: 1.75,
     mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
+  }),
+  /** Free ride: a snow park. */
+  park: new Route({
+    id: 'park', free: true, length: 1700, pitch: 0.21, bend: 1.25, speed: 16.5, gain: 2, yeti: 0, gap: 99, mercy: 0.3, space: 0, tighten: 0, trees: 34,
+    cliffs: [], chases: [], warn: 9, mix: [],
   }),
 };
 
@@ -100,6 +107,23 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
     add('ramp', d, lane(l));
     for (let i = 0; i < 6; i++) { const t = (i + 1) / 7; add('cheese', d + 5 + t * 26, lane(l), 0.6 + 12 * t * (1 - t)); }
   };
+
+  if (shape.free) {
+    // Always a choice: a kicker on one side, a rail on the other, now and then a big one in the middle or two kickers in a row.
+    const arc = (d: number, l: number) => { add('ramp', d, lane(l)); for (let i = 0; i < 7; i++) { const t = (i + 1) / 8; add('cheese', d + 2 + t * 28, lane(l), 0.5 + 19 * t * (1 - t)); } };
+    const slide = (d: number, l: number) => { add('rail', d, lane(l)); for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(l), RAIL_H); };
+    line(30, 2, 1, 6);
+    for (let d = 90, n = 0; d < LENGTH - 110; n++) {
+      const left = rnd() < 0.5 ? 1 : 3, kind = n % 4;
+      if (kind === 0) { arc(d, left); slide(d + 6, 4 - left); d += 74; }
+      else if (kind === 1) { slide(d, 2); slide(d + 34, left); d += 88; }
+      else if (kind === 2) { arc(d, 2); d += 62; }
+      else { arc(d, left); arc(d + 62, 4 - left); d += 124; }
+      line(d - 22, 2, Math.floor(rnd() * 5), 5);
+    }
+    line(LENGTH - 50, 2, 2, 12);
+    return items.sort((a, b) => a.d - b.d);
+  }
 
   // Lesson: one move at a time.
   line(55, 2, 0); line(95, 0, 4, 9);

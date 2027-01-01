@@ -78,6 +78,7 @@ body:is([data-state=play], [data-state=resume], [data-state=pause]) #hud { visib
 body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 .mirror { position: absolute; top: var(--t); left: 50%; translate: -50%; width: min(44vw, 72vh, 400px); text-align: center; }
 #mirror { aspect-ratio: 2.7; border: 5px solid var(--ink); border-radius: 8px; }
+#hud.free .mirror, #hud.free #ammo { visibility: hidden; }
 #hud.chase #mirror { visibility: hidden; } #hud.chase .mirror { translate: -50% calc(-1 * min(44vw, 72vh, 400px) / 2.7); }
 .mirror { transition: translate .25s; }
 #gap { display: inline-block; margin-top: -5px; padding: .1em .8em .15em; background: var(--ink); border-radius: 0 0 8px 8px; text-shadow: none; font-weight: 700; font-size: calc(var(--u) * 1.15); font-variant-numeric: tabular-nums; }

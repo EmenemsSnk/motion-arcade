@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { boardTexture, spruceTexture } from '../../engine/textures';
 import type { Arm } from '../../engine/motion';
-import { RAIL, RAIL_H, mulberry } from './course';
+import { HALF_WIDTH, RAIL, RAIL_H, mulberry } from './course';
 
 type G = THREE.BufferGeometry;
 export const flat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -117,20 +117,20 @@ export function makeRock() {
 }
 
 export function makeLog() {
-  const parts = [tint(at(cyl(0.42, 0.48, 20, 8), 0, 0.4, 0, 0, 0, Math.PI / 2), WOOD, 0.25, 4)];
-  for (let i = -4; i <= 4; i++) parts.push(tint(at(box(1.7, 0.16, 0.6), i * 2.1, 0.86, 0), SNOW));
-  for (const s of [-1, 1]) parts.push(tint(at(cyl(0.3, 0.3, 0.05, 8), s * 10.02, 0.4, 0, 0, 0, Math.PI / 2), 0xd8a56e));
-  for (const x of [-6, -1.5, 3, 7]) parts.push(tint(at(cyl(0.05, 0.12, 0.8, 4), x, 0.9, 0.2, 0.7, 0, 0.3), WOOD));
+  const parts = [tint(at(cyl(0.42, 0.48, HALF_WIDTH * 2 + 3, 8), 0, 0.4, 0, 0, 0, Math.PI / 2), WOOD, 0.25, 4)];
+  for (let i = -4; i <= 4; i++) parts.push(tint(at(box(2.1, 0.16, 0.6), i * 2.6, 0.86, 0), SNOW));
+  for (const s of [-1, 1]) parts.push(tint(at(cyl(0.3, 0.3, 0.05, 8), s * (HALF_WIDTH + 1.52), 0.4, 0, 0, 0, Math.PI / 2), 0xd8a56e));
+  for (const x of [-8, -1.5, 4, 9]) parts.push(tint(at(cyl(0.05, 0.12, 0.8, 4), x, 0.9, 0.2, 0.7, 0, 0.3), WOOD));
   return mesh(parts);
 }
 
 export function makeArch() {
-  const parts = [tint(at(cyl(0.34, 0.42, 21, 7), 0, 2.2, 0, 0, 0, Math.PI / 2 - 0.02), WOOD, 0.25, 4)];
-  for (const s of [-1, 1]) parts.push(tint(at(cyl(0.4, 0.55, 4.4, 7), s * 9.6, 1.6, 0), WOOD, 0.2, 2));
+  const parts = [tint(at(cyl(0.34, 0.42, HALF_WIDTH * 2 + 4, 7), 0, 2.2, 0, 0, 0, Math.PI / 2 - 0.02), WOOD, 0.25, 4)];
+  for (const s of [-1, 1]) parts.push(tint(at(cyl(0.4, 0.55, 4.4, 7), s * (HALF_WIDTH + 1.1), 1.6, 0), WOOD, 0.2, 2));
   for (let i = -4; i <= 4; i++) {
-    parts.push(tint(at(box(1.6, 0.18, 0.66), i * 2.1, 2.58, 0), SNOW));
+    parts.push(tint(at(box(2, 0.18, 0.66), i * 2.6, 2.58, 0), SNOW));
     // Red pennants mark the height you have to duck under.
-    parts.push(tint(at(new THREE.ConeGeometry(0.42, 0.75, 3), i * 1.95, 1.62, 0.1, Math.PI, 0, 0), i % 2 ? 0xe23d3d : 0xffd257));
+    parts.push(tint(at(new THREE.ConeGeometry(0.42, 0.75, 3), i * 2.5, 1.62, 0.1, Math.PI, 0, 0), i % 2 ? 0xe23d3d : 0xffd257));
   }
   return mesh(parts);
 }
@@ -451,7 +451,7 @@ export function makeHut() {
 export function makeFinish() {
   const g = new THREE.Group();
   g.add(mesh([-1, 1].flatMap((s) => [
-    tint(at(cyl(0.35, 0.45, 7.5, 7), s * 9, 3.2, 0), WOOD, 0.2), tint(at(ico(0.8), s * 9, 7.1, 0).scale(1, 1, 1), SNOW)])));
+    tint(at(cyl(0.35, 0.45, 7.5, 7), s * (HALF_WIDTH + 0.6), 3.2, 0), WOOD, 0.2), tint(at(ico(0.8), s * (HALF_WIDTH + 0.6), 7.1, 0).scale(1, 1, 1), SNOW)])));
   const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
   const x = c.getContext('2d')!;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -462,7 +462,7 @@ export function makeFinish() {
   for (let i = 0; i < 16; i++) for (const s of [0, 1]) if ((i + s) % 2) { x.fillRect(i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); x.fillRect(1008 - i % 8 * 16, s * 16 + (i > 7 ? 64 : 0), 16, 16); }
   tex.needsUpdate = true;
   });
-  const b = new THREE.Mesh(new THREE.PlaneGeometry(18, 2.25), new THREE.MeshBasicMaterial({ map: tex }));
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(HALF_WIDTH * 2 + 1.2, 2.8), new THREE.MeshBasicMaterial({ map: tex }));
   b.position.y = 5.6;
   const back = b.clone(); back.rotation.y = Math.PI; g.add(b, back);
   return g;

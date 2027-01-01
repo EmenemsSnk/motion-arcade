@@ -8,7 +8,7 @@ import { bot, none } from '../src/games/yeti-run/bot';
 const q = new URLSearchParams(location.search), num = (k: string, v: number) => Number(q.get(k) ?? v);
 const stage = new Stage(document.querySelector('#c')!, 1);
 const v = new YetiView(stage, document.querySelector('#m')!);
-const sim = new Sim(num('seed', 7), ROUTES[q.get('route') === 'meadow' ? 'meadow' : 'forest']), st = { jumps: 0 }, m = idleMotion();
+const sim = new Sim(num('seed', 7), ROUTES[(q.get('route') ?? 'forest') as keyof typeof ROUTES]), st = { jumps: 0 }, m = idleMotion();
 v.reset(sim); v.shot = (q.get('shot') as Shot) ?? 'ride'; v.intro = num('intro', 0);
 const real = stage.renderer.render.bind(stage.renderer);
 let draw = false;
@@ -18,7 +18,7 @@ const until: Record<string, () => boolean> = {
   strike: () => sim.chase?.phase === 'strike' && sim.chase.t > num('at', 0.15) && (!q.has('side') || sim.chase.side === num('side', 0)), stun: () => sim.stunT > 0 && sim.stunT < 0.6, exit: () => sim.chase?.phase === 'exit' && sim.chase.t > num('at', 0.4),
   fall: () => sim.fallT > 0 && sim.fallT < num('at', 0.9),
   rail: () => !!sim.rail, railnear: () => sim.items.some((o) => o.kind === 'rail' && o.d > sim.d && o.d < sim.d + 13), grab: () => sim.trick?.name === 'grab' && sim.trick.p > 0.4, half: () => sim.trick?.name === 'half' && sim.trick.p > num('p', 0.5),
-  carve: () => Math.abs(sim.lean) > 0.75 && !sim.air && sim.crashT <= 0, air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
+  trip: () => !!sim.stuck, carve: () => Math.abs(sim.lean) > 0.75 && !sim.air && sim.crashT <= 0, air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
   eat: () => sim.yetiEatT > 0 && sim.yetiEatT < 0.8, close: () => sim.gap < num('gap', 9), over: () => sim.over !== null,
 };
 const stop = until[q.get('until') ?? ''] ?? (() => true);

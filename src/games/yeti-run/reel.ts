@@ -44,7 +44,7 @@ export class Reel {
 
   constructor(private stage: Stage, private view: YetiView, private audio: Audio, private tape: Tape, shape: Shape, private hooks: Hooks, private onDone: (clip: Blob | null) => void) {
     const { log, sim, end } = tape.log();
-    this.end = end; this.score = sim.total; this.cuts = highlights(log, end, sim.over ?? 'caught'); this.total = this.cuts.reduce((s, c) => s + c.to - c.from, 0);
+    this.end = end; this.score = sim.total; this.cuts = highlights(log, end, sim.over ?? 'caught', sim.route.shape.free); this.total = this.cuts.reduce((s, c) => s + c.to - c.from, 0);
     this.sim = tape.sim();
     const [a, b] = stage.light ? [960, 540] : [1280, 720];
     [this.canvas.width, this.canvas.height] = shape === 'wide' ? [a, b] : [b, a];
@@ -123,7 +123,7 @@ export class Reel {
     if (!card) say(num(sim.total), W - 4 * u, 11 * u, 9, CHEESE, 'right');
     // Anyone who sees only the first seconds should know what this is.
     const hook = this.shown < 2.6, tall = H > W;
-    if (hook) { const k = Math.min(1, this.shown * 6) * Math.min(1, (2.6 - this.shown) * 5); x.globalAlpha = k; wrap(L('Uciekam przed Yeti. Steruję własnym ciałem!', 'Running from a Yeti. My body is the controller!'), 7.5, W - 10 * u).forEach((l, i) => say(l, W / 2, (tall ? 30 : 25) * u + i * 8.6 * u, 7.5, '#fff', 'center')); x.globalAlpha = 1; }
+    if (hook) { const k = Math.min(1, this.shown * 6) * Math.min(1, (2.6 - this.shown) * 5); x.globalAlpha = k; wrap(sim.route.shape.free ? L('Steruję własnym ciałem!', 'My body is the controller!') : L('Uciekam przed Yeti. Steruję własnym ciałem!', 'Running from a Yeti. My body is the controller!'), 7.5, W - 10 * u).forEach((l, i) => say(l, W / 2, (tall ? 30 : 25) * u + i * 8.6 * u, 7.5, '#fff', 'center')); x.globalAlpha = 1; }
     if (this.label && !card) {
       const age = this.shown - this.label.t;
       if (age < 1.2) { x.globalAlpha = Math.min(1, age * 9, (1.2 - age) * 4); say(this.label.text, W / 2, H * (tall ? 0.72 : 0.84) - age * 3 * u, this.label.cls === 'gold' ? 9.5 : 8, this.label.cls === 'bad' ? '#ffb3a8' : this.label.cls ? CHEESE : '#fff', 'center'); x.globalAlpha = 1; }

@@ -81,6 +81,8 @@ export class Audio {
   jump() { this.tone('sine', 220, 520, 0.22, 0.2); this.hiss(1500, 0.2, 0.18); }
   land() { this.tone('sine', 120, 45, 0.18, 0.4); this.hiss(900, 0.25, 0.3); }
   crash() { this.tone('square', 150, 40, 0.3, 0.25); this.hiss(500, 0.55, 0.6); }
+  /** The Yeti goes through a tree, or through ice. */
+  smash(vol: number, ice: boolean) { this.tone('square', ice ? 260 : 130, 38, 0.22, 0.28 * vol); this.hiss(ice ? 3800 : 900, 0.3, 0.6 * vol); this.hiss(ice ? 5200 : 2100, 0.1, 0.5 * vol); this.hiss(400, 0.6, 0.35 * vol, (this.ctx?.currentTime ?? 0) + 0.08); }
   near() { this.hiss(2200, 0.22, 0.25); }
   trick() { [0, 4, 7, 12].forEach((s, i) => this.tone('triangle', 520 * 2 ** (s / 12), 520 * 2 ** (s / 12), 0.2, 0.18, (this.ctx?.currentTime ?? 0) + i * 0.06)); }
   throwIt() { this.hiss(1200, 0.18, 0.25); this.tone('sine', 700, 260, 0.3, 0.15); }

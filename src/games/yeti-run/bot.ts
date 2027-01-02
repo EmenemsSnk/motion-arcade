@@ -1,4 +1,5 @@
 /** Plays Yeti Run by itself: used by the tests, by dev/view.html and by the ?auto test entries. */
+import { KICKER, KICKER_W, RAIL, kickerSize } from './course';
 import type { Controls, Sim } from './sim';
 
 export const none: Controls = { lean: 0, crouch: 0, jumps: 0, hops: 0, turn: 0, turns: 0, turnDir: 1, armsUp: false, armsWide: false, oneArmUp: false };
@@ -17,10 +18,16 @@ export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { 
     const cost = (clear < 2 ? (2 - clear) * 100 : 0) + Math.abs(x - s.x) + (treat ? Math.abs(x - treat.x) * 0.8 : Math.abs(x) * 0.2);
     if (cost < best) { best = cost; goal = x; }
   }
+  // Rails and the walls of kickers are ridden round, not into.
+  for (const o of s.items) {
+    const half = o.kind === 'rail' ? 1.5 : o.kind === 'ramp' ? KICKER_W * kickerSize(o) + 0.3 : 0, from = o.kind === 'rail' ? o.d + 0.2 : o.d - KICKER * kickerSize(o) * 0.5;
+    if (!half || s.rail || s.d > (o.kind === 'rail' ? o.d + RAIL : o.d) || s.d < from - 1 || (o.kind === 'ramp' && Math.abs(s.x - o.x) < half - 0.3)) continue;
+    const side = Math.sign(s.x - o.x) || 1; if ((goal - o.x) * side < half) goal = o.x + side * half;
+  }
   c.lean = Math.max(-1, Math.min(1, (goal - s.x) * 0.5));
   for (const o of ahead) {
     const eta = (o.d - s.d) / s.speed;
-    if (o.kind === 'log' && eta < 0.42 && state.armed !== o) { state.armed = o; c.jumps = ++state.jumps; }
+    if ((o.kind === 'log' || o.kind === 'crack') && eta < 0.42 && state.armed !== o) { state.armed = o; c.jumps = ++state.jumps; }
     if (o.kind === 'arch' && eta < 0.5) c.crouch = 1;
   }
   const k = s.chase;

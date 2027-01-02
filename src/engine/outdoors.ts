@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { snowTextures } from './textures';
 import { SNOW_RELIEF } from './nature';
 
-export interface Weather { sun: THREE.Vector3; fog: number; zenith: number; horizon: number; glow: number; light: number; power: number; above: number; below: number; fill: number; night: boolean; /** The valley ahead lies open, full of cloud. */ sea?: boolean; /** Light from behind the camera, for faces turned away from the sun. */ front?: number; /** Where the key light hangs, if not in the usual place. */ lamp?: THREE.Vector3 }
+export interface Weather { sun: THREE.Vector3; fog: number; zenith: number; horizon: number; glow: number; light: number; power: number; above: number; below: number; fill: number; night: boolean; /** The valley ahead lies open, full of cloud. */ sea?: boolean; /** Northern lights and stars. */ aurora?: boolean; /** How much light the peaks get. */ dim?: THREE.Vector3; /** Light from behind the camera, for faces turned away from the sun. */ front?: number; /** Where the key light hangs, if not in the usual place. */ lamp?: THREE.Vector3 }
 export const DAY: Weather = {
   sun: new THREE.Vector3(-0.42, 0.24, -0.9).normalize(), fog: 0xc4d9ee, zenith: 0x0d3f8f, horizon: 0xa9cdec, glow: 0xfff0cf,
   light: 0xfff0da, power: 3.5, above: 0xa9c8ff, below: 0xdfe9fa, fill: 1.35, night: false,
@@ -17,6 +17,11 @@ export const MORNING: Weather = {
 export const DUSK: Weather = {
   sun: new THREE.Vector3(-0.3, 0.13, -0.94).normalize(), fog: 0xc3a3c4, zenith: 0x2b3f94, horizon: 0xf3ab94, glow: 0xffb066,
   light: 0xffd2a8, power: 3.2, above: 0xa6abf2, below: 0xdcd6f0, fill: 1.35, night: false,
+};
+/** The glacier: the sun has gone, the snow still glows blue and pink, and the northern lights are out. */
+export const AURORA: Weather = {
+  sun: new THREE.Vector3(-0.34, 0.05, -0.94).normalize(), fog: 0x8296c8, zenith: 0x0b1b4d, horizon: 0x8d9bd0, glow: 0xffb29a, front: 0.7,
+  light: 0xd3dcff, power: 2.3, above: 0x7fa6ff, below: 0xa9b4e6, fill: 1.5, night: false, aurora: true, dim: new THREE.Vector3(0.36, 0.44, 0.7), lamp: new THREE.Vector3(-22, 30, -34),
 };
 /** Floodlit: the sun is only a moon, and the light comes from the lamps. */
 export const NIGHT: Weather = {
@@ -61,7 +66,7 @@ function mountains(w: Weather) {
     side: THREE.DoubleSide, depthWrite: false, fog: false, transparent: true,
     uniforms: {
       sun: { value: new THREE.Vector3(w.sun.x, 0.62, w.sun.z * 0.35).normalize() }, real: { value: w.sun }, haze: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, sea: { value: w.sea ? 1 : 0 },
-      dim: { value: w.night ? new THREE.Vector3(0.045, 0.075, 0.15) : new THREE.Vector3(1, 1, 1) },
+      dim: { value: w.dim ? w.dim : w.night ? new THREE.Vector3(0.045, 0.075, 0.15) : new THREE.Vector3(1, 1, 1) },
     },
     vertexShader: 'varying vec3 p, n; void main(){ p = position; n = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `varying vec3 p, n; uniform vec3 sun, real, haze, glow, dim; uniform float sea; ${NOISE}
@@ -103,9 +108,9 @@ function sky(w: Weather) {
   const g = new THREE.Group();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, mist: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 }, sea: { value: w.sea ? 1 : 0 } },
+    uniforms: { sun: { value: w.sun }, up: { value: new THREE.Color(w.zenith) }, low: { value: new THREE.Color(w.horizon) }, mist: { value: new THREE.Color(w.fog) }, glow: { value: new THREE.Color(w.glow) }, night: { value: w.night ? 1 : 0 }, sea: { value: w.sea ? 1 : 0 }, polar: { value: w.aurora ? 1 : 0 } },
     vertexShader: 'varying vec3 v; void main(){ v = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow, mist; uniform float night, sea; ${NOISE}
+    fragmentShader: `varying vec3 v; uniform vec3 sun, up, low, glow, mist; uniform float night, sea, polar; ${NOISE}
       float peaks(float a, float f) { float r = 1. - abs(noise(vec2(a * f, f)) * 2. - 1.), q = 1. - abs(noise(vec2(a * f * 2.7 + 5., f)) * 2. - 1.); return r * r * .7 + q * q * .22 + noise(vec2(a * f * 9., 2.)) * .08; }
       void main() {
         vec3 n = normalize(v); float h = max(n.y, 0.), s = max(dot(n, sun), 0.);
@@ -131,9 +136,18 @@ function sky(w: Weather) {
         float cloud = smoothstep(.52, .8, fbm(q * mix(vec2(1.3, 2.4), vec2(1.1, 3.6), sea) + 4.)) * mix(1., .55, sea) * smoothstep(.02, .16, h) * (1. - smoothstep(.45, .9, h));
         c = mix(c, night > .5 ? vec3(.05, .07, .13) : vec3(.97, .98, 1.), cloud * .7);
         vec2 star = floor(n.xz / (n.y + .6) * 170.);
-        c += night * step(.9965, hash(star)) * smoothstep(.05, .3, h) * (1. - cloud) * .8;
+        if (polar > .5) {
+          // Curtains of light: folded sheets, sharp below, fading upwards in rays.
+          for (int i = 0; i < 3; i++) {
+            float k = float(i); vec2 g = n.xz / (n.y + .16) * (.55 + k * .22);
+            float wave = g.y + 1.15 + k * .75 + (noise(vec2(g.x * 1.1 + k * 7., 2.)) - .5) * 1.6 + (noise(vec2(g.x * 3.7, k)) - .5) * .5;
+            float ray = .55 + .45 * noise(vec2(g.x * 34. + k * 5., 1.)) , sheet = smoothstep(-.015, .05, wave) * exp(-max(wave, 0.) * 1.9);
+            c += mix(vec3(.10, .95, .52), vec3(.55, .22, .9), smoothstep(.05, .75, wave + k * .08)) * sheet * ray * (1.15 - k * .25) * smoothstep(.05, .2, h) * (.45 + .75 * noise(g * .8 + k * 3.));
+          }
+        }
+        c += max(night, polar * .8) * step(.9965, hash(star)) * smoothstep(.05, .3, h) * (1. - cloud) * .8;
         c += glow * (pow(s, 10.) * mix(.22, .16, sea) + pow(s, 90.) * mix(.5, .3, sea) + sea * (pow(s, 4.) * .07 + pow(s, 400.) * .5)) * (1. - night * .75);
-        c = mix(c, vec3(1.15, 1.12, 1.02), smoothstep(night > .5 ? .9992 : .9982, night > .5 ? .9995 : .9996, s));
+        if (polar < .5) c = mix(c, vec3(1.15, 1.12, 1.02), smoothstep(night > .5 ? .9992 : .9982, night > .5 ? .9995 : .9996, s));
         gl_FragColor = vec4(c, 1.); ${OUT} }`,
   }));
   dome.renderOrder = -10; dome.frustumCulled = false;
@@ -154,19 +168,23 @@ export function lights(w: Weather, reach: number) {
  * Snow: soft drifts beside the run, ridden flat on it, blue in the shade, and glittering when looked at against the sun.
  * The `side` attribute is metres from the centre line. At night only `lit` metres around x = 0 are under the lamps.
  */
-export function snowMaterial(half: number, lit = 0, w: Weather = DAY) {
+export function snowMaterial(half: number, lit = 0, w: Weather = DAY, ice = false) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true }), { powder, piste } = snowTextures(), real = SNOW_RELIEF();
-  m.customProgramCacheKey = () => `snow ${half} ${lit}`; // the numbers are written into the shader
+  m.customProgramCacheKey = () => `snow ${half} ${lit} ${ice}`; // the numbers are written into the shader
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { powder: { value: powder }, piste: { value: piste }, real: { value: real }, toSun: { value: w.sun }, sunGlow: { value: new THREE.Color(w.glow).multiplyScalar(w.night ? 0.25 : 1) } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float side; varying float vSide; varying vec3 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSide = side; vAt = (modelMatrix * vec4(position, 1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste, real; uniform vec3 toSun, sunGlow; vec3 relief; float on;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide; varying vec3 vAt; uniform sampler2D powder, piste, real; uniform vec3 toSun, sunGlow; vec3 relief; float on, bare = 0.;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float far = length(vViewPosition); on = 1. - smoothstep(${(half - 1.6).toFixed(1)}, ${(half + 0.9).toFixed(1)}, abs(vSide));
         // Two scales turned against each other, so the eye finds no repeat.
         vec3 big = texture2D(powder, mat2(.83, -.56, .56, .83) * vAt.xz / 37.).xyz;
         relief = mix(texture2D(powder, vAt.xz / 10.).xyz * .62 + big * .38, texture2D(piste, vec2(vSide / 13., vAt.z / 17.) + (big.xy - .5) * .05).xyz * .68 + big * .32, on);
+        ${ice ? `// The wind has swept the glacier bare in places: blue ice with white cracks.
+        float worn = texture2D(powder, vAt.xz / 83.).z * .6 + texture2D(powder, vAt.zx / 31.).z * .4; bare = smoothstep(.515, .56, worn) * (.35 + .65 * on);
+        vec2 vein = texture2D(powder, vAt.xz / 5.).xy - .5; float crackle = smoothstep(.035, .0, abs(vein.x)) * .5 + smoothstep(.02, .0, abs(vein.y)) * .35;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.25, .44, .58), vec3(.72, .84, .92), crackle + big.z * .4), bare * .75);` : ''}
         diffuseColor.rgb *= .84 + .32 * relief.z;
         ${lit ? `diffuseColor.rgb *= mix(.1, 1., 1. - smoothstep(${lit.toFixed(1)}, ${(lit * 2.6).toFixed(1)}, abs(vAt.x)));` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -178,7 +196,7 @@ export function snowMaterial(half: number, lit = 0, w: Weather = DAY) {
       .replace('#include <opaque_fragment>', `
         vec3 look = normalize(vAt - cameraPosition); float against = max(dot(look, normalize(toSun * vec3(1., .2, 1.))), 0.);
         // Light comes through the snow towards whoever faces the sun.
-        outgoingLight += reflectedLight.directDiffuse * sunGlow * pow(against, 5.) * .1;
+        outgoingLight += reflectedLight.directDiffuse * sunGlow * pow(against, 5.) * (.1 + bare * .6);
         // Each crystal flashes only from one spot, so they twinkle as the ride goes on.
         vec2 grain = vAt.xz * 9., cell = floor(grain); float id = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
         float flash = smoothstep(.86, 1., sin(id * 90. + dot(cameraPosition.xz, vec2(2.1, 1.7)) + cell.y * .7)), near = 1. - smoothstep(6., 26., far);

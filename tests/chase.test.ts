@@ -25,7 +25,7 @@ const right = (s: Sim): Partial<Controls> => (s.chase!.side ? { lean: -s.chase!.
 const wrong = (s: Sim): Partial<Controls> => (s.chase!.side ? { lean: s.chase!.side } : {});
 
 describe('chase', () => {
-  for (const route of [ROUTES.forest, ROUTES.meadow]) {
+  for (const route of [ROUTES.forest, ROUTES.meadow, ROUTES.glacier]) {
     it(`${route.id}: happens several times on every course, always with time to react and nothing in the way`, () => {
       for (let seed = 1; seed <= 40; seed++) {
         let scenes = 0, blows = 0, warnAt = 0; const sides = new Set<number>();

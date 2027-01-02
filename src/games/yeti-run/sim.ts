@@ -1,11 +1,11 @@
 import type { Motion } from '../../engine/motion';
-import { HALF_WIDTH, Item, RAIL, RAIL_H, ROUTES, buildCourse, mulberry } from './course';
+import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kickerSize, mulberry } from './course';
 
 /** half = 180 (lands riding backwards), spin = 360. */
 export type Trick = 'flip' | 'spin' | 'half' | 'grab';
 export type SimEvent =
   | { type: 'cheese' | 'land' | 'jump' | 'ramp' | 'throw' | 'near' | 'finish' | 'caught' | 'yeti-close' | 'fall' | 'back' }
-  | { type: 'crash'; by: Item['kind'] }
+  | { type: 'crash'; by: Hit }
   | { type: 'trick'; name: Trick; points: number }
   | { type: 'rail' }
   /** The board caught on a log or the head on a branch: a moment later it is a crash, unless the move still comes. */
@@ -17,6 +17,8 @@ export type SimEvent =
   | { type: 'swiped'; side: Side; lost: number }
   | { type: 'dodge'; side: Side; points: number };
 
+/** What a rider can crash into. A drift is the deep snow beside the piste. */
+export type Hit = Item['kind'] | 'drift';
 /** Where a blow comes from: the left, the right, or over the top. */
 export type Side = -1 | 0 | 1;
 /** The scene where the Yeti runs beside the rider and lashes out. */
@@ -92,6 +94,8 @@ export class Sim {
   private wasClose = false;
   private from = 0;
   private late: { o: Item; t: number } | null = null;
+  /** The kicker being ridden up, the rail just left on purpose, and the crevasse fallen into. */
+  private onRamp: Item | null = null; private offRail: Item | null = null; private hopped: Item | null = null; private hole: Item | null = null;
   /** What the rider is stuck on right now. */
   get stuck() { return this.late?.o.kind ?? null; }
 
@@ -107,7 +111,7 @@ export class Sim {
     if (this.jumpSeen < 0) this.jumpSeen = c.jumps;
     if (this.hopSeen < 0) this.hopSeen = c.hops;
     // With a log right ahead any push upwards means a jump: no need to wait and see how high it gets.
-    const wantsJump = c.jumps !== this.jumpSeen || (c.hops !== this.hopSeen && !this.air && (this.late?.o.kind === 'log' || this.logIn() < 0.75));
+    const wantsJump = c.jumps !== this.jumpSeen || (c.hops !== this.hopSeen && !this.air && (this.late && this.late.o.kind !== 'arch' || this.logIn() < 0.75));
     this.hopSeen = c.hops;
     this.jumpSeen = c.jumps;
     this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt;
@@ -130,6 +134,9 @@ export class Sim {
     // Nobody rides through a log while the game waits to see if the jump was only late.
     if (this.late) this.d = Math.min(this.d, this.late.o.d + 0.25);
 
+    // At the bottom of a crevasse there is nowhere to go.
+    if (this.hole) { if (this.crashT > 0.3) this.d = Math.min(this.d, this.hole.d + CRACK / 2); else this.hole = null; }
+
     // Steering, with a little push to the outside of bends
     const grip = this.air ? 2.6 : 13;
     // A crash slides on, so the trees can throw the rider back.
@@ -145,16 +152,16 @@ export class Sim {
       this.vx = side * Math.min(6, Math.max(4.5, Math.abs(this.vx))); this.events.push({ type: 'fall' });
       return;
     }
-    if (out > 2.6) { // into the trees, which throw the rider back towards the piste
+    if (out > 2.6) { // into the deep snow, and out of it back towards the piste
       this.x = side * (HALF_WIDTH + 2.6); this.vx = -side * 7;
-      if (this.safeT === 0) this.crash({ kind: 'tree', d: this.d, x: this.x, h: 0, v: 0, seed: 0 });
+      if (this.safeT === 0) this.crash('drift');
     }
 
     if (this.rail) this.grind(dt, c);
     // A turn on the snow is a hop with a 180, even if the hop itself was too small to see.
-    if (!this.air && !down && this.turnAgo < 0.25) { this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
+    if (!this.air && !down && this.turnAgo < 0.25) { this.hopped = this.rail; this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
     // Air. A jump up to 0.25 s before landing still counts.
-    if (!this.air && !down && this.jumpAgo < 0.25) { this.launch(this.leap()); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
+    if (!this.air && !down && this.jumpAgo < 0.25) { this.hopped = this.rail; this.launch(this.leap()); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
     if (this.air) {
       this.vh -= GRAVITY * dt;
       this.h += this.vh * dt;
@@ -262,7 +269,7 @@ export class Sim {
 
   /** Seconds to the next log. */
   private logIn() {
-    const o = this.items.slice(this.from, this.from + 40).find((i) => i.kind === 'log' && !i.passed);
+    const o = this.items.slice(this.from, this.from + 40).find((i) => (i.kind === 'log' || i.kind === 'crack') && !i.passed);
     return o && o.d >= this.d ? (o.d - this.d) / this.speed : 9;
   }
 
@@ -304,7 +311,8 @@ export class Sim {
     if (!end && this.offT < 0.25) return;
     const points = Math.round(Math.min(1, (this.d - r.d) / RAIL) * 15) * 10;
     this.score += points; this.events.push({ type: 'railed', points });
-    this.rails++; this.launch(end ? 5.4 : 2);
+    this.rails++; if (!end) { this.offRail = r; this.vx = Math.sign(c.lean) * 5.5; }
+    this.launch(end ? 5.4 : 2);
   }
 
   private timeLeft() { return (this.vh + Math.sqrt(this.vh * this.vh + 2 * GRAVITY * Math.max(0, this.h))) / GRAVITY; }
@@ -349,10 +357,10 @@ export class Sim {
   private collide(dt: number) {
     if (this.late) {
       const { o } = this.late; this.late.t -= dt;
-      if (o.kind === 'log' ? this.air : this.crouch >= 0.3) this.late = null;
-      else if (this.late.t <= 0) { this.late = null; if (this.safeT === 0) this.crash(o); }
+      if (o.kind === 'arch' ? this.crouch >= 0.3 : this.air) this.late = null;
+      else if (this.late.t <= 0) { this.late = null; if (this.safeT === 0) this.crash(o.kind, o); }
     }
-    while (this.from < this.items.length && this.items[this.from].d < this.d - 12) this.from++;
+    while (this.from < this.items.length && this.items[this.from].d < this.d - RAIL - 3) this.from++;
     for (let i = this.from; i < this.items.length; i++) {
       const o = this.items[i];
       if (o.d > this.d + 90) break;
@@ -360,8 +368,10 @@ export class Sim {
         o.x += o.v * dt;
         if (Math.abs(o.x) > HALF_WIDTH - 1.5) o.v = -Math.sign(o.x) * Math.abs(o.v);
       }
-      if (o.passed) continue;
       const dd = this.d - o.d, dx = Math.abs(this.x - o.x);
+      if (o.kind === 'rail' && dd > 0) this.beside(o, dd, dx);
+      if (o.passed) continue;
+      if (o.kind === 'ramp' && dd < 0) this.climb(o, dd, dx);
       if (o.kind === 'cheese') {
         if (Math.abs(dd) < 1.2 && dx < 1.5 && Math.abs(o.h - this.h) < 1.7) {
           o.passed = o.hit = true; this.cheese++; this.score += 10; this.events.push({ type: 'cheese' });
@@ -369,17 +379,20 @@ export class Sim {
         continue;
       }
       if (dd < 0) continue;
+      if (o.kind === 'crack') { // open for a few metres, so coming down in the middle of it is no good either
+        if (dd > CRACK) o.passed = true;
+        else if (!this.air && this.safeT === 0) { o.passed = true; this.late = { o, t: this.route.shape.mercy }; this.events.push({ type: 'trip' }); }
+        continue;
+      }
       o.passed = true;
       if (o.kind === 'ramp') {
-        if (dx < 1.9 && this.h < 0.6 && this.crashT === 0) {
-          this.launch((this.jumpAgo < 0.4 ? 11 : 9.6) + (this.route.shape.free ? 1.6 : 0)); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
+        if (this.onRamp === o && dx < KICKER_W * kickerSize(o) && this.h < 0.6 && this.crashT === 0) {
+          this.launch(kick(o.v, !!this.route.shape.free, this.jumpAgo < 0.4)); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
         }
         continue;
       }
       if (o.kind === 'rail') {
-        if (dx < 1.5 && this.h < 1.7 && this.crashT === 0) {
-          this.rail = o; this.railT = this.offT = 0; this.air = false; this.trick = null; this.vh = 0; this.h = RAIL_H; this.events.push({ type: 'rail' });
-        }
+        if (this.rail !== o && dx < 1.3 && this.h < 1.7 && this.crashT === 0) this.mount(o);
         continue;
       }
       const hit = o.kind === 'log' ? this.h < 0.55 && !(this.air && this.vh > 0) // already on the way up counts
@@ -388,19 +401,40 @@ export class Sim {
         : o.kind === 'rock' ? dx < 1.35 && this.h < 1.1
         : dx < 1.05 && this.h < 3.5;
       if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) { this.late = { o, t: this.route.shape.mercy }; this.events.push({ type: 'trip' }); }
-      else if (hit && this.safeT === 0) this.crash(o);
+      else if (hit && this.safeT === 0) this.crash(o.kind, o);
       else if (!hit && dx < 2 && (o.kind === 'tree' || o.kind === 'rock') && this.crashT === 0) {
         this.score += 50; this.events.push({ type: 'near' });
       }
     }
   }
 
-  private crash(o: Item) {
-    o.hit = true; this.crashes++;
+  private mount(o: Item) {
+    this.rail = o; this.offRail = null; this.railT = this.offT = 0; this.air = false; this.trick = null; this.vh = 0; this.h = RAIL_H; this.events.push({ type: 'rail' });
+  }
+  /** Next to a rail: it can be jumped onto from the side, but riding into it ends in the snow. */
+  private beside(o: Item, dd: number, dx: number) {
+    if (this.rail || this.offRail === o || dd > RAIL || dx > 1.3) return;
+    const side = Math.sign(this.x - o.x) || 1, left = RAIL - dd;
+    if (this.crashT === 0 && left > 1.5 && (dd < 1.5 ? dx < 1 && this.h < 1.7 : this.air && dx < 1.15 && this.h > 0.35 && this.h < 1.75 && (this.hopped !== o || this.vh < 0))) { this.mount(o); return; }
+    if (dx > 0.5 || this.h > RAIL_H) return;
+    this.x = o.x + side * 0.55; this.vx = side * 2.5;
+    if (this.safeT === 0) this.crash('rail', o);
+  }
+  /** A kicker is ridden up from its foot. Its sides are walls of snow: they turn the board away. */
+  private climb(o: Item, dd: number, dx: number) {
+    const k = kickerSize(o), wide = KICKER_W * k;
+    if (dd < -KICKER * k || this.onRamp === o || dx >= wide) return;
+    if (this.air || dd < -KICKER * k * 0.45) { this.onRamp = o; return; }
+    this.x = o.x + (Math.sign(this.x - o.x) || 1) * wide; this.vx = 0;
+  }
+
+  private crash(by: Hit, o?: Item) {
+    if (o) o.hit = true;
+    this.hole = by === 'crack' ? o! : null; this.crashes++;
     this.crashT = 0.9; this.safeT = 2.4; this.boostT = 0; this.trick = null;
     this.speed = Math.min(this.speed, 8);
     this.rail = null;
     if (this.air) this.vh = Math.min(this.vh, 0);
-    this.events.push({ type: 'crash', by: o.kind });
+    this.events.push({ type: 'crash', by });
   }
 }

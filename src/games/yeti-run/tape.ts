@@ -77,7 +77,7 @@ export function highlights(log: Logged[], end: number, over: 'finish' | 'caught'
   const later = (t: number) => (t > (chases[0]?.to ?? 0) ? 0 : 1);
 
   // The sheep is the funniest.
-  const order = ['sheep', 'rock', 'tree', 'log', 'arch'];
+  const order = ['sheep', 'crack', 'rock', 'tree', 'drift', 'rail', 'log', 'arch'];
   const falls = log.flatMap(({ t, e }) => (e.type === 'crash' ? [{ t, rank: order.indexOf(e.by) }] : e.type === 'fall' ? [{ t, rank: 1.5 }] : [])).sort((a, b) => later(a.t) - later(b.t) || a.rank - b.rank);
   for (const f of falls) if (add('fall', f.t - 0.9, f.t + 1.4)) break;
 

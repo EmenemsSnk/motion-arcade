@@ -30,7 +30,8 @@ const TURN = `
 const PLACE = `
   float sizes[8]; ${CELLS.map((v, i) => `sizes[${i}] = ${(v * SCALE).toFixed(2)};`).join(' ')}
   float tall = sizes[int(cell)];
-  vec3 spot = foot + vec3(to.y, 0., -to.x) * position.x * tall * .5 * length(stand[0].xyz) + vec3(0., position.y * tall * length(stand[1].xyz), 0.);
+  vec3 trunk = stand[1].xyz, across = vec3(to.y, 0., -to.x); across = normalize(across - trunk * dot(across, trunk) / max(dot(trunk, trunk), 1e-6));
+  vec3 spot = foot + across * position.x * tall * .5 * length(stand[0].xyz) + trunk * position.y * tall;
   vec4 mvPosition = viewMatrix * vec4(spot, 1.); gl_Position = projectionMatrix * mvPosition;`;
 const SHEET = 'vec2((cell - 4. * floor(cell / 4.) + .5 + (uv.x - .5) * .995 * flip) / 4., 1. - (floor(cell / 4.) + 1. - uv.y * .998 - .001) / 2.)';
 const vertex = (src: string) => src.replace('void main() {', `void main() {${TURN}`).replace('#include <uv_vertex>', `#include <uv_vertex>\nvMapUv = ${SHEET};`).replace('#include <project_vertex>', PLACE);

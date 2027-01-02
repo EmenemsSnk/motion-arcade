@@ -28,6 +28,15 @@ describe('Yeti Run', () => {
     console.log('late player', easy, hard);
     expect(easy.won).toBeGreaterThan(36); expect(easy.won).toBeGreaterThan(hard.won + 2); expect(easy.crashes).toBeLessThan(hard.crashes / 5);
   });
+  it('the glacier can be finished by a decent player, has crevasses instead of logs and no room for kickers in the caves', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const st = { jumps: 0 }, s = play(seed, (x) => bot(x, st), ROUTES.glacier);
+      if (seed < 4) console.log('glacier', s.over, 't', s.t.toFixed(0), 'gap', s.gap.toFixed(0), 'crashes', s.crashes, 'best', s.bestAir);
+      expect(s.over, `seed ${seed}`).toBe('finish'); expect(s.crashes, `seed ${seed}`).toBeLessThanOrEqual(2);
+      expect(s.items.some((i) => i.kind === 'crack')).toBe(true); expect(s.items.some((i) => i.kind === 'log')).toBe(false);
+      for (const c of ROUTES.glacier.shape.caves!) expect(s.items.some((i) => i.kind === 'ramp' && i.d > c.from - 60 && i.d < c.to)).toBe(false);
+    }
+  });
   it('the nursery slope has no cliffs, no sheep and can be finished cleanly', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const st = { jumps: 0 }, s = play(seed, (x) => bot(x, st), ROUTES.meadow);
@@ -44,7 +53,7 @@ describe('Yeti Run', () => {
     const s = new Sim(1); s.items = []; s.t = 5; for (let i = 0; i < 60; i++) { s.step(1 / 60, { ...none, hops: i > 9 ? 1 : 0 }); expect(s.air).toBe(false); }
   });
   it('nobody rides through a log or a branch: the rider stops at it at once and falls right there', () => {
-    for (const route of [ROUTES.forest, ROUTES.meadow]) for (const kind of ['log', 'arch'] as const) {
+    for (const route of [ROUTES.forest, ROUTES.meadow]) for (const kind of ['log', 'arch', 'crack'] as const) {
       const s = new Sim(1, route), seen: string[] = []; s.items = [{ kind, d: 400, x: 0, h: 0, v: 0, seed: 0 }]; s.t = 5; s.d = 370; s.speed = 19; let at = 0, tripAt = 0;
       for (let i = 0; i < 240 && !s.crashes; i++) { s.step(1 / 60, none); for (const e of s.events.splice(0)) { seen.push(e.type); if (e.type === 'trip') tripAt = s.t; if (e.type === 'crash') at = s.d; } }
       expect(seen).toEqual(['trip', 'crash']); expect(at).toBeLessThan(400.3); expect(s.t - tripAt).toBeLessThan(0.35);

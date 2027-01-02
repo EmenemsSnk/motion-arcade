@@ -1,6 +1,7 @@
 /** The static part of the slope: snow, forest, sky and mountains. */
 import * as THREE from 'three';
-import { MORNING, groundNormals, snowMaterial } from '../../engine/outdoors';
+import { AURORA, MORNING, groundNormals, snowMaterial } from '../../engine/outdoors';
+import { makeCave, seracs } from '../../engine/ice';
 import { HALF_WIDTH, Route, mulberry } from './course';
 import { plant } from '../../engine/nature';
 import { chairGeometry, flat, makeFinish, makeHut, pylonGeometry, softMat, warningPost } from './models';
@@ -73,14 +74,17 @@ function lift(route: Route) {
 
 export class World extends THREE.Group {
   private chairs = new THREE.InstancedMesh(chairGeometry(), softMat, 26);
-  private chunks: { from: number; g: THREE.Group; trees: THREE.InstancedMesh }[] = [];
+  /** 0..1: how far inside a cave the rider is. */
+  lit = 0;
+  private chunks: { from: number; g: THREE.Group; trees: THREE.Object3D }[] = [];
 
   constructor(private route: Route) {
     super();
     const LENGTH = route.length, END = LENGTH + 260, cliff = (d: number, side: number) => route.cliff(d, side);
-    this.add(this.chairs, lift(route));
+    const ice = !!route.shape.ice;
+    if (!ice) this.add(this.chairs, lift(route));
     this.chairs.frustumCulled = false;
-    const snow = snowMaterial(HALF_WIDTH, 0, MORNING);
+    const snow = snowMaterial(HALF_WIDTH, 0, ice ? AURORA : MORNING, ice);
     const pole = new THREE.CylinderGeometry(0.06, 0.06, 1.9, 5); pole.translate(0, 0.8, 0);
     const poleM = new THREE.MeshStandardMaterial({ color: 0xe23d3d, roughness: 0.8 });
     const warnG = warningPost(), warnM = flat();
@@ -90,14 +94,15 @@ export class World extends THREE.Group {
       g.add(snowChunk(route, from, snow));
       const spots: { m: THREE.Matrix4; color: THREE.Color }[] = [];
       for (let i = 0; i < route.shape.trees; i++) {
-        const side = rnd() < 0.5 ? -1 : 1, d = from + rnd() * CHUNK, off = HALF_WIDTH + 4.5 + rnd() ** 1.5 * 62, size = 0.8 + rnd() * 0.9;
+        const side = rnd() < 0.5 ? -1 : 1, d = from + rnd() * CHUNK, off = HALF_WIDTH + 4.5 + rnd() ** 1.5 * 62, size = ice ? 0.6 + rnd() ** 2 * 2.1 : 0.8 + rnd() * 0.9;
         // Clearings around both huts.
         if ((d < 14 && off < 34) || (d > LENGTH + 5 && off < 34) || cliff(d, side) > 0.05 || cliff(d - 6, side) > 0.05 || cliff(d + 6, side) > 0.05) continue;
+        if (ice && route.shape.caves!.some((c) => d > c.from - 5 && d < c.to + 5 && off < 24)) continue;
         q.setFromAxisAngle(up, rnd() * 6);
         const k = 0.82 + rnd() * 0.3;
         spots.push({ m: new THREE.Matrix4().compose(place(route, d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.35), size)), color: new THREE.Color(k * (0.95 + rnd() * 0.1), k, k * (0.94 + rnd() * 0.12)) });
       }
-      const trees = plant(spots); g.add(trees);
+      const trees = ice ? seracs(spots.map((s) => s.m)) : plant(spots); g.add(trees);
       const poles = new THREE.InstancedMesh(pole, poleM, 4);
       for (let i = 0; i < 4; i++) poles.setMatrixAt(i, m4.makeTranslation(place(route, from + (i >> 1) * 20, (i % 2 ? 1 : -1) * (HALF_WIDTH + 1.1))));
       poles.castShadow = true; poles.computeBoundingSphere(); g.add(poles);
@@ -111,6 +116,9 @@ export class World extends THREE.Group {
       }
       this.chunks.push({ from, g, trees }); this.add(g);
     }
+    for (const c of route.shape.caves ?? []) for (let d = c.from; d < c.to; d += 47) { // in lengths, so the unseen ones are skipped
+      this.add(makeCave(d, Math.min(c.to, d + 47), (a, x, h) => place(route, a, 0, h).add(new THREE.Vector3(x, 0, 0))));
+    }
     const home = makeHut(); home.position.copy(place(route, -17, -12.5, -0.6)); home.rotation.y = -0.35; this.add(home);
     const shelter = makeHut(); shelter.position.copy(place(route, LENGTH + 62, 15.5, -0.6)); shelter.rotation.y = Math.PI - 0.5; this.add(shelter);
     const finish = makeFinish(); finish.position.copy(place(route, LENGTH, 0)); this.add(finish);
@@ -118,6 +126,7 @@ export class World extends THREE.Group {
 
   /** Keeps only the nearby slope switched on and the lift turning. */
   update(d: number, t: number) {
+    this.lit = (this.route.shape.caves ?? []).reduce((m, c) => Math.max(m, THREE.MathUtils.smoothstep(d, c.from - 4, c.from + 14) * (1 - THREE.MathUtils.smoothstep(d, c.to - 14, c.to + 4))), 0);
     const m = new THREE.Matrix4(), first = Math.floor((d - 40) / 13);
     for (let i = 0; i < this.chairs.count; i++) {
       const up = i & 1, at = up ? (first + (i >> 1) * 2) * 13 - (t * 4) % 26 : (first + (i >> 1) * 2) * 13 + (t * 4) % 26;
@@ -126,7 +135,7 @@ export class World extends THREE.Group {
     this.chairs.instanceMatrix.needsUpdate = true;
     for (const c of this.chunks) {
       c.g.visible = c.from + CHUNK > d - 75 && c.from < d + 250;
-      c.trees.castShadow = c.from + CHUNK > d - 12 && c.from < d + 45; // only where the player can tell
+      const near = c.from + CHUNK > d - 12 && c.from < d + 45; c.trees.castShadow = near; for (const t of c.trees.children) t.castShadow = near; // only where the player can tell
     }
   }
 }

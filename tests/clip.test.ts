@@ -23,7 +23,7 @@ describe('clip', () => {
     }
   });
   it('takes the chase, a trick, a fall and the ending, in order, 10 to 20 seconds', () => {
-    for (const route of [ROUTES.forest, ROUTES.meadow]) for (let seed = 1; seed <= 20; seed++) {
+    for (const route of [ROUTES.forest, ROUTES.meadow, ROUTES.glacier]) for (let seed = 1; seed <= 20; seed++) {
       let skipped: unknown; // misses one log on purpose
       const { tape } = taped(seed, (s, st) => { const c = bot(s, st), log = s.items.find((o) => o.kind === 'log' && o.d > 700); skipped ??= log; return log && s.d > log.d - 25 && s.d < log.d + 6 ? { ...c, jumps: 0, lean: 0 } : c; }, route);
       const { log, end, sim } = tape.log(), cut = highlights(log, end, sim.over!), total = cut.reduce((n, s) => n + s.to - s.from, 0);

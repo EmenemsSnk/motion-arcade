@@ -114,6 +114,41 @@ export class Spray {
   }
 }
 
+/** Splinters of wood, lumps of ice and stone: they fly, spin, bounce and sink into the snow. */
+export class Debris {
+  private static readonly N = 90; private next = 0;
+  readonly wood; readonly ice;
+  private bits = Array.from({ length: Debris.N }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), e: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3(), floor: 0, life: 0, ice: false }));
+  constructor(wood: THREE.Material, ice: THREE.Material) {
+    const stick = new THREE.CylinderGeometry(0.13, 0.17, 1, 7), lump = new THREE.IcosahedronGeometry(0.34, 0);
+    this.wood = new THREE.InstancedMesh(stick, wood, Debris.N); this.ice = new THREE.InstancedMesh(lump, ice, Debris.N);
+    for (const m of [this.wood, this.ice]) { m.frustumCulled = false; m.castShadow = true; m.count = 0; }
+  }
+  /** @param push where it is all thrown */
+  burst(at: THREE.Vector3, push: THREE.Vector3, n: number, kind: 'wood' | 'ice' | 'stone', high = 3) {
+    const r = (k: number) => (Math.random() - 0.5) * 2 * k;
+    for (let i = 0; i < n; i++) {
+      const b = this.bits[this.next++ % Debris.N], k = kind === 'wood' ? 1 : 0.6 + Math.random() * 1.5;
+      b.p.copy(at).add(new THREE.Vector3(r(0.5), Math.random() * high, r(0.4))); b.v.copy(push).add(new THREE.Vector3(r(5), 2 + Math.random() * 6, r(4))); b.e.set(r(3), r(3), r(3)); b.w.set(r(11), r(6), r(11));
+      b.s.set(k, kind === 'wood' ? 0.5 + Math.random() * 1.7 : k * (0.6 + Math.random() * 0.6), k); b.floor = at.y; b.life = 2.2 + Math.random(); b.ice = kind !== 'wood';
+    }
+  }
+  clear() { for (const b of this.bits) b.life = 0; this.wood.count = this.ice.count = 0; }
+  /** @param fall metres the ground drops per metre downhill */
+  update(dt: number, fall: number) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(); let w = 0, c = 0;
+    for (const b of this.bits) {
+      if (b.life <= 0) continue;
+      b.life -= dt; b.v.y -= 13 * dt; b.p.addScaledVector(b.v, dt); b.floor += fall * b.v.z * dt;
+      if (b.p.y < b.floor + 0.1 && b.v.y < 0) { b.p.y = b.floor + 0.1; b.v.y *= -0.32; b.v.x *= 0.6; b.v.z *= 0.6; b.w.multiplyScalar(0.5); }
+      b.e.x += b.w.x * dt; b.e.y += b.w.y * dt; b.e.z += b.w.z * dt;
+      m.compose(b.p, q.setFromEuler(b.e), s.copy(b.s).multiplyScalar(Math.min(1, Math.max(0, b.life) * 2.5)));
+      if (b.ice) this.ice.setMatrixAt(c++, m); else this.wood.setMatrixAt(w++, m);
+    }
+    this.wood.count = w; this.ice.count = c; this.wood.instanceMatrix.needsUpdate = this.ice.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /** Streaks at the edges of the picture, only when the ride is really fast. */
 export class Streaks {
   readonly lines: THREE.LineSegments;

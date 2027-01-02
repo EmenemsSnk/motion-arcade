@@ -36,7 +36,7 @@ export class YetiRun implements Game {
   private count = -1;
   private overT = 0;
   private wasClose = false;
-  private step = 0;
+  private step = 0; private smashed = 0;
   set shakes(on: boolean) { this.view.shakes = on; }
 
   constructor(private stage: Stage, private audio: Audio, private seed?: number) {
@@ -94,6 +94,7 @@ export class YetiRun implements Game {
   private noise(sim: Sim) {
     const { audio, view } = this;
     if (sim.over) audio.ride(0, 0, 0); else audio.ride(sim.air ? sim.speed * 0.7 : sim.speed, sim.air ? 0 : Math.abs(sim.lean), this.free ? 0 : 1 - Math.min(1, sim.gap / 30));
+    if (view.smashes !== this.smashed) { this.smashed = view.smashes; if (!sim.over) audio.smash(Math.max(0.25, 1 - sim.gap / 40), !!sim.route.shape.ice); }
     if (view.steps !== this.step) { this.step = view.steps; if (!sim.over && !this.free && sim.yetiEatT === 0) audio.stomp(Math.max(0, 1 - sim.gap / 22)); }
   }
 
@@ -180,7 +181,7 @@ export class YetiRun implements Game {
       case 'dodge': return say(L('Unik!', 'Dodged!') + ` +${e.points}`, 'gold');
       case 'swiped': return say(e.lost ? L(`Aua! Yeti bliżej o ${e.lost} m`, `Ouch! Yeti is ${e.lost} m closer`) : L('Aua!', 'Ouch!'), 'bad');
       case 'fall': return say(L('Poza trasą!', 'Off the map!'), 'bad');
-      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : L('Bęc!', 'Splat!'), 'bad');
+      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : e.by === 'crack' ? L('Hop do szczeliny!', 'Down the crevasse!') : e.by === 'rail' ? L('Rura z boku? Auć!', 'Rail from the side? Ouch!') : e.by === 'drift' ? L('Zaspa!', 'Snowdrift!') : L('Bęc!', 'Splat!'), 'bad');
       default: return null;
     }
   }
@@ -201,7 +202,7 @@ export class YetiRun implements Game {
       case 'dodge': audio.whoosh(); audio.near(); break;
       case 'swiped': audio.whoosh(); audio.slap(); break;
       case 'fall': audio.whistle(); break;
-      case 'crash': audio.crash(); if (e.by === 'sheep') audio.sheep(); break;
+      case 'crash': audio.crash(); if (e.by === 'sheep') audio.sheep(); else if (e.by === 'crack') audio.whistle(); break;
       case 'finish': audio.setMusic(false); audio.trick(); break;
       case 'caught': audio.setMusic(false); audio.roar(); break;
     }
@@ -215,8 +216,8 @@ export class YetiRun implements Game {
     if (d > 84 && d < 128) return ['turn', L('Podskocz i obróć się bokiem', 'Jump and turn sideways'), d > 96];
     if (d > 12 && d < 84) return ['lean', L('Przechyl się, żeby skręcać', 'Lean to steer')];
     // The camera adds a delay, so "now" comes a little before the best moment.
-    if (d > 140 && d < 190) return d > 190 - sim.speed && !sim.air ? ['jump', L('Teraz!', 'Now!'), true] : ['jump', L('Kłoda: podskocz', 'Log ahead: jump')];
-    if (d > 212 && d < 266) return d > 266 - sim.speed * 1.3 ? ['crouch', L('Teraz!', 'Now!'), true] : ['crouch', L('Gałąź: przysiądź', 'Branch ahead: crouch')];
+    if (d > 140 && d < 190) return d > 190 - sim.speed && !sim.air ? ['jump', L('Teraz!', 'Now!'), true] : ['jump', sim.route.shape.ice ? L('Szczelina: podskocz', 'Crevasse ahead: jump') : L('Kłoda: podskocz', 'Log ahead: jump')];
+    if (d > 212 && d < 266) return d > 266 - sim.speed * 1.3 ? ['crouch', L('Teraz!', 'Now!'), true] : ['crouch', sim.route.shape.ice ? L('Lodowy most: przysiądź', 'Ice bridge ahead: crouch') : L('Gałąź: przysiądź', 'Branch ahead: crouch')];
     if (d > 285 && d < 335) return ['lean', L('Najedź na skocznię', 'Ride onto the ramp')];
     if (d >= 335 && d < 375 && sim.air) return ['up', L('Ręce w górę: salto!', 'Arms up: backflip!'), true];
     if (d > 372 && d < 425 && sim.cheese >= THROW_COST) return ['one', L('Jedna ręka w górę: rzut serem', 'One arm up: throw some cheese')];
@@ -225,7 +226,7 @@ export class YetiRun implements Game {
     } else if (d < 84) return ['lean', L('Jedź, gdzie chcesz: skocznie i rury', 'Ride where you like: ramps and rails')];
     if (sim.air && sim.h > 1.5 && !sim.trick && sim.vh > 2) return tricks()[Math.floor(d / 60) % 4];
     const rail = sim.items.find((o) => o.kind === 'rail' && o.d > d - RAIL && o.d < d + 34);
-    if (rail) return sim.rail ? ['turn', L('Obróć się albo zeskocz', 'Spin, or hop off')] : ['lean', L('Rura! Najedź na nią', 'A rail! Ride onto it')];
+    if (rail) return sim.d > rail.d + 1 && !sim.rail ? ['jump', L('Wskocz na rurę. Z boku nie wjedziesz', 'Jump onto the rail. You cannot ride in from the side'), true] : sim.rail ? ['turn', L('Obróć się albo zeskocz', 'Spin, or hop off')] : ['lean', L('Rura! Najedź na nią od przodu', 'A rail! Ride onto it from the front')];
     const drop = sim.route.shape.cliffs.find((c) => d > c.from - 45 && d < c.from + 25);
     if (drop) return ['lean', drop.side < 0 ? L('Przepaść z lewej!', 'Cliff on the left!') : L('Przepaść z prawej!', 'Cliff on the right!'), true];
     return null;

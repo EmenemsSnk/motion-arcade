@@ -1,11 +1,11 @@
 /** Deterministic layout of the slope. Distances in metres down the run. */
 
-export type Kind = 'tree' | 'rock' | 'sheep' | 'log' | 'arch' | 'ramp' | 'cheese' | 'rail';
+export type Kind = 'tree' | 'rock' | 'sheep' | 'log' | 'arch' | 'ramp' | 'cheese' | 'rail' | 'crack';
 export interface Item {
   kind: Kind; d: number; x: number;
   /** Height above the snow (cheese in ramp arcs). */
   h: number;
-  /** Sideways speed (sheep). */
+  /** Sideways speed (sheep), or how much bigger than usual (ramp, 0 = usual). */
   v: number;
   seed: number;
   hit?: boolean; passed?: boolean;
@@ -15,6 +15,12 @@ export const HALF_WIDTH = 11;
 const LANE = 4.1;
 /** Length of a slide rail and its height above the snow. */
 export const RAIL = 17, RAIL_H = 0.95;
+/** How far a crevasse gapes. */
+export const CRACK = 2.4;
+/** Kickers come in sizes: length, height and half the width grow together. */
+export const KICKER = 5, KICKER_W = 1.9, kickerSize = (o: { v: number }) => 1 + o.v * 0.7;
+/** Speed upwards off a kicker. */
+export const kick = (v: number, free: boolean, jumped = true) => (jumped ? 11 : 9.6) + (free ? 1.6 : 0) + v * 3.2;
 
 export function mulberry(seed: number) {
   return () => {
@@ -31,7 +37,7 @@ interface Cliff { from: number; to: number; side: -1 | 1 }
 /** A stretch without obstacles where the Yeti catches up and lashes out. */
 interface ChaseZone { from: number; to: number; attacks: number }
 interface Shape {
-  id: 'forest' | 'meadow' | 'park'; length: number;
+  id: 'forest' | 'meadow' | 'park' | 'glacier'; length: number;
   /** Metres down per metre along, and how wide the bends swing. */
   pitch: number; bend: number;
   /** Stretches where one side of the piste (-1 left, 1 right) drops into the valley. */
@@ -48,6 +54,10 @@ interface Shape {
   free?: boolean;
   /** Chances of each obstacle, adding up to 1. */
   mix: [pick: string, chance: number][];
+  /** What it looks like: a snowy forest, or ice and the northern lights. */
+  ice?: boolean;
+  /** Stretches under the ice. */
+  caves?: { from: number; to: number }[];
   /** Trees beside the piste per 40 m. */
   trees: number;
 }
@@ -87,9 +97,16 @@ export const ROUTES = {
     cliffs: [], chases: [{ from: 480, to: 612, attacks: 2 }, { from: 780, to: 912, attacks: 2 }, { from: 1080, to: 1215, attacks: 2 }], warn: 1.75,
     mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
   }),
+  /** Up on the glacier after sunset: ice towers, crevasses, caves and bigger kickers. */
+  glacier: new Route({
+    id: 'glacier', ice: true, length: 2050, pitch: 0.25, bend: 1.15, speed: 18.5, gain: 4, yeti: 0.9, gap: 30, mercy: 0.2, space: 34, tighten: 13, trees: 15,
+    cliffs: [{ from: 610, to: 715, side: 1 }, { from: 1356, to: 1446, side: -1 }, { from: 1690, to: 1800, side: 1 }], caves: [{ from: 452, to: 592 }, { from: 1010, to: 1180 }],
+    chases: [{ from: 740, to: 894, attacks: 2 }, { from: 1196, to: 1346, attacks: 2 }, { from: 1510, to: 1676, attacks: 3 }], warn: 1.25,
+    mix: [['trees', 0.42], ['crack', 0.2], ['arch', 0.12], ['ramp', 0.16], ['rail', 0.1]],
+  }),
   /** Free ride: a snow park. */
   park: new Route({
-    id: 'park', free: true, length: 1700, pitch: 0.21, bend: 1.25, speed: 16.5, gain: 2, yeti: 0, gap: 99, mercy: 0.3, space: 0, tighten: 0, trees: 34,
+    id: 'park', free: true, length: 2000, pitch: 0.21, bend: 1.25, speed: 16.5, gain: 2, yeti: 0, gap: 99, mercy: 0.3, space: 0, tighten: 0, trees: 34,
     cliffs: [], chases: [], warn: 9, mix: [],
   }),
 };
@@ -108,16 +125,28 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
     for (let i = 0; i < 6; i++) { const t = (i + 1) / 7; add('cheese', d + 5 + t * 26, lane(l), 0.6 + 12 * t * (1 - t)); }
   };
 
+  const bigRamp = (d: number, l: number) => {
+    const size = 0.6, up = kick(size, false), v = shape.speed + 2; add('ramp', d, lane(l), 0, size);
+    for (let i = 0; i < 8; i++) { const t = ((i + 1) / 9) * (up / 6.5); add('cheese', d + t * v, lane(l), Math.max(0, up * t - 6.5 * t * t - 0.3)); }
+  };
+
   if (shape.free) {
     // Always a choice: a kicker on one side, a rail on the other, now and then a big one in the middle or two kickers in a row.
-    const arc = (d: number, l: number) => { add('ramp', d, lane(l)); for (let i = 0; i < 7; i++) { const t = (i + 1) / 8; add('cheese', d + 2 + t * 28, lane(l), 0.5 + 19 * t * (1 - t)); } };
+    /** A kicker and cheese along the flight. Returns how far it carries. */
+    const arc = (d: number, l: number, size = 0) => {
+      const up = kick(size, true), time = up / 6.5, v = shape.speed + (shape.gain * d) / LENGTH; add('ramp', d, lane(l), 0, size);
+      for (let i = 0, n = 7 + Math.round(size * 4); i < n; i++) { const t = ((i + 1) / (n + 1)) * time; add('cheese', d + t * v, lane(l), Math.max(0, up * t - 6.5 * t * t - 0.3)); }
+      return time * v;
+    };
     const slide = (d: number, l: number) => { add('rail', d, lane(l)); for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(l), RAIL_H); };
     line(30, 2, 1, 6);
-    for (let d = 90, n = 0; d < LENGTH - 110; n++) {
-      const left = rnd() < 0.5 ? 1 : 3, kind = n % 4;
+    for (let d = 90, n = 0; d < LENGTH - 130; n++) {
+      const left = rnd() < 0.5 ? 1 : 3, kind = n % 6;
       if (kind === 0) { arc(d, left); slide(d + 6, 4 - left); d += 74; }
       else if (kind === 1) { slide(d, 2); slide(d + 34, left); d += 88; }
-      else if (kind === 2) { arc(d, 2); d += 62; }
+      else if (kind === 2) d += arc(d, 2, 0.7) + 34;
+      else if (kind === 4) { const far = arc(d, left, 0.7); slide(d + 10, 4 - left); d += far + 36; }
+      else if (kind === 5) d += arc(d, 2, 1.5) + 40; // the monster
       else { arc(d, left); arc(d + 62, 4 - left); d += 124; }
       line(d - 22, 2, Math.floor(rnd() * 5), 5);
     }
@@ -127,7 +156,7 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
 
   // Lesson: one move at a time.
   line(55, 2, 0); line(95, 0, 4, 9);
-  add('log', 190, 0); add('arch', 265, 0);
+  add(shape.ice ? 'crack' : 'log', 190, 0); add('arch', 265, 0);
   ramp(335, 2);
 
   let open = 2;
@@ -147,7 +176,9 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
     let pick = 'trees', sum = 0;
     for (const [k, chance] of shape.mix) if (r < (sum += chance)) { pick = k; break; }
     // These take up a long stretch and must not reach into a chase.
-    if (['ramp', 'rail', 'sheep'].includes(pick) && zones[0] && d + 62 > zones[0].from) pick = 'trees';
+    if (['ramp', 'rail', 'sheep'].includes(pick) && zones[0] && d + (shape.ice ? 78 : 62) > zones[0].from) pick = 'trees';
+    // No room to fly under the ice.
+    if (pick === 'ramp' && shape.caves?.some((c) => d > c.from - 62 && d < c.to)) pick = 'rail';
     // An arch needs firm ground on both sides.
     if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(route.cliff(d, 1), route.cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;
@@ -159,13 +190,13 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
       for (const l of blocked) add(rnd() < 0.7 ? 'tree' : 'rock', d + (rnd() - 0.5) * 4, lane(l) + (rnd() - 0.5) * 0.7);
       if (rnd() < 0.6) line(d - 14, open, next, 7);
       open = next; d += gap;
-    } else if (pick === 'log') { add('log', d, 0); d += gap + 8; }
+    } else if (pick === 'log' || pick === 'crack') { add(pick, d, 0); d += gap + 8; }
     else if (pick === 'arch') { add('arch', d, 0); d += gap + 8; }
     else if (pick === 'rail') {
       open = 1 + Math.floor(rnd() * 3); add('rail', d, lane(open));
       for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(open), RAIL_H);
       d += 58;
-    } else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); ramp(d, open); d += 58; }
+    } else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); if (shape.ice) { bigRamp(d, open); d += 74; } else { ramp(d, open); d += 58; } }
     else {
       const dir = rnd() < 0.5 ? -1 : 1;
       for (let i = 0; i < 3; i++) add('sheep', d + i * 7, -dir * (6 - i * 2.4), 0, dir * (0.9 + rnd() * 0.7));

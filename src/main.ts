@@ -135,7 +135,7 @@ function startTest() {
   if (tested) { go('menu'); return; }
   tested = true; document.body.classList.toggle('nocam', auto || test === 'clip');
   if (test === 'clip') { yeti.demo(seed); go('play'); results(); return; } yeti.auto = auto; yeti.skip = test === 'finale' ? 'finale' : 'chase';
-  const route = params.get('route'); yeti.pick(route === 'meadow' || route === 'park' ? route : 'forest'); start(yeti, true);
+  const route = params.get('route'); yeti.pick(route === 'meadow' || route === 'park' || route === 'glacier' ? route : 'forest'); start(yeti, true);
 }
 
 function pause(gone: boolean) {
@@ -150,7 +150,8 @@ function showBest() {
   const row = (at: string, id: string, pl: string, en: string) => text(at, best(id) ? `${L('Rekord', 'Best')}: ${num(best(id))}` : L(pl, en));
   row('#bestYeti', 'yeti', 'Szybko, przepaście i owce', 'Fast, with cliffs and sheep');
   row('#bestMeadow', 'meadow', 'Łatwa: wolniej i luźniej', 'Easy: slower, with more room');
-  row('#bestPark', 'park', 'Bez Yeti i przeszkód: skocznie, rury, triki', 'No Yeti, no obstacles: ramps, rails, tricks');
+  row('#bestGlacier', 'glacier', 'Szczeliny, jaskinie i zorza', 'Crevasses, caves and northern lights');
+  row('#bestPark', 'park', 'Bez Yeti: wielkie skocznie, rury, triki', 'No Yeti: huge kickers, rails, tricks');
   row('#bestJump', 'jump', 'Punkt K 110 m, nocą', 'K-point 110 m, at night');
   row('#bestKeeper', 'keeper', 'Finał galaktyki, Ty na bramce', 'The galactic final, you in goal');
   row('#bestGiant', 'giant', 'Loty na 500 m, o zachodzie', '500 m flights at sunset');
@@ -316,6 +317,7 @@ on('#clipDrop', () => { dropClips(); go('result'); });
 on('#clipBack', () => { $<HTMLVideoElement>('#clip').pause(); go('result'); });
 on('#play', () => { yeti.pick('forest'); start(yeti, false); });
 on('#playMeadow', () => { yeti.pick('meadow'); start(yeti, false); });
+on('#playGlacier', () => { yeti.pick('glacier'); start(yeti, false); });
 on('#playPark', () => { yeti.pick('park'); start(yeti, false); });
 on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
 on('#toHills', () => go('hills'));

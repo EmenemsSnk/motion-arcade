@@ -10,6 +10,7 @@
 </head>
 <body data-state="title">
   <canvas id="stage" aria-hidden="true"></canvas>
+  <div id="shelf" aria-hidden="true"><i class="snow"></i><i class="jump"></i><i class="goal"></i></div>
   <div id="danger" aria-hidden="true"></div>
   <div id="threat" aria-hidden="true"></div>
 
@@ -24,6 +25,7 @@
       <div class="score"><b id="jTotal">0</b><span id="jRound"></span></div>
       <div class="cheese"><b id="jSpeed">0</b><span id="jUnit">km/h</span></div>
       <div id="balance"><i></i><span id="wind"></span></div>
+      <div id="updraft" hidden><i></i><span data-en="Rising air">Noszenie</span></div>
       <div id="edge" hidden><span data-en="jump here">tu się wybij</span><i></i></div>
     </div>
     <div class="keeper">
@@ -66,20 +68,27 @@
       <div class="bar"><i id="holdBar"></i></div>
     </section>
 
-    <section data-screen="menu" class="panel">
+    <section data-screen="menu">
       <h2 data-en="What shall we play?">W co gramy?</h2>
-      <button id="toRoutes" class="go" type="button" data-hand>Yeti Run<small data-en="Snowboarding, with or without a Yeti">Snowboard, z Yetim albo bez</small></button>
-      <button id="toHills" class="go two" type="button" data-hand><span data-en="Giant Leap">Wielki Lot</span><small data-en="Ski jumping, sensible and otherwise">Skoki i loty narciarskie</small></button>
-      <button id="playKeeper" class="go three" type="button" data-hand>Last Chance Keeper<small id="bestKeeper"></small></button>
-      <div class="pair">
+      <button id="toRoutes" class="card snow" type="button" data-hand><b>Yeti Run</b><small data-en="Snowboarding, with or without a Yeti">Snowboard, z Yetim albo bez</small></button>
+      <button id="toHills" class="card jump" type="button" data-hand><b data-en="Giant Leap">Wielki Lot</b><small data-en="Ski jumping, sensible and otherwise">Skoki i loty narciarskie</small></button>
+      <button id="playKeeper" class="card goal" type="button" data-hand><b>Last Chance Keeper</b><small id="bestKeeper"></small></button>
+      <div class="foot">
+        <button id="toSettings" type="button" data-hand data-en="Settings">Ustawienia</button>
         <button id="recal" type="button" data-hand data-en="Recalibrate">Skalibruj</button>
-        <button class="sound" type="button" data-hand>Dźwięk: tak</button>
+        <p class="note" id="menuHelp" data-en="Raise a hand and hold the pointer over a button.">Podnieś dłoń i przytrzymaj kursor na przycisku.</p>
       </div>
-      <div class="pair">
-        <button class="shakes" type="button" data-hand>Wstrząsy: tak</button>
-        <button class="lang" type="button" data-hand></button>
-      </div>
-      <p class="note" id="menuHelp" data-en="Raise a hand and hold the pointer over a button.">Podnieś dłoń i przytrzymaj kursor na przycisku.</p>
+    </section>
+
+    <section data-screen="settings" class="panel">
+      <h2 data-en="Settings">Ustawienia</h2>
+      <button class="level" type="button" data-hand></button>
+      <p class="note" id="levelText"></p>
+      <button id="rivals" type="button" data-hand></button>
+      <button id="eyes" type="button" data-hand></button>
+      <div class="pair"><button class="sound" type="button" data-hand></button><button class="shakes" type="button" data-hand></button></div>
+      <div class="pair"><button class="lang" type="button" data-hand></button><button id="face" type="button" data-hand hidden></button></div>
+      <button class="menu" type="button" data-hand data-en="Back">Wstecz</button>
     </section>
 
     <section data-screen="routes" class="panel">
@@ -89,7 +98,7 @@
       <button id="playGlacier" class="go sky" type="button" data-hand><span data-en="The Glacier">Lodowiec</span><small id="bestGlacier"></small></button>
       <button id="playPark" class="go two" type="button" data-hand><span data-en="Free Ride">Swobodna jazda</span><small id="bestPark"></small></button>
       <div class="pair">
-        <button id="face" type="button" data-hand hidden></button>
+        <button class="level" type="button" data-hand></button>
         <button class="menu" type="button" data-hand data-en="Back">Wstecz</button>
       </div>
     </section>
@@ -101,7 +110,7 @@
       <button id="playGiant" class="go dusk" type="button" data-hand><span data-en="Colossus">Gigant</span><small id="bestGiant"></small></button>
       <button id="toHow" type="button" data-hand data-en="How to jump">Jak skakać</button>
       <div class="pair">
-        <button id="eyes" type="button" data-hand>Widok: zza pleców</button>
+        <button class="level" type="button" data-hand></button>
         <button class="menu" type="button" data-hand data-en="Back">Wstecz</button>
       </div>
     </section>

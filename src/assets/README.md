@@ -7,3 +7,5 @@ All from [Poly Haven](https://polyhaven.com), licence CC0 (free for any use, no 
 - `bark.webp`, `bark-n.webp`: `pine_bark`. `snow-n.webp`: `snow_02`, its average slope taken out so that the ground stays level.
 
 `rider/`, `yeti/`, `jumper/`, `keeper/`, `coach/`, `halina/`, `alien/`, `robot/`, `dolores/`: our own models, made by the scripts in `blender/`.
+
+`arcade/`: pictures taken in the three games themselves, for the start screen and the menu.

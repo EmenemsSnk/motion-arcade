@@ -19,10 +19,11 @@ import { $, big, num, prompt, store, text } from './ui/dom';
 import { howToJump } from './ui/howto';
 import { L, preferred, repaint, setLang } from './ui/i18n';
 import { hush } from './ui/speaker';
+import { LEVELS, type Level, recordAt } from './games/level';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
-type State = 'howto' | 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result' | 'clip' | 'consent';
+type State = 'howto' | 'title' | 'loading' | 'calibrate' | 'menu' | 'settings' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result' | 'clip' | 'consent';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
@@ -131,7 +132,7 @@ const hints = (): Record<CalibrationHint, string> => L({
 
 // --- Game flow ----------------------------------------------------------------
 
-function start(g: Game, quick: boolean) { dropClips(); game = g; jumpsGiven = 0; game.begin(quick); go('play'); }
+function start(g: Game, quick: boolean) { dropClips(); game = g; jumpsGiven = 0; yeti.level = level; if (jump) { jump.level = level; jump.rivals = rivals; } if (keeper) keeper.level = level; game.begin(quick); go('play'); }
 
 let tested = false;
 function startTest() {
@@ -150,11 +151,11 @@ function pause(gone: boolean) {
 
 const best = (id: string) => Number(store.get(id + '.best')) || 0;
 function showBest() {
-  const row = (at: string, id: string, pl: string, en: string) => text(at, best(id) ? `${L('Rekord', 'Best')}: ${num(best(id))}` : L(pl, en));
+  const row = (at: string, name: string, pl: string, en: string, id = recordAt(name, level)) => text(at, best(id) ? `${L('Rekord', 'Best')}: ${num(best(id))}` : L(pl, en));
   row('#bestYeti', 'yeti', 'Szybko, przepaście i owce', 'Fast, with cliffs and sheep');
   row('#bestMeadow', 'meadow', 'Łatwa: wolniej i luźniej', 'Easy: slower, with more room');
   row('#bestGlacier', 'glacier', 'Szczeliny, jaskinie i zorza', 'Crevasses, caves and northern lights');
-  row('#bestPark', 'park', 'Bez Yeti: wielkie skocznie, rury, triki', 'No Yeti: huge kickers, rails, tricks');
+  row('#bestPark', 'park', 'Bez Yeti: wielkie skocznie, rury, triki', 'No Yeti: huge kickers, rails, tricks', 'park');
   row('#bestJump', 'jump2', 'Punkt K 110 m, nocą', 'K-point 110 m, at night');
   row('#bestKeeper', 'keeper', 'Finał galaktyki, Ty na bramce', 'The galactic final, you in goal');
   row('#bestGiant', 'giant2', 'Loty na 500 m, o zachodzie', '500 m flights at sunset');
@@ -244,6 +245,9 @@ function countdown(left: number) {
   if (n > 0 && n <= 3) { big(String(n)); audio.tick(); }
 }
 
+/** The states in which the 3D picture is on show. */
+const drawn: State[] = ['routes', 'play', 'pause', 'resume', 'result', 'clip'];
+
 // --- Main loop ------------------------------------------------------------------
 
 let last = performance.now(), fps = 60, poseRate = 0, poseClock = 0, previewClock = 0;
@@ -291,8 +295,9 @@ function frame(now: number) {
       break;
   }
 
-  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'consent' || state === 'hills' || (state === 'howto' && howFrom !== 'pause')) yeti.menu(dt, m);
-  if (state !== 'loading') stage.adapt(real, source?.work);
+  // The other screens before a game show pictures of all three, so nothing is drawn behind them.
+  if (state === 'routes') yeti.menu(dt, m);
+  if (drawn.includes(state)) stage.adapt(real, source?.work);
   hand.update(m.cursor, dt);
   previewClock += dt;
   if (previewClock > 1 / 30 && state !== 'title') { previewClock = 0; preview.draw(camera, landmarks, aspect, state === 'calibrate'); }
@@ -317,10 +322,11 @@ on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
   keys = true; document.body.dataset.keys = '1'; speak(); ready();
 });
-on('#toRoutes', () => { showFace(); go('routes'); });
+on('#toRoutes', () => go('routes'));
+on('#toSettings', () => { showFace(); go('settings'); });
 on('#face', () => { if (face) { face = false; showFace(); } else go('consent'); });
-on('#faceYes', () => { face = true; showFace(); go('routes'); });
-on('#faceNo', () => { face = false; showFace(); go('routes'); });
+on('#faceYes', () => { face = true; showFace(); go('settings'); });
+on('#faceNo', () => { face = false; showFace(); go('settings'); });
 on('#makeClip', () => makeClip(upright()));
 on('#watch', () => { go('clip'); showClip(); });
 on('#clipSave', saveClip);
@@ -336,7 +342,7 @@ on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); s
 on('#toHills', () => go('hills'));
 /** The instructions come by themselves before the first jump ever; afterwards they wait under a button, also in a pause. */
 let wanted: 'big' | 'mammoth' | 'giant' | null = null, howFrom: State = 'hills';
-function showHow(from: State) { howFrom = from; howToJump($('#steps'), keys); $('#howGo').hidden = !wanted; go('howto'); }
+function showHow(from: State) { howFrom = from; document.body.classList.toggle('paused', from === 'pause'); howToJump($('#steps'), keys); $('#howGo').hidden = !wanted; go('howto'); }
 on('#toHow', () => { wanted = null; showHow('hills'); });
 on('#howPause', () => { wanted = null; showHow('pause'); });
 on('#howGo', () => { if (wanted) startJump(wanted); });
@@ -349,7 +355,16 @@ on('#playJump', () => startJump('big'));
 on('#playFly', () => startJump('mammoth'));
 on('#playGiant', () => startJump('giant'));
 let eyes = store.get('eyes') === '1';
-const showEyes = () => text('#eyes', eyes ? L('Widok: oczami skoczka', 'View: jumper’s eyes') : L('Widok: zza pleców', 'View: from behind'));
+let level: Level = LEVELS.find((l) => l === store.get('level')) ?? 'normal', rivals = store.get('rivals') !== '0';
+function showLevel() {
+  const name = { easy: L('łatwy', 'easy'), normal: L('normalny', 'normal'), hard: L('trudny', 'hard') }[level];
+  document.querySelectorAll('.level').forEach((b) => { b.textContent = `${L('Poziom', 'Level')}: ${name}`; });
+  text('#levelText', { easy: L('Yeti wolniejszy, słabszy wiatr i rywale, wolniejsze strzały.', 'A slower Yeti, less wind, weaker rivals, slower shots.'), normal: L('Tak, jak gra została pomyślana.', 'The way the games were meant.'), hard: L('Yeti szybszy, mocny wiatr, lepsi rywale, ostrzejsze strzały.', 'A faster Yeti, strong wind, better rivals, harder shots.') }[level]);
+  text('#rivals', rivals ? L('Skoki rywali: pokazuj', 'Rivals’ jumps: show') : L('Skoki rywali: nie pokazuj', 'Rivals’ jumps: hide')); showBest();
+}
+on('.level', () => { level = LEVELS[(LEVELS.indexOf(level) + 1) % LEVELS.length]; store.set('level', level); showLevel(); });
+on('#rivals', () => { rivals = !rivals; store.set('rivals', rivals ? '1' : '0'); showLevel(); });
+const showEyes = () => text('#eyes', eyes ? L('Widok w skokach: oczami skoczka', 'Ski jumping view: jumper’s eyes') : L('Widok w skokach: zza pleców', 'Ski jumping view: from behind'));
 on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(); });
 on('#again', () => start(game, true));
 on('#recal', ready);
@@ -375,7 +390,7 @@ function speak() {
   document.title = 'Motion Arcade'; document.querySelector('meta[name=description]')!.setAttribute('content', L('Gry 3D w przeglądarce, którymi sterujesz ciałem przez kamerę.', '3D browser games you play with your body, through the camera.'));
   document.querySelectorAll('.lang').forEach((b) => { b.textContent = L('English', 'Polski'); b.setAttribute('lang', L('en', 'pl')); });
   setSound(store.get('sound') !== '0'); setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  showBest(); showEyes(); showFace();
+  showLevel(); showEyes(); showFace();
   if (keys) text('#menuHelp', L('Strzałki: przechył, przysiad, ręce w górę. Spacja: skok. E: ręce na boki, Q: jedna ręka, R i T: obrót. P: pauza, Enter: pomiń. Na bramce strzałki prowadzą rękawice.', 'Arrows: lean, crouch, arms up. Space: jump. E: arms wide, Q: one arm, R and T: turn. P: pause, Enter: skip. In goal the arrows lead the gloves.'));
   if (test === 'clip' && !auto) { text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true; } // one tap, because without it browsers give no sound
 }

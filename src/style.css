@@ -180,10 +180,19 @@ kbd { padding: .1em .45em .15em; border: 2px solid var(--ink); border-bottom-wid
   body[data-state=pause] #cam { top: auto; bottom: 62%; }
   body[data-state=calibrate] #cam { top: calc(var(--t) + 8px); }
 }
+@media (max-height: 740px) and (min-aspect-ratio: 1/1) {
+  /* Every button of a menu in sight: a hand pointer cannot scroll. */
+  :is([data-screen=menu], [data-screen=routes], [data-screen=hills]) {
+    gap: calc(var(--u) * .4); padding: calc(var(--u) * .5 + 10px) calc(var(--u) * 1.2) calc(var(--u) * .6);
+    & h2 { font-size: calc(var(--u) * 2); }
+    & button:not(.link) { min-height: calc(var(--u) * 2.8); padding-block: .2em; } & button.go { min-height: calc(var(--u) * 3.2); font-size: calc(var(--u) * 1.6); } & .go small { margin-top: .05em; }
+  }
+}
 @media (max-height: 480px) {
   :root { --u: clamp(13px, 3.9vh, 17px); }
   .panel { width: min(24rem, 52vw); gap: calc(var(--u) * .5); }
   h1 { font-size: calc(var(--u) * 3.3); }
+  :is([data-screen=menu], [data-screen=routes], [data-screen=hills]) .note { display: none; }
 }
 /* A hand pointer cannot scroll: the buttons under the results stay in sight on any screen. */
 [data-screen=result] .pair { position: sticky; bottom: calc(var(--u) * -1.2); margin-bottom: calc(var(--u) * -1.2); padding: .4em 0 calc(var(--u) * 1.1); background: var(--cream); }

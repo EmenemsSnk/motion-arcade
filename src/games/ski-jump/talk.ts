@@ -48,7 +48,7 @@ export const LOSS = (j: Jump): [string, string] => {
   if (j.fell) return [L('Przed lądowaniem wyprostuj lot.', 'Level out before you land.'), 'balance'];
   if (worst > -4 && air < 5) return [L('Podskocz, gdy pojawi się noszenie: to najwięcej metrów.', 'Jump when rising air shows up: that is where the metres are.'), 'air'];
   if (worst > -4) return [L('Świetny skok. Tu prawie nic już nie urwiesz.', 'Great jump. There is hardly anything left to gain.'), ''];
-  if (worst === tuck) return [L(`Trzymaj przysiad do samego progu: ${n(tuck)}.`, `Stay low until the very edge: ${n(tuck)}.`), 'tuck'];
-  if (worst === push) return [L(`Wybij się tuż przy progu: ${n(push)}.`, `Jump right at the edge: ${n(push)}.`), 'push'];
-  return [L(`Prostuj lot krótkimi przechyłami: ${n(balance)}.`, `Level out with short leans: ${n(balance)}.`), 'balance'];
+  if (worst === tuck) return [L(`Trzymaj przysiad do samego progu (uciekło ${n(tuck)}).`, `Stay low until the very edge (${n(tuck)} lost).`), 'tuck'];
+  if (worst === push) return [L(`Wybij się tuż przy progu (uciekło ${n(push)}).`, `Jump right at the edge (${n(push)} lost).`), 'push'];
+  return [L(`Prostuj lot krótkimi przechyłami (uciekło ${n(balance)}).`, `Level out with short leans (${n(balance)} lost).`), 'balance'];
 };

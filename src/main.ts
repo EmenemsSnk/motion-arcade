@@ -144,8 +144,8 @@ function startTest() {
 function pause(gone: boolean) {
   absent = gone; go('pause');
   text('#pauseTitle', gone ? L('Gdzie jesteś?', 'Where did you go?') : L('Pauza', 'Paused'));
-  text('#pauseText', gone ? L('Wróć przed kamerę, a gramy dalej. Yeti poczeka.', 'Step back in front of the camera and we go on. The Yeti will wait.') : L('Yeti też łapie oddech.', 'The Yeti is catching his breath too.'));
-  $('#backBar').hidden = !gone; $('#resume').hidden = gone;
+  text('#pauseText', gone ? L('Wróć przed kamerę, a gramy dalej.', 'Step back in front of the camera and we go on.') : ({ yeti: L('Yeti też łapie oddech.', 'The Yeti is catching his breath too.'), jump: L('Sędziowie ostrzą ołówki.', 'The judges are sharpening their pencils.'), keeper: L('Sędzia je kiełbasę.', 'The referee is having a sausage.') })[game.id as 'yeti' | 'jump' | 'keeper']);
+  text('#resume', game.id === 'yeti' ? L('Jedź dalej', 'Ride on') : L('Gramy dalej', 'Play on')); $('#backBar').hidden = !gone; $('#resume').hidden = gone;
 }
 
 const best = (id: string) => Number(store.get(id + '.best')) || 0;
@@ -376,7 +376,7 @@ function speak() {
   document.querySelectorAll('.lang').forEach((b) => { b.textContent = L('English', 'Polski'); b.setAttribute('lang', L('en', 'pl')); });
   setSound(store.get('sound') !== '0'); setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
   showBest(); showEyes(); showFace();
-  if (keys) text('#menuHelp', L('Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza, Enter pomija. Na bramce strzałki prowadzą rękawice.', 'Keyboard: arrows lean, crouch and raise both arms, space jumps, E arms wide, Q one arm, R and T turn, G flaps, F steps forward, N leaves the picture, P pauses, Enter skips. In goal the arrows lead the gloves.'));
+  if (keys) text('#menuHelp', L('Strzałki: przechył, przysiad, ręce w górę. Spacja: skok. E: ręce na boki, Q: jedna ręka, R i T: obrót. P: pauza, Enter: pomiń. Na bramce strzałki prowadzą rękawice.', 'Arrows: lean, crouch, arms up. Space: jump. E: arms wide, Q: one arm, R and T: turn. P: pause, Enter: skip. In goal the arrows lead the gloves.'));
   if (test === 'clip' && !auto) { text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true; } // one tap, because without it browsers give no sound
 }
 on('.lang', () => { const next = L('en', 'pl') as 'pl' | 'en'; store.set('lang', next); setLang(next); speak(); showError(''); });

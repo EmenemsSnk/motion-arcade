@@ -1,106 +1,107 @@
-# Motion Arcade: plan
+# Motion Arcade: game design and roadmap
 
-Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz z kamery nie opuszcza urządzenia.
+3D browser games steered by the player's body through the camera. No installation, and the camera picture never leaves the device.
 
-**Sprzęt:** telefon i komputer. TV przez laptop i HDMI; później tryb „telefon to kamera, TV to ekran".
-**Styl:** kolorowe low-poly, zachód słońca w górach, humor. Interfejs po polsku i angielsku, domyślnie według przeglądarki.
+**Devices:** phone and computer. TV through a laptop and HDMI; later a "phone is the camera, TV is the screen" mode.
+**Style:** realistic mountains and grown-up proportions, with humour in the story. Interface in Polish and English, chosen from the browser's language.
 
-## Wspólne dla obu gier
+## Shared by all games
 
-- **Start:** przycisk włączający kamerę i dźwięk, krótka informacja o prywatności.
-- **Kalibracja:** gracz staje prosto, gra dopasowuje się do wzrostu i odległości i podpowiada, jak się ustawić.
-- **Menu dłonią:** podniesiona dłoń to kursor, przytrzymanie wybiera. Dotyk i mysz też działają.
-- **Podgląd:** mały obraz gracza ze szkieletem w rogu.
-- **Pauza:** włącza się sama, gdy gracz wyjdzie z kadru.
-- **Klawiatura:** tylko do testów, przechodzi przez tę samą logikę ruchu.
+- **Start:** a button that turns on camera and sound, with a short note on privacy.
+- **Calibration:** the player stands straight; the game adapts to their height and distance and says how to stand better.
+- **Hand menu:** a raised hand is the pointer, holding it still selects. Touch and mouse work too.
+- **Preview:** a small picture of the player with the skeleton, in the corner.
+- **Pause:** comes on by itself when the player leaves the frame.
+- **Keyboard:** for testing, through the same motion logic.
 
-## Gra 1: Yeti Run
+## Game 1: Yeti Run
 
-**Fabuła:** w schronisku zjadasz ostatni oscypek. Był zarezerwowany przez Yeti, który czekał na niego cały rok. Łapiesz deskę i uciekasz.
+**Story:** in a mountain hut you eat the last *oscypek* (smoked sheep's cheese). It was reserved by the Yeti, who had waited for it all year. You grab a board and run.
 
-| Ruch gracza | W grze |
+| Player's move | In the game |
 |---|---|
-| Przechył ciała | Skręt |
-| Przysiad | Szybsza jazda, przejazd pod gałęzią |
-| Podskok | Skok nad kłodą, mocniejsze wybicie ze skoczni |
-| Obie ręce w górze w locie | Salto |
-| Ręce na boki w locie | Obrót |
-| Jedna ręka w górze na śniegu | Rzut 5 oscypkami, Yeti staje i je |
+| Lean | Turn |
+| Crouch | Ride faster, pass under a branch |
+| Jump | Over a log, a stronger take-off from a kicker |
+| Both arms up in the air | Backflip |
+| Arms wide in the air | Spin |
+| One arm up on the snow | Throw 5 cheeses; the Yeti stops to eat |
 
-**Zasady:** upadek nie kończy gry, tylko przybliża Yeti. Punkty za dystans, oscypki, triki, przejazd o włos i przewagę na mecie. Na początku trasy gracz uczy się po jednym ruchu i nie może przegrać.
+**Rules:** a fall does not end the game, it only brings the Yeti closer. Points for distance, cheese, tricks, near misses and the lead at the finish. At the start of the route the player learns one move at a time and cannot lose.
 
-**Pościg:** liczy się prawdziwa odległość, ta z ekranu. Z daleka Yeti rzuca śnieżkami: czerwony znak na śniegu pokazuje, gdzie spadnie kula, i jest ponad sekunda na ucieczkę (na Oślej łączce dłużej). Trafienie przewraca i kosztuje dystans, pudło daje punkty. Dopiero z bliska podbiega i bije łapą z lewej, z prawej albo górą, co zapowiada cień łapy i ryk. Uchyl się od łapy albo przysiądź. Cios z samego bliska kończy zjazd. Oscypek rzucony w tym czasie kończy pościg.
+**The chase:** what counts is the real distance, the one on the screen. From afar the Yeti throws snowballs: a red mark on the snow shows where one will land, more than a second ahead (longer on the Bunny Slope). A hit knocks the rider down and costs distance, a miss scores points. Only up close does he run up and strike with his paw from the left, the right or above, announced by the paw's shadow and a roar. Lean away or crouch. A blow from very close ends the ride. Cheese thrown at that moment ends the chase.
 
-**Widok:** zza pleców, postać kopiuje ręce gracza. Poza pościgiem Yeti widać w lusterku. Gracz ma skradziony oscypek w plecaku. Wstrząsy kamery można wyłączyć.
+**View:** from behind; the character copies the player's arms. Outside a chase the Yeti is seen in the mirror. The stolen cheese is in the rider's backpack. Camera shake can be switched off.
 
-**Klip:** po przejeździe gra składa film z najlepszych momentów, poziomy albo pionowy. Można go obejrzeć, pobrać, udostępnić i usunąć. Obraz z kamery w rogu tylko za osobną zgodą. Nic nie jest wysyłane.
+**Clip:** after a ride, on request, the game makes a film of the best moments, landscape or portrait. It can be watched, downloaded, shared and deleted. The camera picture in the corner only after a separate yes. Nothing is uploaded.
 
-**Trasy:**
-0. **Ośla łączka** (łatwa, gotowa): wolniej, bez przepaści i owiec, przeszkody pojedynczo i daleko od siebie. Około 85 sekund.
-1. **Las** (pierwsza wersja): drzewa, kłody, gałęzie, skocznie, owce. Około 90 sekund.
-1b. **Realistyczny wygląd** (etap pierwszy gotowy): świerki, głazy, kora i śnieg ze skanów, futro Yeti, dorosła sylwetka. Dalej: gotowe modele postaci z animacjami.
-1a. **Swobodna jazda** (gotowa): własna trasa bez Yeti i przeszkód, skocznie, rury i triki.
-2. **Wioska:** skoki po dachach, góral na skuterze.
-3. **Lodowiec** (gotowy): noc z zorzą, szczeliny w lodzie do przeskoczenia, bryły lodu, najszybszy Yeti. Później: zamieć, lawina.
+**Routes:**
 
-**Finał** (gotowy): na mecie Yeti daje za wygraną kilka metrów przed graczem, a chciał tylko przynieść żurawinę. Gdy złapie, chce się podzielić. Osobna scenka dla mety i dla złapania, obie można pominąć. Później: odblokowuje się jazda bez końca jako Yeti.
+| Route | State | What is there |
+|---|---|---|
+| Bunny Slope | Done | Slower, no drops or sheep, single obstacles far apart. About 85 seconds |
+| The Forest | Done | Trees, logs, branches, kickers, sheep. About 90 seconds |
+| The Glacier | Done | Night and aurora, crevasses to jump, blocks of ice, the fastest Yeti. Later: blizzard, avalanche |
+| Free Ride | Done | No Yeti and no obstacles: kickers, rails and tricks |
+| The Village | Planned | Jumping over roofs, a highlander on a snowmobile |
 
-**Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
+**Endings:** at the finish the Yeti gives up a few metres behind the player; he only wanted to bring the cranberry sauce. When he catches the player, he wants to share. Two separate scenes, both can be skipped. Later: an endless ride as the Yeti.
 
-**Obrót i rury:** obrót ciała bokiem lub tyłem (najlepiej z podskokiem) to obrót 180, po nim jedzie się tyłem. Pełny obrót to 360. Przysiad po wybiciu ze skoczni to grab. Na rurę wjeżdża się od przodu albo wskakuje z boku; wjazd w nią z boku to upadek. Po rurze jedzie się samo, przechył z niej zrzuca.
+**Leaving the piste:** four stretches have a drop on one side. Falling in costs the lead but does not end the game. Elsewhere safety nets line the piste; riding into one tangles the rider for a moment.
 
-**Yeti w pościgu** nie przenika przez nic: drzewa i bryły lodu na swojej drodze rozbija, widać to też w lusterku.
+**Turns and rails:** turning the body sideways or backwards (best with a jump) is a 180, after which the rider goes backwards. A full turn is a 360. Crouching after take-off from a kicker is a grab. A rail is entered from its front end or jumped on to from the side; riding into its side is a fall. The rail carries the rider, a lean throws them off.
 
-## Gra 2: Wielki Lot (skoki narciarskie)
+**The Yeti in a chase** never passes through things: he smashes the trees and ice blocks in his way, also visible in the mirror.
 
-**Fabuła:** konkurs skoków, w którym sędziami są Yeti, Babcia Halina i Owca Dolores.
+## Game 2: Giant Leap (*Wielki Lot*)
 
-| Ruch gracza | W grze |
+**Story:** a ski jumping contest judged by the Yeti, Grandma Halina and Dolores the Sheep.
+
+| Player's move | In the game |
 |---|---|
-| Przysiad | Start i niska pozycja na rozbiegu (szybciej) |
-| Podskok lub wyprostowanie na progu | Wybicie, liczy się moment. Za wczesne naprawdę odrywa skoczka od toru: traci prędkość, a przy dużym pośpiechu spada na tor i może spróbować jeszcze raz |
-| Podskok lub machnięcie, gdy powietrze niesie (podpowiedź na ekranie) | Noszenie: wyraźnie dłuższy lot |
-| Krótki przechył ciała | Równowaga przy podmuchach wiatru. Ręce nie są potrzebne, narty same układają się w V |
-| Machanie rękami | Ratuje równowagę i lekko podnosi, z każdym machnięciem słabiej; powyżej 3 machnięć sędziowie odejmują noty |
-| Wykrok jedną nogą tuż przed ziemią (albo przysiad z rękami na boki, gdy nie widać stóp) | Telemark, pełne noty |
-| Sam przysiad | Prawie telemark, połowa premii |
+| Crouch | Start, and a low position on the in-run (faster) |
+| Jump or straighten up at the edge | Take-off; timing counts. Too early really lifts the jumper off the track: they lose speed and, if much too early, come down on the track and can try again |
+| Jump or flap when the air carries (the screen says when) | Rising air: a clearly longer flight |
+| A short lean | Balance in gusts of wind. Arms are not needed, the skis open into a V by themselves |
+| Flapping | Saves the balance and lifts a little, less with every beat; above 3 beats the judges take marks off |
+| One foot forward just before the ground (or a crouch with arms out, when the feet are not in the picture) | Telemark, full marks |
+| Crouch alone | Almost a telemark, half the bonus |
 
-**Skocznie:** duża (K-110, nocą), mamut do lotów (K-200, w dzień, loty ponad 200 m) i gigant (K-400, o zachodzie, najlepsi lecą ponad 500 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
+**Hills:** the Large Hill (K-110, at night), the Mammoth (K-200, by day, flights over 200 m) and the Colossus (K-400, at sunset, the best fly past 500 m). Each has its own record. The camera stays behind the jumper or looks through their eyes (chosen at the hill).
 
-**Zasady:** najpierw skok próbny z podpowiedziami, bez punktów, potem 2 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek, po nim skoczek zostaje na śniegu, a narty odpadają. Przed każdym skokiem gracza skacze rywal (można pominąć). Publiczność cieszy się lub zamiera, komentują Mietek i Bożena. Po skoku widać, skąd wzięły się metry. Jak lecieć daleko: niska pozycja do progu, wybicie na samym progu, równo w locie, podskok w noszeniu, ugięte kolana przy lądowaniu.
+**Rules:** a trial jump with hints and no points, then 2 jumps; the sum of distance points and marks decides, against five rivals. Landing with a strong tilt is a fall: the jumper stays on the snow and the skis come off. A rival jumps before each of the player's turns (can be skipped). The crowd cheers or falls silent, Mietek and Bożena commentate. After the jump the player sees where the metres came from. To fly far: stay low until the edge, push off right at it, fly level, jump in rising air, bend the knees on landing.
 
-## Gra 3: Last Chance Keeper
+## Game 3: Last Chance Keeper
 
-**Fabuła:** finał mistrzostw galaktyki. Bramkarz utknął w toalecie, więc trener wskazuje na osobę sprzedającą kiełbaski: na Ciebie.
+**Story:** the final of the galactic championship. The goalkeeper is stuck in the toilet, so the coach points at the person selling sausages: you.
 
-**Ruch:** rękawice podążają za dłońmi, wychylenie ciała to robinsonada, podskok sięga górnych piłek.
+**Moves:** the gloves follow the hands, leaning is a dive, a jump reaches the high balls.
 
-**Rywale:**
-1. **Babcia Halina:** wolna, ale podkręca.
-2. **Robot RX-9:** strzela mocno, kierunek zdradza światełko.
-3. **Kosmita:** trzy piłki, tylko jedna prawdziwa. Na początku świeci na złoto, potem piłki zamieniają się miejscami.
-4. **Trener:** finał, bo obstawił przeciwko własnej drużynie. Patrzy i pokazuje w przeciwną stronę, niż strzeli.
+**Shooters:**
+1. **Grandma Halina:** slow, but with spin.
+2. **Robot RX-9:** shoots hard; a light gives the direction away.
+3. **The Alien:** three balls, only one of them real. It glows gold at first, then the balls change places.
+4. **The Coach:** the final, because they bet against their own team. Looks and points the opposite way to the shot.
 
-**Zasady:** 5 strzałów na rywala, trzeba obronić 3. Raz na mecz przegraną rundę można powtórzyć (sędzia dostaje kiełbaskę). Rękawica bliska piłce jest do niej lekko przyciągana, żeby wyrównać opóźnienie kamery, a złoty pierścień pokazuje pod koniec lotu, dokąd zmierza piłka. Punkty: złapanie oburącz 150, końcami palców 130, odbicie 100, na klatę 80, do tego premia za serię.
+**Rules:** 5 shots per shooter, 3 must be saved. Once per match a lost round can be replayed (the referee gets a sausage). A glove close to the ball is gently pulled towards it to make up for the camera's delay, and late in the flight a golden ring shows where the ball is heading. Points: a two-handed catch 150, fingertips 130, a parry 100, off the chest 80, plus a bonus for a streak.
 
-**Widok:** zza bramki, z przezroczystym bramkarzem i obydwoma słupkami w kadrze, po najlepszych obronach powtórka w zwolnionym tempie: bramkarz odbija się, leci, łapie i ląduje (można pominąć). Na klawiaturze strzałki prowadzą rękawice po bramce.
+**View:** from behind the goal, with a see-through keeper and both posts in the picture. The best saves are replayed in slow motion: the keeper pushes off, flies, catches and lands (can be skipped). At a keyboard the arrows lead the gloves across the goal.
 
-## Etapy
+## Stages
 
-- [x] 1. Rozpoznawanie ruchu, zasady i trasa Yeti Run, testy z botem
-- [x] 2. Widok 3D: teren, niebo, kamera, lusterko, śnieg, ślad deski
-- [x] 3. Ekrany: start, kalibracja, menu, wynik, pauza
-- [x] 4. Publikacja na GitHub Pages: https://emenemssnk.github.io/motion-arcade/
-- [ ] 5. **Test gracza na prawdziwej kamerze**, poprawa czułości
-- [x] 6. Płynność, przepaście i ładniejsze modele w Yeti Run; druga gra: Wielki Lot
-- [x] 7. Grafika według zdjęć gracza (dzień, góry, śnieg, nocna skocznia), obrót 180, grab, rury do ślizgu
+- [x] 1. Motion recognition, rules and course of Yeti Run, tests with a bot
+- [x] 2. 3D view: terrain, sky, camera, mirror, snow, board track
+- [x] 3. Screens: start, calibration, menu, results, pause
+- [x] 4. Published on GitHub Pages: https://emenemssnk.github.io/motion-arcade/
+- [ ] 5. **Player test with a real camera**, sensitivity tuning
+- [x] 6. Smoothness, drops and better models in Yeti Run; second game: Giant Leap
+- [x] 7. Graphics after the player's photos (daylight, mountains, snow, floodlit hill), 180 turn, grab, rails
 - [x] 8. Last Chance Keeper
-- [x] 8a. Yeti Run: pościg, żywsze postacie i upadki, finał, klip po przejeździe, język angielski, nowa grafika (**bez testu na prawdziwej kamerze i telefonie**)
-- [x] 8b. Poprawki po testach na klawiaturze: lite rury i skocznie, Yeti rozbija drzewa, trasa Lodowiec, nowe loty narciarskie, rzuty bramkarza i nowa bramka
-- [x] 8c. Uwagi po drugim teście na klawiaturze: śnieżki i łapa Yeti, siatki i wyciąg, instrukcja i skok próbny, cała bramka w kadrze, galaktyka, postacie ze wszystkich gier z Blendera
-- [ ] 9. Wioska i jazda bez końca
-- [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
+- [x] 8a. Yeti Run: chase, livelier characters and falls, ending, clip after the ride, English, new graphics (**not tested on a real camera and phone**)
+- [x] 8b. Fixes after keyboard tests: solid rails and kickers, the Yeti smashes trees, the Glacier, new ski flights, keeper's dives and a new goal
+- [x] 8c. Second keyboard test: the Yeti's snowballs and paw, nets and chairlift, jumping instruction and trial jump, the whole goal in the picture, galaxy, every character from Blender
+- [ ] 8d. Player's-eye audit: see [`docs/AUDIT.md`](docs/AUDIT.md)
+- [ ] 9. The Village and the endless ride
+- [ ] 10. Extras: taking turns for two players, phone as the camera for a TV
 
-Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.
-
-**Etap 5 jest gotowy, gdy** gracz przejdzie Las bez klawiatury, ruchy są rozpoznawane za pierwszym razem, a gra działa płynnie na telefonie.
+**Stage 5 is done when** the player gets through the Forest without a keyboard, moves are recognised the first time, and the game runs smoothly on a phone.

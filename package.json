@@ -2,6 +2,7 @@
   "name": "motion-arcade",
   "private": true,
   "version": "0.1.0",
+  "description": "3D browser games played with your whole body through the camera",
   "type": "module",
   "scripts": {
     "dev": "vite",

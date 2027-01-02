@@ -6,7 +6,8 @@ import type { Stage } from '../../engine/stage';
 import { mulberry } from '../yeti-run/course';
 import { Snowfall, Spray } from '../yeti-run/fx';
 import { plant } from '../../engine/nature';
-import { COSTUMES, Jumper, makeHut, makeSheep, softMat } from '../yeti-run/models';
+import { COSTUMES, Jumper } from './jumper';
+import { makeHut, makeSheep, softMat } from '../yeti-run/models';
 import { Yeti } from '../yeti-run/yeti';
 import { DAY, DUSK, NIGHT, groundNormals, backdrop, lights, snowMaterial } from '../../engine/outdoors';
 import type { Hill } from './hill';
@@ -163,7 +164,7 @@ export class JumpView {
   eyes = false;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(55, 1, 0.1, 1600);
-  private man = new Jumper(true);
+  private man = new Jumper();
   private yeti = new Yeti();
   private sheep = makeSheep();
   private lamps; private sun;
@@ -186,6 +187,7 @@ export class JumpView {
 
   constructor(private stage: Stage, private hill: Hill) {
     const WIDTH = hill.width, OUT = hill.shape.out[0], weather = { day: DAY, night: NIGHT, dusk: DUSK }[hill.shape.light], at = (x: number, s: number) => new THREE.Vector3(x, hill.terrain(x, s), -s);
+    for (const c of COSTUMES) c.head(); // asks for everybody's files now
     this.lamps = lights(weather, 26); this.sun = this.lamps.sun;
     const s = this.scene; s.background = backdrop(stage.renderer, weather); s.fog = new THREE.Fog(weather.fog, 120, { night: 900, day: 1300, dusk: 1500 }[hill.shape.light]); this.front = this.lamps.front; this.front.intensity = hill.shape.light === 'night' ? 0.5 : 0.8;
     s.add(scenery(hill, stage.light), this.man, this.yeti, this.sheep, this.snow.points, this.spray.points, this.spray.mist, this.lamps.fill, this.front, this.front.target, this.sun, this.sun.target);
@@ -228,7 +230,7 @@ export class JumpView {
   private cast(who: number) {
     if (who === this.shown && this.man.parent) return;
     this.shown = who; this.scene.remove(this.man);
-    if (who >= 0 && !this.others.has(who)) { const j = new Jumper(true, COSTUMES[who]); if (who === 0) j.scale.setScalar(1.18); this.others.set(who, j); }
+    if (who >= 0 && !this.others.has(who)) { const j = new Jumper(COSTUMES[who]); if (who === 0) j.scale.setScalar(1.18); this.others.set(who, j); }
     this.man = who < 0 ? this.me : this.others.get(who)!; this.scene.add(this.man); this.phase = ''; this.snap = true; this.rest();
   }
   private rest() { this.fallT = 0; this.sit = 1; this.tuck = this.fly = 0; this.man.shod = true; this.man.show(true); this.loose.forEach((l) => this.scene.remove(l.m)); this.loose = []; }

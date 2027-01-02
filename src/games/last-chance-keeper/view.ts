@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Stage } from '../../engine/stage';
+import { cast } from '../cast';
 import { Spray } from '../yeti-run/fx';
 import { Person, Pose, Rival, cheering, despair, diving, guarding, kicking, makeBall, makeGlove, makeKeeper, makeRival, makeToilet, running, standing } from './models';
 import { Frame, GOAL, KeeperEvent, KeeperSim, PLANE, RING, SPOT, Who } from './sim';
@@ -18,13 +19,15 @@ class Ghost {
     who.traverse((o) => { if ((o as THREE.Mesh).isMesh) all.push(o as THREE.Mesh); });
     for (const m of all) {
       const solid = m.material as THREE.Material; let t = thin.get(solid);
-      if (!t) { t = solid.clone(); t.onBeforeCompile = solid.onBeforeCompile; t.customProgramCacheKey = solid.customProgramCacheKey; t.transparent = true; t.depthWrite = false; thin.set(solid, t); }
-      const d = new THREE.Mesh(m.geometry, depth); d.renderOrder = 3; d.visible = false; m.add(d); this.parts.push({ m, solid, thin: t, d });
+      if (!t) { t = solid.clone(); t.onBeforeCompile = solid.onBeforeCompile; t.customProgramCacheKey = solid.customProgramCacheKey; t.transparent = true; t.depthWrite = false; t.forceSinglePass = true; thin.set(solid, t); }
+      let d: THREE.Mesh; if (m instanceof THREE.SkinnedMesh) { const k = new THREE.SkinnedMesh(m.geometry, depth); k.bind(m.skeleton, m.bindMatrix); d = k; } else d = new THREE.Mesh(m.geometry, depth);
+      d.frustumCulled = false; d.renderOrder = 3; d.visible = false; m.add(d); this.parts.push({ m, solid, thin: t, d });
     }
   }
   set(alpha: number) {
+    for (const p of this.parts) p.d.geometry = p.m.geometry; // the files may come late
     if (alpha === this.alpha) return; this.alpha = alpha; const on = alpha < 0.99;
-    for (const p of this.parts) { p.d.geometry = p.m.geometry; p.d.visible = on; p.m.material = on ? p.thin : p.solid; p.m.renderOrder = on ? 4 : 0; p.thin.opacity = alpha; }
+    for (const p of this.parts) { p.d.visible = on; p.m.material = on ? p.thin : p.solid; p.m.renderOrder = on ? 4 : 0; p.thin.opacity = alpha; }
   }
 }
 
@@ -51,13 +54,14 @@ export class KeeperView {
     this.sun.position.set(-7, 24, 9); this.sun.target.position.set(0, 0, -5); this.sun.castShadow = true;
     const c = this.sun.shadow; c.mapSize.set(1024, 1024); c.bias = -0.001; c.normalBias = 0.04; c.camera.left = -11; c.camera.right = 11; c.camera.top = 13; c.camera.bottom = -12; c.camera.far = 60;
     const back = new THREE.DirectionalLight(0xe6ecff, 1.9); back.position.set(9, 13, -24);
+    const face = new THREE.DirectionalLight(0xfff1de, 0.9); face.position.set(4, 5, 14); s.add(face); // so that the shooters' faces are not in the dark
     s.add(this.stadium, this.sun, this.sun.target, back, new THREE.HemisphereLight(0xc6d2ff, 0x4f7a55, 1.25), ...this.balls, ...this.gloves, this.keeper, this.toilet, this.spray.points);
     this.toilet.position.set(5.6, 0, 0.9); this.toilet.rotation.y = 0.35;
     this.balls.forEach((b, i) => { if (i) { const m = (b.material as THREE.MeshStandardMaterial).clone(); m.transparent = true; b.material = m; b.castShadow = false; } });
-    this.gloves.forEach((g) => g.scale.setScalar(1.35));
+    this.gloves.forEach((g) => g.scale.setScalar(1.3));
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.028, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, depthTest: false })); this.ring.renderOrder = 5;
     this.aura = new THREE.Mesh(new THREE.SphereGeometry(0.3, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
-    s.add(this.ring, this.aura); this.resized();
+    s.add(this.ring, this.aura); this.resized(); for (const who of ['halina', 'robot', 'alien', 'coach'] as const) cast(who); // so that nobody walks in undressed
   }
 
   resized() { this.cam.aspect = this.stage.w / this.stage.h; this.cam.updateProjectionMatrix(); }
@@ -117,7 +121,7 @@ export class KeeperView {
       if (sim.shot!.feint) { // he looks and points the wrong way
         const f = sim.shot!.feint, k = smoothstep(sim.t, 0.35, 0.75); pose.look = f * 0.85 * k; if (left > RUN) pose.hands[f > 0 ? 0 : 1].lerp(new THREE.Vector3(-f * 0.75, 1.35, -0.3), k);
       }
-      r.lamps.forEach((l, i) => { const col = i % 3 - 1, row = Math.floor(i / 3), on = sim.lamp && col === (Math.abs(side) < 1 ? 0 : Math.sign(side)) && row === +(sim.shot!.target.y > 1.2); (l.material as THREE.MeshBasicMaterial).color.set(on ? (Math.sin(this.t * 30) > -0.5 ? 0xffe14a : 0xff7a1a) : 0x2a3140); l.scale.setScalar(on ? 1.25 : 1); });
+      r.lamps.forEach((l, i) => { const col = i % 3 - 1, row = Math.floor(i / 3), on = sim.lamp && col === (Math.abs(side) < 1 ? 0 : Math.sign(side)) && row === +(sim.shot!.target.y > 1.2); (l.material as THREE.MeshBasicMaterial).color.set(on ? (Math.sin(this.t * 30) > -0.5 ? 0xffe14a : 0xff7a1a) : 0x2a3140); l.scale.setScalar(on ? 1.3 : 1); });
     } else if (sim.phase === 'flight') { z = alien ? stand : spot; pose = alien ? pose : kicking(r, Math.min(1, 0.4 + sim.t / 0.5 * 0.6)); if (alien) { const k = Math.min(1, sim.t * 6); pose.hands[0].set(-0.3, 1.3, -0.35 - 0.35 * k); pose.hands[1].set(0.3, 1.3, -0.35 - 0.35 * k); } }
     else if (sim.phase === 'after') { z = alien ? stand : spot; if (sim.t > 0.25) pose = sim.save ? despair(r, this.t) : cheering(r, this.t); }
     else if (sim.phase === 'verdict') { z = spot; pose = sim.saved >= 3 ? despair(r, this.t) : cheering(r, this.t); }

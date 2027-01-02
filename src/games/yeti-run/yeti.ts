@@ -55,6 +55,15 @@ const CHEST = 1.62, SHOULDER = [0.86, 0.5], UPPER = 0.66, OPEN = 0.62, HIP = [0.
 /** What the joints do. Angles in radians; arms are [forward, out, elbow]. */
 interface Pose { y: number; pitch: number; roll: number; twist: number; head: [number, number, number]; l: number[]; r: number[]; jaw: number; brow: number; lift: number; lid: number; smile: number; cheek: number }
 
+const dress = () => skin ??= new Wardrobe(file, color, normal, orm, 1.5);
+/** His head alone, the neck at the origin: for the suit he jumps in. */
+export function yetiHead() {
+  const g = new THREE.Group(), w = dress(), ON = [11, 12, 13, 14, 15, 16], all = [w.cutout('body', ON), w.cutout('fur', ON, furMat()), w.piece('head'), w.piece('jaw')];
+  for (const m of all) { m.position.set(0, -CHEST - NECK[0], -NECK[1]); g.add(m); }
+  for (const s of [-1, 1]) { const e = eyeball(); e.position.set(s * EYE[0], EYE[1], EYE[2]); g.add(e); }
+  return g;
+}
+
 export class Yeti extends THREE.Group {
   /** An arm drawn back (wind 0..1) and swung (hit 0..1). arm: -1 his left, 1 his right, 0 both over the top. */
   blow = { arm: 0, wind: 0, hit: 0 };
@@ -77,7 +86,7 @@ export class Yeti extends THREE.Group {
 
   constructor() {
     super();
-    const w = skin ??= new Wardrobe(file, color, normal, orm, 1.5), hang = (name: string, on: THREE.Object3D, y: number, z = 0) => { const m = w.piece(name); m.position.set(0, -y, -z); on.add(m); };
+    const w = dress(), hang = (name: string, on: THREE.Object3D, y: number, z = 0) => { const m = w.piece(name); m.position.set(0, -y, -z); on.add(m); };
     const joint = (on: THREE.Object3D, x: number, y: number, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); on.add(g); return g; };
     this.torso.position.y = CHEST; this.add(this.torso); this.head.position.set(0, NECK[0], NECK[1]); this.torso.add(this.head); this.jaw.position.set(0, JAW[0], JAW[1]); this.head.add(this.jaw);
     hang('head', this.head, CHEST + NECK[0], NECK[1]); hang('jaw', this.jaw, CHEST + NECK[0] + JAW[0], NECK[1] + JAW[1]);

@@ -1,9 +1,10 @@
 # Characters made in Blender
 
-The snowboarder and the Yeti are modelled by script, so that a colour, a crease or a tooth can be changed and the files made again. No ready-made models are used.
+The characters are modelled by script, so that a colour, a crease or a tooth can be changed and the files made again. No ready-made models are used.
 
 - `lib.py`: shapes as distance fields, a small cloth solver for the folds, paint, baking and export.
 - `rider.py`, `yeti.py`: the characters. Their rest poses are repeated in `src/games/yeti-run/body.ts` and `yeti.ts`; change both together.
+- `cast.py NAME`: ski jumper, keeper, coach, Halina, alien, robot, Dolores (`jumper`, `keeper`, `coach`, `halina`, `alien`, `robot`, `dolores`), all but the robot on the snowboarder's rest pose. 15 s to 2.5 minutes each; `cast.py NAME photo` only takes pictures.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install bpy pillow scikit-image scipy

@@ -172,14 +172,15 @@ class Val:
 def lin(h): return tuple((c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4) for c in ((h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255))
 
 def material(name, f):
-    """f(n) -> colour socket (or hex), roughness (number or Val), bump height in metres (Val or None)."""
-    m = bpy.data.materials.new(name); m.use_nodes = True; n = Nodes(m); col, rough, bump = f(n); t = n.t; L = t.links.new
+    """f(n) -> colour socket (or hex), roughness (number or Val), bump height in metres (Val or None), and for costumes which tint goes there (0 none, .5 first, 1 second)."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; n = Nodes(m); col, rough, bump, *tint = f(n); t = n.t; L = t.links.new
     if isinstance(col, int): c = t.nodes.new('ShaderNodeRGB'); c.outputs[0].default_value = (*lin(col), 1); col = c.outputs[0]
     if not isinstance(rough, Val): rough = n.math('ADD', rough, 0)
     b = t.nodes.new('ShaderNodeBsdfPrincipled'); L(col, b.inputs['Base Color']); L(rough.s, b.inputs['Roughness'])
     if bump is not None: u = t.nodes.new('ShaderNodeBump'); u.inputs['Distance'].default_value = 1; u.inputs['Strength'].default_value = 1; L(bump.s, u.inputs['Height']); L(u.outputs[0], b.inputs['Normal'])
     e = t.nodes.new('ShaderNodeEmission'); r = t.nodes.new('ShaderNodeEmission'); L(col, e.inputs[0]); L(rough.s, r.inputs[0]); out = t.nodes.new('ShaderNodeOutputMaterial')
-    for k, s in (('look', b), ('color', e), ('rough', r)): s.name = k
+    w = t.nodes.new('ShaderNodeEmission'); L((tint[0] if tint and isinstance(tint[0], Val) else n.math('ADD', tint[0] if tint else 0, 0)).s, w.inputs[0])
+    for k, s in (('look', b), ('color', e), ('rough', r), ('tint', w)): s.name = k
     L(b.outputs[0], out.inputs[0]); return m
 def wire(kind):
     for m in bpy.data.materials:
@@ -202,22 +203,25 @@ def unwrap(os, margin=0.003, angle=72, weights=None):
     for o in os:
         k = (weights or {}).get(o.name, 1); uv = o.data.uv_layers.active.data; a = np.empty(len(uv) * 2, np.float32); uv.foreach_get('uv', a); uv.foreach_set('uv', a * k)
     only(*os); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(margin=margin, rotate=True); bpy.ops.object.mode_set(mode='OBJECT')
-def bake(pairs, size, out, reach=0.02, ao=24, alone=()):
+def bake(pairs, size, out, reach=0.02, ao=24, alone=(), tint=False):
     """pairs of (fine, low). `alone`: groups of names that are modelled away from the rest and must not shade it. Writes out-color, out-normal, out-orm (shade, roughness)."""
-    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 10; sc.render.bake.use_selected_to_active = True; sc.render.bake.cage_extrusion = reach; sc.render.bake.max_ray_distance = reach * 2.2
+    from scipy.ndimage import distance_transform_edt
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.render.bake.margin = 0; sc.render.bake.use_selected_to_active = True; sc.render.bake.cage_extrusion = reach; sc.render.bake.max_ray_distance = reach * 2.2
     holder = bpy.data.materials.new('holder'); holder.use_nodes = True; node = holder.node_tree.nodes.new('ShaderNodeTexImage'); holder.node_tree.nodes.active = node
     for _, l in pairs: dress(l, holder); l.hide_render = True
     got = {}
-    for kind, way, samples in (('color', 'EMIT', 4), ('rough', 'EMIT', 1), ('look', 'NORMAL', 4), ('look', 'AO', ao)):
-        im = bpy.data.images.new(way + kind, size, size, float_buffer=True, is_data=True); im.colorspace_settings.name = 'Non-Color'; im.generated_color = (0.5, 0.5, 1, 1) if way == 'NORMAL' else (1, 1, 1, 1) if way == 'AO' else (0.1, 0.1, 0.1, 1); node.image = im; sc.cycles.samples = samples; wire(kind)
+    for kind, way, samples in (('color', 'EMIT', 4), ('rough', 'EMIT', 1), ('look', 'NORMAL', 4), ('look', 'AO', ao)) + ((('tint', 'EMIT', 2),) if tint else ()):
+        im = bpy.data.images.new(way + kind, size, size, float_buffer=True, is_data=True); im.colorspace_settings.name = 'Non-Color'; im.generated_color = (0, 0, 0, 0); node.image = im; sc.cycles.samples = samples; wire(kind)
         for i, (h, l) in enumerate(pairs):
             mine = next((g for g in alone if h.name in g), None)
             for k, _ in pairs: k.hide_render = (k.name not in mine) if mine else any(k.name in g for g in alone)
             l.hide_render = False; only(h, l); bpy.ops.object.bake(type=way, use_clear=False); l.hide_render = True
-        a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); got[way + kind] = a.reshape(size, size, 4)[::-1]
+        a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(size, size, 4)[::-1]
+        # Empty ground takes the nearest colour, once everything is there: a margin baked part by part would be painted over the neighbours.
+        near = distance_transform_edt(a[..., 3] < .5, return_distances=False, return_indices=True); got[way + kind] = a[near[0], near[1]]
     from PIL import Image
     srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - 0.055); save = lambda a, n, q: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}-{n}.webp', quality=q, method=6)
-    save(srgb(got['EMITcolor'][..., :3]), 'color', 86); save(got['NORMALlook'][..., :3], 'normal', 74); g = got['AOlook'][..., 0]; save(np.stack([g, got['EMITrough'][..., 0], np.zeros_like(g)], -1), 'orm', 72)
+    save(srgb(got['EMITcolor'][..., :3]), 'color', 86); save(got['NORMALlook'][..., :3], 'normal', 74); g = got['AOlook'][..., 0]; save(np.stack([g, got['EMITrough'][..., 0], got['EMITtint'][..., 0] if tint else np.zeros_like(g)], -1), 'orm', 72)
     wire('look')
 
 def export(path, parts):

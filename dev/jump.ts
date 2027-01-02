@@ -1,5 +1,6 @@
 import { idleMotion } from '../src/engine/motion';
 import { photosReady } from '../src/engine/nature';
+import { dressed } from '../src/engine/skin';
 import { Stage } from '../src/engine/stage';
 import { HILLS } from '../src/games/ski-jump/hill';
 import { JumpSim } from '../src/games/ski-jump/sim';
@@ -18,7 +19,7 @@ for (let i = 0; i < 9000; i++) {
   if (who < 0) sim.step(1 / 60, c); else (sim as unknown as { step(dt: number): void }).step(1 / 60);
   sim.events.splice(0).forEach((e) => view.handle(e, sim)); view.render(sim, m, 1 / 60, who);
 }
-for (let i = 0; i < 200 && !photosReady(); i++) await new Promise((r) => setTimeout(r, 50));
+for (let i = 0; i < 300 && !(photosReady() && dressed()); i++) await new Promise((r) => setTimeout(r, 50));
 draw = true; view.render(sim, m, 1 / 60, who); await new Promise(requestAnimationFrame); view.render(sim, m, 1 / 60, who);
 console.log(sim.phase, sim.t.toFixed(2), 's', sim.s.toFixed(0), 'v', sim.speed.toFixed(0), 'calls', stage.renderer.info.render.calls, 'tri', stage.renderer.info.render.triangles);
 document.title = 'ok';

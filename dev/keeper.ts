@@ -1,3 +1,4 @@
+import { dressed } from '../src/engine/skin';
 import { Stage } from '../src/engine/stage';
 import { Controls, KeeperSim } from '../src/games/last-chance-keeper/sim';
 import { KeeperView } from '../src/games/last-chance-keeper/view';
@@ -18,5 +19,6 @@ for (let i = 0; i < 20000; i++) {
   sim.step(1 / 60, c); if (phase === 'replay' && (sim.phase as string) === 'after') sim.save = sim.save && (q.has('one') ? 'tips' : 'catch');
   sim.events.splice(0).forEach((e) => view.handle(e, sim)); view.render(sim, 1 / 60);
 }
+for (let i = 0; i < 300 && !dressed(); i++) await new Promise((r) => setTimeout(r, 50));
 draw = true; view.render(sim, 1 / 60); await new Promise(requestAnimationFrame); view.render(sim, 1 / 60);
 console.log(sim.phase, sim.t.toFixed(2), sim.save, JSON.stringify(sim.shot?.target)); document.title = 'ok';

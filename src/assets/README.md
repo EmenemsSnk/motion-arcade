@@ -6,4 +6,4 @@ All from [Poly Haven](https://polyhaven.com), licence CC0 (free for any use, no 
 - `rock.webp`, `rock-n.webp` and `src/engine/boulder.ts`: `namaqualand_boulder_04`, cut from 59 000 to 1800 triangles.
 - `bark.webp`, `bark-n.webp`: `pine_bark`. `snow-n.webp`: `snow_02`, its average slope taken out so that the ground stays level.
 
-`rider/`, `yeti/`: our own models, made by the scripts in `blender/`.
+`rider/`, `yeti/`, `jumper/`, `keeper/`, `coach/`, `halina/`, `alien/`, `robot/`, `dolores/`: our own models, made by the scripts in `blender/`.

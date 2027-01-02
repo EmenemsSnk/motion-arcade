@@ -83,7 +83,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Zasady:** 5 strzałów na rywala, trzeba obronić 3. Raz na mecz przegraną rundę można powtórzyć (sędzia dostaje kiełbaskę). Rękawica bliska piłce jest do niej lekko przyciągana, żeby wyrównać opóźnienie kamery, a złoty pierścień pokazuje pod koniec lotu, dokąd zmierza piłka. Punkty: złapanie oburącz 150, końcami palców 130, odbicie 100, na klatę 80, do tego premia za serię.
 
-**Widok:** z oczu bramkarza, po najlepszych obronach powtórka w zwolnionym tempie: bramkarz odbija się, leci, łapie i ląduje (można pominąć). Na klawiaturze strzałki prowadzą rękawice po bramce.
+**Widok:** zza bramki, z przezroczystym bramkarzem i obydwoma słupkami w kadrze, po najlepszych obronach powtórka w zwolnionym tempie: bramkarz odbija się, leci, łapie i ląduje (można pominąć). Na klawiaturze strzałki prowadzą rękawice po bramce.
 
 ## Etapy
 
@@ -97,6 +97,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 - [x] 8. Last Chance Keeper
 - [x] 8a. Yeti Run: pościg, żywsze postacie i upadki, finał, klip po przejeździe, język angielski, nowa grafika (**bez testu na prawdziwej kamerze i telefonie**)
 - [x] 8b. Poprawki po testach na klawiaturze: lite rury i skocznie, Yeti rozbija drzewa, trasa Lodowiec, nowe loty narciarskie, rzuty bramkarza i nowa bramka
+- [x] 8c. Uwagi po drugim teście na klawiaturze: śnieżki i łapa Yeti, siatki i wyciąg, instrukcja i skok próbny, cała bramka w kadrze, galaktyka, postacie ze wszystkich gier z Blendera
 - [ ] 9. Wioska i jazda bez końca
 - [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 

@@ -87,6 +87,8 @@ export class KeeperSim {
   /** How far the help had moved the gloves at the save; lets go of them gently. */
   private held = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } };
   private touched = false; private swapped = 0;
+  /** How far each glove was from where the ball is going when it was kicked. */
+  private from = { left: 0, right: 0 };
 
   constructor(seed = 1, private quick = false) { this.rnd = mulberry(seed * 6007 + 11); }
 
@@ -122,7 +124,7 @@ export class KeeperSim {
         const s = this.shot!, n = clamp(Math.floor((this.t - 1.2) / this.swapTime), 0, s.swaps.length);
         if (n > this.swapped) { this.swapped = n; this.events.push('swap'); }
         this.ball = { x: this.who.id === 'alien' ? RING[this.slot()] : 0, y: this.who.id === 'alien' ? 1.2 : 0.2, z: SPOT };
-        if (this.t > this.who.aim) { this.touched = false; this.tape = []; this.go('flight', 'kick'); }
+        if (this.t > this.who.aim) { const g = this.shot!.target; this.from = { left: Math.hypot(this.left.x - g.x, this.left.y - g.y), right: Math.hypot(this.right.x - g.x, this.right.y - g.y) }; this.touched = false; this.tape = []; this.go('flight', 'kick'); }
         break;
       }
       case 'flight': this.fly(dt); break;
@@ -175,12 +177,13 @@ export class KeeperSim {
   private fly(dt: number) {
     const s = this.shot!, u = this.progress; this.ball = this.path(u);
     const left = s.flight - this.t, near = Math.hypot(this.left.x - s.target.x, this.left.y - s.target.y) < Math.hypot(this.right.x - s.target.x, this.right.y - s.target.y);
+    // Help is for hands that go for the ball. Ones just held out have to be in its way.
     // The closer glove, and the other one too if it is close enough for a catch, are drawn to the ball.
-    const pull = clamp(1 - left / 0.3, 0, 1), aimed = (g: Vec2) => {
-      const dx = s.target.x - g.x, dy = s.target.y - g.y, d = Math.hypot(dx, dy); if (d > this.who.help || d < 0.02) return d;
+    const pull = clamp(1 - left / 0.3, 0, 1), aimed = (g: Vec2, from: number) => {
+      const dx = s.target.x - g.x, dy = s.target.y - g.y, d = Math.hypot(dx, dy), help = CATCH + (this.who.help - CATCH) * clamp((from - d) / 0.3, 0, 1); if (d > help || d < 0.02) return d;
       const k = pull * 0.7; g.x += dx * k; g.y += dy * k; return d;
     };
-    const l0 = { ...this.left }, r0 = { ...this.right }, dl = aimed(this.left), dr = aimed(this.right);
+    const l0 = { ...this.left }, r0 = { ...this.right }, dl = aimed(this.left, this.from.left), dr = aimed(this.right, this.from.right);
     this.held = { left: { x: this.left.x - l0.x, y: this.left.y - l0.y }, right: { x: this.right.x - r0.x, y: this.right.y - r0.y } };
     this.record();
     if (this.ball.z < PLANE - 0.25) return;

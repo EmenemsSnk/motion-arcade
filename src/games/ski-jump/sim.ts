@@ -33,7 +33,7 @@ function carry(hill: Hill, from: Flight) {
   return hill.measured(f.s);
 }
 /** The whole flight from the lip. */
-const leap = (hill: Hill, speed: number, push: number) => { const a = hill.angleAt(0); return carry(hill, { s: 0.01, y: 0, vs: speed * Math.cos(a), vy: -speed * Math.sin(a) + push * PUSH, wide: 0, airT: 0 }); };
+const leap = (hill: Hill, speed: number, push: number) => { const a = hill.angleAt(0); return carry(hill, { s: 0.01, y: 0, vs: speed * Math.cos(a), vy: -speed * Math.sin(a) + spring(hill, push), wide: 0, airT: 0 }); };
 const best = new Map<Hill, number>();
 /** Speed at the lip after a perfect in-run. */
 function ideal(hill: Hill) {
@@ -44,6 +44,10 @@ function ideal(hill: Hill) {
 /** Sitting low is fast, a standing body is a brake. A squat to about two thirds is as good as a full one. */
 const slideOn = (hill: Hill, s: number, v: number, crouch: number) => GRAVITY * Math.sin(hill.angleAt(s)) * 0.93 - (0.0024 + (1 - Math.min(1, crouch * 1.4)) * UPRIGHT) * v * v;
 const UPRIGHT = 0.002;
+/** Speed upwards that a push gives. On the big flying hills a poor one costs more, or it would not matter there. */
+const spring = (hill: Hill, push: number) => push * PUSH - (1 - push) * hill.shape.slack;
+/** Seconds it takes to straighten up for the push. */
+const RISING = 0.3;
 /** How good a push is so many seconds before the lip (less than 0: behind it). */
 const timed = (before: number) => Math.max(0, 1 - Math.max(0, Math.abs(before) - 0.07) / WINDOW);
 /** Straightening up without a jump is only part of a push. */
@@ -87,7 +91,7 @@ export class JumpSim {
   rivals = RIVALS.map((r) => ({ name: r.name as string, points: 0, next: null as Jump | null }));
   over = false;
   events: JumpEvent[] = [];
-  private seen = -1; private low = 0;
+  private seen = -1; private low = 0; private sunk = 0; private sunkT = 0;
   private rnd: () => number;
 
   /** @param turn for somebody else's jump: which round it is. Such a contest has one jump and no rivals. */
@@ -145,12 +149,14 @@ export class JumpSim {
     if (this.round >= ROUNDS) { this.over = true; this.events.push('over'); return; }
     this.next('gate', 'gate');
     this.s = this.hill.gate; this.y = this.hill.surface(this.s);
-    this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = this.drop = this.risen = 0; this.push = null; this.low = 0;
+    this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = this.drop = this.risen = 0; this.push = null; this.low = this.sunk = 0;
   }
 
   private run(dt: number, jumped: boolean, rose: boolean) {
     const { hill } = this;
-    this.speed += slideOn(hill, this.s, this.speed, this.crouch) * dt;
+    // Straightening up is part of the push, so it brakes only when the jumper goes on standing.
+    if (this.crouch >= this.sunk) { this.sunk = this.crouch; this.sunkT = 0; } else if ((this.sunkT += dt) > RISING) this.sunk = Math.max(this.crouch, this.sunk - 8 * dt);
+    this.speed += slideOn(hill, this.s, this.speed, this.sunk) * dt;
     this.s += this.speed * Math.cos(this.hill.angleAt(this.s)) * dt;
     // Whoever pushes off early leaves the track early. With enough track left the skis come down on it again, and catch.
     if (this.hopV || this.hop > 0) {
@@ -163,7 +169,7 @@ export class JumpSim {
     if (this.s < 0) return;
     this.s = Math.max(this.s, 0.01); this.y = this.hop;
     const a = hill.angleAt(0);
-    this.vs = this.speed * Math.cos(a); this.vy = -this.speed * Math.sin(a) + (this.push ?? this.risen) * PUSH;
+    this.vs = this.speed * Math.cos(a); this.vy = -this.speed * Math.sin(a) + spring(this.hill, this.push ?? this.risen);
     this.airT = 0; this.squatAt = -9; this.nextGust = 1 + this.rnd() * 0.5; this.nextLift = 1.5 + this.rnd() * 0.7; this.updraft = this.soared = 0; this.lunge = false;
     this.next('fly', 'takeoff'); if (this.push !== null) this.pushed();
   }
@@ -188,7 +194,7 @@ export class JumpSim {
     this.airT += dt;
     // The camera is late, so a push just after the lip still counts.
     if (this.push === null) {
-      const good = timed(Math.max(0, this.airT - LAG)), lift = (v: number) => { this.vy += Math.max(0, v - this.risen) * PUSH; return Math.max(v, this.risen); };
+      const good = timed(Math.max(0, this.airT - LAG)), lift = (v: number) => { this.vy += spring(this.hill, Math.max(v, this.risen)) - spring(this.hill, this.risen); return Math.max(v, this.risen); };
       if (jumped) { this.push = lift(good); this.pushed(); pushed = false; } // straightening up comes first when a body jumps, so the jump adds what is missing
       else if (rose) { this.risen = lift(RISEN * good); pushed = false; }
       else if (this.airT > 0.6) { this.push = this.risen; if (this.risen) this.pushed(); else { this.weigh(); this.events.push('missed'); } }

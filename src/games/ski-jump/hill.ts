@@ -15,6 +15,8 @@ interface Shape {
   lift: number;
   /** How much of the lift a tilted jumper loses, and the speed upwards one gust of rising air gives. */
   tip: number; soar: number;
+  /** Speed upwards that is missing after a take-off without any push. */
+  slack: number;
   /** Boards along the landing hill. */
   marks: number[]; step: number;
   light: 'day' | 'night' | 'dusk';
@@ -65,7 +67,7 @@ export class Hill {
 }
 
 export const HILLS = {
-  big: new Hill({ id: 'big', gate: -92, end: 330, k: 110, width: 11, table: 3, knoll: 42, steep: 35, out: [104, 168], base: 60, meter: 1.2, lift: 1, tip: 0.45, soar: 1.9, marks: [60, 80, 100, 110, 120, 140], step: 10, light: 'night' }),
-  mammoth: new Hill({ id: 'mammoth', gate: -128, end: 520, k: 200, width: 14, table: 4.4, knoll: 60, steep: 34, out: [205, 300], base: 120, meter: 0.6, lift: 1.07, tip: 0.3, soar: 1.6, marks: [100, 140, 180, 200, 220, 240], step: 20, light: 'day' }),
-  giant: new Hill({ id: 'giant', gate: -240, end: 1000, k: 400, width: 18, table: 20, knoll: 50, steep: 31, out: [560, 760], base: 120, meter: 0.3, lift: 0.955, tip: 0.2, soar: 1.6, marks: [200, 300, 350, 400, 450, 500, 550], step: 50, light: 'dusk' }),
+  big: new Hill({ id: 'big', gate: -92, end: 330, k: 110, width: 11, table: 3, knoll: 42, steep: 35, out: [104, 168], base: 60, meter: 1.2, lift: 1, tip: 0.45, soar: 1.9, slack: 0, marks: [60, 80, 100, 110, 120, 140], step: 10, light: 'night' }),
+  mammoth: new Hill({ id: 'mammoth', gate: -128, end: 520, k: 200, width: 14, table: 4.4, knoll: 60, steep: 34, out: [205, 300], base: 120, meter: 0.6, lift: 1.07, tip: 0.3, soar: 1.6, slack: 1.2, marks: [100, 140, 180, 200, 220, 240], step: 20, light: 'day' }),
+  giant: new Hill({ id: 'giant', gate: -240, end: 1000, k: 400, width: 18, table: 20, knoll: 50, steep: 31, out: [560, 760], base: 120, meter: 0.3, lift: 0.955, tip: 0.2, soar: 1.6, slack: 4, marks: [200, 300, 350, 400, 450, 500, 550], step: 50, light: 'dusk' }),
 };

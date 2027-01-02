@@ -41,13 +41,15 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 1b. **Realistyczny wygląd** (etap pierwszy gotowy): świerki, głazy, kora i śnieg ze skanów, futro Yeti, dorosła sylwetka. Dalej: gotowe modele postaci z animacjami.
 1a. **Swobodna jazda** (gotowa): własna trasa bez Yeti i przeszkód, skocznie, rury i triki.
 2. **Wioska:** skoki po dachach, góral na skuterze.
-3. **Lodowiec:** szczeliny, zamieć, lawina.
+3. **Lodowiec** (gotowy): noc z zorzą, szczeliny w lodzie do przeskoczenia, bryły lodu, najszybszy Yeti. Później: zamieć, lawina.
 
 **Finał** (gotowy): na mecie Yeti daje za wygraną kilka metrów przed graczem, a chciał tylko przynieść żurawinę. Gdy złapie, chce się podzielić. Osobna scenka dla mety i dla złapania, obie można pominąć. Później: odblokowuje się jazda bez końca jako Yeti.
 
 **Wypadanie z trasy:** są cztery odcinki z przepaścią po jednej stronie. Upadek kosztuje przewagę, ale nie kończy gry. Po stronie lasu wpada się w drzewa.
 
-**Obrót i rury:** obrót ciała bokiem lub tyłem (najlepiej z podskokiem) to obrót 180, po nim jedzie się tyłem. Pełny obrót to 360. Przysiad po wybiciu ze skoczni to grab. Po rurze jedzie się samo, przechył z niej zrzuca.
+**Obrót i rury:** obrót ciała bokiem lub tyłem (najlepiej z podskokiem) to obrót 180, po nim jedzie się tyłem. Pełny obrót to 360. Przysiad po wybiciu ze skoczni to grab. Na rurę wjeżdża się od przodu albo wskakuje z boku; wjazd w nią z boku to upadek. Po rurze jedzie się samo, przechył z niej zrzuca.
+
+**Yeti w pościgu** nie przenika przez nic: drzewa i bryły lodu na swojej drodze rozbija, widać to też w lusterku.
 
 ## Gra 2: Wielki Lot (skoki narciarskie)
 
@@ -57,15 +59,15 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 |---|---|
 | Przysiad | Start i niska pozycja na rozbiegu (szybciej) |
 | Podskok lub wyprostowanie na progu | Wybicie, liczy się moment. Za wczesne naprawdę odrywa skoczka od toru: traci prędkość, a przy dużym pośpiechu spada na tor i może spróbować jeszcze raz |
-| Ręce szeroko w locie | Dłuższy lot |
-| Przechył ciała lub rąk | Równowaga przy podmuchach wiatru |
+| Podskok lub machnięcie, gdy powietrze niesie (podpowiedź na ekranie) | Noszenie: wyraźnie dłuższy lot |
+| Krótki przechył ciała | Równowaga przy podmuchach wiatru. Ręce nie są potrzebne, narty same układają się w V |
 | Machanie rękami | Ratuje równowagę i lekko podnosi, z każdym machnięciem słabiej; powyżej 3 machnięć sędziowie odejmują noty |
 | Wykrok jedną nogą tuż przed ziemią (albo przysiad z rękami na boki, gdy nie widać stóp) | Telemark, pełne noty |
 | Sam przysiad | Prawie telemark, połowa premii |
 
 **Skocznie:** duża (K-110, nocą), mamut do lotów (K-200, w dzień, loty ponad 200 m) i gigant (K-400, o zachodzie, najlepsi lecą ponad 500 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
 
-**Zasady:** 3 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek.
+**Zasady:** 3 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek, po nim skoczek zostaje na śniegu, a narty odpadają. Przed każdym skokiem gracza skacze rywal (można pominąć). Publiczność cieszy się lub zamiera, komentują Mietek i Bożena. Po skoku widać, skąd wzięły się metry. Jak lecieć daleko: niska pozycja do progu, wybicie na samym progu, równo w locie, podskok w noszeniu, ugięte kolana przy lądowaniu.
 
 ## Gra 3: Last Chance Keeper
 
@@ -81,7 +83,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Zasady:** 5 strzałów na rywala, trzeba obronić 3. Raz na mecz przegraną rundę można powtórzyć (sędzia dostaje kiełbaskę). Rękawica bliska piłce jest do niej lekko przyciągana, żeby wyrównać opóźnienie kamery, a złoty pierścień pokazuje pod koniec lotu, dokąd zmierza piłka. Punkty: złapanie oburącz 150, końcami palców 130, odbicie 100, na klatę 80, do tego premia za serię.
 
-**Widok:** z oczu bramkarza, po najlepszych obronach powtórka w zwolnionym tempie z boku.
+**Widok:** z oczu bramkarza, po najlepszych obronach powtórka w zwolnionym tempie: bramkarz odbija się, leci, łapie i ląduje (można pominąć). Na klawiaturze strzałki prowadzą rękawice po bramce.
 
 ## Etapy
 
@@ -94,7 +96,8 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 - [x] 7. Grafika według zdjęć gracza (dzień, góry, śnieg, nocna skocznia), obrót 180, grab, rury do ślizgu
 - [x] 8. Last Chance Keeper
 - [x] 8a. Yeti Run: pościg, żywsze postacie i upadki, finał, klip po przejeździe, język angielski, nowa grafika (**bez testu na prawdziwej kamerze i telefonie**)
-- [ ] 9. Wioska, Lodowiec i jazda bez końca
+- [x] 8b. Poprawki po testach na klawiaturze: lite rury i skocznie, Yeti rozbija drzewa, trasa Lodowiec, nowe loty narciarskie, rzuty bramkarza i nowa bramka
+- [ ] 9. Wioska i jazda bez końca
 - [ ] 10. Dodatki: gra na zmianę dla dwóch osób, telefon jako kamera dla TV
 
 Etap 5 jest przed bramkarzem celowo: obie gry używają tego samego rozpoznawania ruchu.

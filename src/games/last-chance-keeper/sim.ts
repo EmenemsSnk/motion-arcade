@@ -144,6 +144,9 @@ export class KeeperSim {
     }
   }
 
+  /** Past the opening or the slow motion. */
+  skip() { if (this.phase === 'opening') this.go('intro', 'intro'); else if (this.phase === 'replay') this.next(); }
+
   private aim() {
     const r = this.who, n = this.results.length, u = n / (SHOTS - 1), side = this.rnd() < 0.5 ? -1 : 1;
     // Closer to the corners with every shot and every rival.

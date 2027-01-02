@@ -356,7 +356,7 @@ function speak() {
   document.querySelectorAll('.lang').forEach((b) => { b.textContent = L('English', 'Polski'); b.setAttribute('lang', L('en', 'pl')); });
   setSound(store.get('sound') !== '0'); setShakes(store.get('shakes') ? store.get('shakes') === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches);
   showBest(); showEyes(); showFace();
-  if (keys) text('#menuHelp', L('Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza.', 'Keyboard: arrows lean, crouch and raise both arms, space jumps, E arms wide, Q one arm, R and T turn, G flaps, F steps forward, N leaves the picture, P pauses.'));
+  if (keys) text('#menuHelp', L('Test: strzałki to przechył, przysiad i ręce w górę, spacja skok, E ręce na boki, Q jedna ręka, R i T obrót, G machanie, F wykrok, N wyjście z kadru, P pauza, Enter pomija. Na bramce strzałki prowadzą rękawice.', 'Keyboard: arrows lean, crouch and raise both arms, space jumps, E arms wide, Q one arm, R and T turn, G flaps, F steps forward, N leaves the picture, P pauses, Enter skips. In goal the arrows lead the gloves.'));
   if (test === 'clip' && !auto) { text('#start', L('Pokaż gotowy klip', 'Show the finished clip')); $('#keys').hidden = true; } // one tap, because without it browsers give no sound
 }
 on('.lang', () => { const next = L('en', 'pl') as 'pl' | 'en'; store.set('lang', next); setLang(next); speak(); showError(''); });

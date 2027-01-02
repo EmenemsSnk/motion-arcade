@@ -5,6 +5,7 @@ import type { Stage } from '../../engine/stage';
 import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
 import { KeeperEvent, KeeperSim, NEED, RIVALS, SHOTS } from './sim';
+import { KeyGloves } from './keys';
 import { KeeperView } from './view';
 
 const saved = () => L({ catch: 'Złapana!', parry: 'Obroniona!', tips: 'Końcami palców!', body: 'Na klatę!' }, { catch: 'Caught it!', parry: 'Saved!', tips: 'Fingertips!', body: 'Took it on the chest!' });
@@ -15,8 +16,12 @@ export class LastChanceKeeper implements Game {
   outcome: Outcome | null = null;
   private view: KeeperView;
   private said = -1;
+  private gloves = new KeyGloves(); private held = new Set<string>();
 
-  constructor(stage: Stage, private audio: Audio, private seed?: number) { this.view = new KeeperView(stage); }
+  constructor(stage: Stage, private audio: Audio, private seed?: number) {
+    this.view = new KeeperView(stage);
+    addEventListener('keydown', (e) => this.held.add(e.code)); addEventListener('keyup', (e) => this.held.delete(e.code)); addEventListener('blur', () => this.held.clear());
+  }
 
   get active() { return this.sim.phase !== 'over'; }
   resized() { this.view.resized(); }
@@ -28,7 +33,7 @@ export class LastChanceKeeper implements Game {
 
   play(dt: number, m: Motion) {
     const { sim, audio } = this, steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
-    for (let i = 0; i < steps; i++) sim.step(dt / steps, m);
+    for (let i = 0; i < steps; i++) sim.step(dt / steps, this.keys ? this.gloves.step(dt / steps, this.held, sim) : m);
     sim.events.splice(0).forEach((e) => this.event(e));
     if (sim.phase === 'opening' && sim.t < 4.9) { const n = sim.t < 2.4 ? 0 : 1; if (n !== this.said) { this.said = n; big([L('Finał galaktyki. Bramkarz utknął w toalecie.', 'The galactic final. The goalkeeper is stuck in the toilet.'), L('Trener: „Ty, od kiełbasek! Na bramkę!”', 'Coach: “You, the sausage guy! In goal!”')][n], true); } }
     if (sim.phase === 'over' && sim.t > 2.6 && !this.outcome) this.finish();
@@ -37,12 +42,18 @@ export class LastChanceKeeper implements Game {
     this.view.render(sim, dt);
   }
 
+  private get keys() { return !!document.body.dataset.keys; }
+  /** The opening and the slow motion can be skipped. */
+  get skippable() { return (this.sim.phase === 'opening' && this.sim.t > 0.5) || this.sim.phase === 'replay'; }
+  cut() { if (this.skippable) { big(''); this.sim.skip(); } }
+
   still() { this.view.render(this.sim, 0); }
   after(dt: number) { this.sim.t += dt; this.view.render(this.sim, dt); }
 
   private hint(): Prompt {
     const { sim } = this, n = sim.results.length;
     if (sim.phase !== 'aim') return null;
+    if (this.keys && sim.rival === 0) return n < 3 ? ['wide', L('Strzałki prowadzą rękawice do piłki', 'The arrows lead the gloves to the ball')] : null;
     if (sim.who.id === 'halina') return n === 0 ? ['wide', L('Rękawice idą za dłońmi', 'The gloves follow your hands')] : n === 1 ? ['lean', L('Daleko? Rzuć się całym ciałem', 'Out of reach? Throw your whole body')] : n === 2 ? ['jump', L('Wysoko? Podskocz', 'Too high? Jump')] : null;
     if (sim.who.id === 'robot') return n < 2 ? ['up', L('Światełko zdradza kierunek', 'The light gives away the side'), sim.lamp] : null;
     if (sim.who.id === 'alien') return n < 2 ? ['wide', L('Pilnuj złotej piłki', 'Keep your eyes on the gold ball')] : null;

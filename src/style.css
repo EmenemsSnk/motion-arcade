@@ -118,7 +118,7 @@ body[data-state=clip] #cam, .nocam #cam { display: none; }
 /* One HUD per game */
 body[data-game=jump][data-state=play] #big { top: 15%; }
 body[data-game=jump] #pops { top: 62%; }
-body[data-game=jump].skips #skip { top: calc(var(--t) + var(--u) * 5.4); }
+body:is([data-game=jump], [data-game=keeper]).skips #skip { top: calc(var(--t) + var(--u) * 5.4); }
 #hud > :is(.yeti, .jump, .keeper) { display: none; }
 body[data-game=yeti] .yeti, body[data-game=jump] .jump, body[data-game=keeper] .keeper { display: block !important; }
 #shots { position: absolute; top: calc(var(--t) + 6px); left: 50%; translate: -50%; display: flex; gap: 7px; }
@@ -169,6 +169,9 @@ main button.sky { background: #1d6fb8; } main button.sky:is(:hover, .aim) { back
   .panel { width: min(24rem, 52vw); gap: calc(var(--u) * .5); }
   h1 { font-size: calc(var(--u) * 3.3); }
 }
+/* A hand pointer cannot scroll: the buttons under the results stay in sight on any screen. */
+[data-screen=result] .pair { position: sticky; bottom: calc(var(--u) * -1.2); margin-bottom: calc(var(--u) * -1.2); padding: .4em 0 calc(var(--u) * 1.1); background: var(--cream); }
+@media (max-height: 380px) { [data-screen=result] { gap: .2em; padding-top: calc(var(--u) * .5 + 10px); padding-bottom: calc(var(--u) * .7); } [data-screen=result] .total { line-height: 1; } [data-screen=result] .pair { bottom: calc(var(--u) * -.7); margin-bottom: calc(var(--u) * -.7); padding-bottom: calc(var(--u) * .6); } }
 @media (hover: none) and (pointer: coarse) { #keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { #pops span { animation-timing-function: step-end; } }
 /* Lines of dialogue need the bottom of the picture. */
@@ -179,6 +182,7 @@ html:not([data-lang]) main { visibility: hidden; }
 /* Ski jumping: the commentary has the bottom line, the marks and the verdict keep clear of the jumper. */
 body[data-game=jump] #prompt { top: auto; bottom: calc(var(--b) + var(--u) * 3.4); }
 @media (orientation: landscape) { #why { left: var(--l); translate: none; max-width: 34vw; } }
+@media (orientation: landscape) and (max-height: 440px) { #notes { justify-content: flex-end; padding-right: var(--r); } #why { font-size: calc(var(--u) * 1.05); max-width: 40vw; } }
 @media (orientation: portrait) {
   #why { left: var(--l); translate: none; max-width: 66vw; }
   #talk { max-width: 94vw; bottom: calc(var(--b) + 62px + clamp(84px, 20vmin, 170px)); } #notes:not([hidden]) ~ #talk { bottom: calc(var(--b) + 10px); }

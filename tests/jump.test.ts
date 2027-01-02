@@ -49,18 +49,52 @@ describe('Ski jumping', () => {
       expect(b.total).toBeLessThan(a.total); expect(c.total).toBeLessThan(b.total); expect(c.table.findIndex((r) => r.you)).toBe(5);
     }
   });
-  it('an early push leaves the track early; much too early comes down again and allows a second try', () => {
-    const go = (when: number) => {
-      const s = new JumpSim(3), got: string[] = []; let j = 0, top = 0;
-      while (s.phase === 'gate' || s.phase === 'run') {
-        if (s.phase === 'run' && s.toLip < when) j = 1;
-        s.step(1 / 60, { ...none, crouch: j ? 0 : 1, jumps: j }); if (s.phase === 'run') top = Math.max(top, s.hop); got.push(...s.events.splice(0));
-      }
-      return { top, got, push: s.push };
-    };
-    expect(go(0.05).top).toBe(0);
-    const early = go(0.4); expect(early.top).toBeGreaterThan(0.3); expect(early.got).toContain('early'); expect(early.got).not.toContain('touchdown');
-    const far = go(1.6); expect(far.got).toContain('touchdown'); expect(far.push).toBeNull();
+  /** One jump: low until `when` seconds before the lip (less than 0: behind it), then up. */
+  const one = (hill = HILLS.big, when = 0.03, o: { low?: number; rise?: boolean; trial?: boolean } = {}) => {
+    const s = new JumpSim(3, hill, -1, o.trial); let j = 0, up = false, lip = 0; const got: string[] = [];
+    while (!s.last) {
+      const left = s.phase === 'fly' ? -s.airT : s.phase === 'run' ? s.toLip : 9; if (s.phase === 'run') lip = s.speed * 3.6;
+      if (left <= when) { up = true; if (!o.rise) j = 1; }
+      s.step(1 / 60, { ...none, jumps: j, crouch: s.phase === 'gate' ? 1 : up ? 0 : o.low ?? 1, lean: Math.max(-1, Math.min(1, -s.tilt * 2.2)) }); got.push(...s.events.splice(0));
+    }
+    return { s, lip, got, last: s.last };
+  };
+  it('whoever stands on the in-run is clearly slower and lands clearly shorter; lower is never worse', () => {
+    for (const hill of Object.values(HILLS)) {
+      const r = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 1].map((low) => one(hill, 0.03, { low }));
+      r.slice(1).forEach((k, i) => { expect(k.lip).toBeGreaterThanOrEqual(r[i].lip); expect(k.last.length).toBeGreaterThanOrEqual(r[i].last.length - 0.5); });
+      expect(r[6].lip - r[0].lip).toBeGreaterThan(9.9); expect(r[6].last.length - r[0].last.length).toBeGreaterThan(30);
+    }
+  });
+  it('the nearer the push is to the edge the longer the jump, and far too early is a fall on the in-run', () => {
+    for (const hill of Object.values(HILLS)) {
+      const early = [0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((w) => one(hill, w).last), late = [-0.13, -0.25, -0.4, -0.55].map((w) => one(hill, w).last);
+      for (const l of [early, [...late].reverse()]) l.slice(1).forEach((k, i) => expect(k.length).toBeGreaterThan(l[i].length));
+      expect([...early, ...late].some((k) => k.fell)).toBe(false);
+      for (const w of [0.9, 1.3, 2]) { const k = one(hill, w); expect(k.last).toMatchObject({ short: true, fell: true, points: 0 }); expect(k.got).toContain('early'); expect(k.s.jumps.length).toBe(1); }
+    }
+  });
+  it('a jump is a better push than just standing up, also when the body rises first', () => {
+    for (const hill of Object.values(HILLS)) {
+      const jump = one(hill, 0).last.length, rise = one(hill, 0, { rise: true }).last.length, never = one(hill, 9, { rise: true, low: 1 }).last.length;
+      expect(rise).toBeLessThan(jump - 4); expect(rise).toBeGreaterThan(never);
+      const s = new JumpSim(3, hill); let t = 0; // up at the lip, and the camera reports the jump 0.12 s later
+      while (!s.last) { if (s.phase === 'fly') t += 1 / 60; s.step(1 / 60, { ...none, crouch: s.phase === 'gate' || (s.phase === 'run' && s.toLip > 0.02) ? 1 : 0, jumps: t > 0.12 ? 1 : 0, lean: Math.max(-1, Math.min(1, -s.tilt * 2.2)) }); }
+      expect(s.last.quality).toBeGreaterThan(0.95); expect(s.last.length).toBeGreaterThan(jump - 4);
+    }
+  });
+  it('a fall on the in-run ends in the snow below, and only a trial jump is tried again', () => {
+    const k = one(HILLS.big, 1.2, { trial: true }); let n = 0, falls = 0, seen = 1;
+    while (k.s.trial && n++ < 60 * 200) {
+      k.s.step(1 / 60, { ...none, crouch: k.s.phase === 'gate' ? 1 : 0, jumps: k.s.phase === 'run' && k.s.t > 1.6 && k.s.toLip < 1.4 && !k.s.hop ? ++seen : seen });
+      expect(k.s.y).toBeGreaterThan(k.s.hill.surface(k.s.s) - 0.01);
+      for (const e of k.s.events.splice(0)) if (e === 'fall') falls++;
+    }
+    expect(falls).toBe(2); expect(k.s.jumps.length).toBe(0); expect(k.s.phase).toBe('gate'); // three tries, then the contest begins
+  });
+  it('a jump while settling into the crouch is not a push', () => {
+    const s = new JumpSim(3); let j = 0; while (s.phase === 'gate' || (s.phase === 'run' && s.t < 1.3)) { if (s.phase === 'run') j = 1; s.step(1 / 60, { ...none, crouch: 1, jumps: j }); }
+    expect(s.push).toBeNull(); expect(s.hop).toBe(0);
   });
   it('flapping steadies a jumper the wind has tipped', () => {
     const fly = (flap: boolean) => {

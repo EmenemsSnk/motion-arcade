@@ -241,14 +241,13 @@ export class JumpView {
       const fell = e === 'fall', good = clamp((sim.last!.length / this.hill.k - 0.64) / 0.4, 0.2, 1);
       this.spray.emit(p, new THREE.Vector3(0, 3, -sim.speed * 0.5), fell ? 6 : 3.5, fell ? 140 : 70); this.spray.cloud(p, sim.speed * 0.5, fell ? 1 : 0.5);
       this.shake = fell ? 0.8 : 0.3; this.cheer = fell ? 0 : good; this.horror = fell ? 1 : 0;
-      this.write(sim.last!.length.toLocaleString('pl', { minimumFractionDigits: 1 }) + ' m', '');
+      this.write(sim.last!.short ? '–' : sim.last!.length.toLocaleString('pl', { minimumFractionDigits: 1 }) + ' m', '');
       if (fell) { // the bindings let go
         this.man.shod = false; this.man.updateMatrixWorld(true);
         this.loose = this.man.spare().map((m, i) => { const s = i ? 1 : -1; m.castShadow = true; m.position.set(p.x + s * 0.4, p.y + 0.4, p.z); m.rotation.set(0, s * 0.3, 0); this.scene.add(m); return { m, v: new THREE.Vector3(s * (2 + Math.random() * 2.5), 4 + Math.random() * 3, -sim.speed * (0.75 + Math.random() * 0.25)), w: s * (4 + Math.random() * 5) }; });
       }
-    } else if (e === 'scores') this.write(sim.last!.length.toLocaleString('pl', { minimumFractionDigits: 1 }) + ' m', `${sim.last!.points} p.`);
+    } else if (e === 'scores') this.write(sim.last!.short ? '–' : sim.last!.length.toLocaleString('pl', { minimumFractionDigits: 1 }) + ' m', `${sim.last!.points} p.`);
     else if (e === 'flap' || e === 'soar') this.beat = 1;
-    else if (e === 'touchdown') { this.spray.emit(p, new THREE.Vector3(0, 1.5, -sim.speed * 0.4), 2.5, 40); this.shake = 0.35; }
     else if (e === 'takeoff') this.spray.emit(p, new THREE.Vector3(0, 1.5, -sim.speed * 0.4), 2, 26);
   }
 
@@ -357,6 +356,7 @@ export class JumpView {
       const k = calm ? 1 : smoothstep(this.phaseT, 0, 1.1), back = lerp(5, calm ? 5.4 : 6, k) + tall * 2;
       pos.set(0, p.y + lerp(3, calm ? 2.2 : 2.9, k), p.z + back); look.set(0, p.y - (calm ? steep * 7 - 0.5 : lerp(0.8, 3.2, k)), p.z - 8);
       if (sim.s - back > 1) pos.y = Math.max(pos.y, hill.terrain(pos.x, -pos.z) + 1.9);
+      if (sim.s - back < 1) pos.y = Math.max(pos.y, hill.surface(Math.min(0, sim.s - back)) + 2.4); // somebody lying on the in-run
       if (!calm) fov += 9;
       ease = 1 - Math.exp(-(calm ? 10 : 16) * dt); roll = calm ? 0 : sim.tilt * 0.12;
     }

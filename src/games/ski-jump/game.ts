@@ -62,7 +62,7 @@ export class SkiJump implements Game {
   cut() { if (!this.guest) { this.sim.hurry(); return; } this.guest = null; this.ticked = this.wobbled = this.far = false; this.busy = 0; big(''); prompt(null); this.say('bar'); }
 
   private say(k: Moment, name = '', metres = '') {
-    if (this.busy > 0 && !['fall', 'landGood', 'landOk', 'landShort', 'perfect', 'soar'].includes(k)) return;
+    if (this.busy > 0 && !['fall', 'short', 'landGood', 'landOk', 'landShort', 'perfect', 'soar'].includes(k)) return;
     const l = this.talk.say(k, name, metres), e = $('#talk'), b = document.createElement('b'); b.textContent = l.who + ':'; e.replaceChildren(b, l.text);
     this.talkT = 2.4 + l.text.length * 0.03; this.busy = 1.5; if (!this.audio.muted) speak(l.text, l.second, l.urgent);
   }
@@ -74,7 +74,9 @@ export class SkiJump implements Game {
   }
   /** What both the player's and a rival's landing bring: the stand, the board and the microphone. */
   private landed(s: JumpSim) {
-    const { audio } = this, j = s.last!, r = j.length / s.hill.k, metres = num(j.length, 1); big(metres + ' m');
+    const { audio } = this, j = s.last!, r = j.length / s.hill.k, metres = num(j.length, 1);
+    if (j.short) { big(L('Upadek na rozbiegu', 'Fell on the in-run')); audio.crash(); audio.gasp(); this.say('short'); return; }
+    big(metres + ' m');
     if (j.fell) { audio.crash(); audio.gasp(); this.say('fall'); } else { audio.land(); audio.crowd(Math.min(1, r / 1.1)); if (r > 0.95) audio.bells(Math.min(1, r - 0.4)); this.say(r > 1.12 ? 'landGood' : r > 0.9 ? 'landOk' : 'landShort', '', metres); }
   }
   /** One frame of somebody else's jump. */
@@ -122,13 +124,12 @@ export class SkiJump implements Game {
   private event(e: JumpEvent) {
     const { sim, audio } = this;
     this.view.handle(e, sim);
-    if (e === 'gate') { $('#notes').hidden = $('#why').hidden = true; big(''); this.invite(); this.say('guest', sim.rivals[this.who].name); }
+    if (e === 'gate') { $('#notes').hidden = $('#why').hidden = true; big(''); if (sim.trial) { this.busy = 0; this.say('bar'); return; } this.invite(); this.say('guest', sim.rivals[this.who].name); }
     else if (e === 'go') { audio.select(); $('#notes').hidden = true; this.ticked = false; }
-    else if (e === 'takeoff') {
-      audio.jump();
-      if (sim.push !== null) pop(sim.push > 0.9 ? L('Idealne wybicie!', 'Perfect take-off!') : sim.push > 0.6 ? L('Dobre wybicie', 'Good take-off') : L('Słabe wybicie', 'Weak take-off'), sim.push > 0.9 ? 'gold' : ''), this.say(sim.push > 0.85 ? 'perfect' : 'weak');
+    else if (e === 'takeoff') audio.jump();
+    else if (e === 'push') {
+      const push = sim.push!; pop(push > 0.9 ? L('Idealne wybicie!', 'Perfect take-off!') : push > 0.6 ? L('Dobre wybicie', 'Good take-off') : L('Słabe wybicie', 'Weak take-off'), push > 0.9 ? 'gold' : ''), this.say(push > 0.85 ? 'perfect' : 'weak');
     } else if (e === 'early') { audio.jump(); pop(L('Za wcześnie!', 'Too early!'), 'bad'); this.say('early'); }
-    else if (e === 'touchdown') { audio.land(); pop(L('Z powrotem na tor', 'Back on the track'), 'bad'); }
     else if (e === 'flap') audio.throwIt();
     else if (e === 'missed') pop(L('Bez wybicia!', 'You forgot to jump!'), 'bad'), this.say('missed');
     else if (e === 'updraft') audio.beep(880);
@@ -143,7 +144,7 @@ export class SkiJump implements Game {
         const c = document.createElement('div'), b = document.createElement('b'); b.textContent = num(j.notes[i], 1); c.append(b, n); return c;
       }));
       $('#notes').hidden = sim.trial;
-      this.explain(); this.busy = 0; this.say(sim.trial ? 'tried' : j.fell ? 'down' : sim.table[0].you ? 'lead' : 'behind');
+      this.explain(); this.busy = 0; this.say(sim.retry ? 'retry' : sim.trial ? 'tried' : j.fell ? 'down' : sim.table[0].you ? 'lead' : 'behind');
     } else if (e === 'over') this.finish();
   }
 
@@ -165,8 +166,8 @@ export class SkiJump implements Game {
     for (const [name, v] of [[L('Najazd', 'In-run'), p.tuck], [L('Wybicie', 'Take-off'), p.push], [L('Równowaga', 'Balance'), p.balance], [L('Noszenie', 'Rising air'), p.air]] as const) {
       const r = Math.round(v), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = name; b.textContent = `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)} m`; b.className = r < -3 ? 'less' : r > 0 ? 'more' : ''; list.append(a, b);
     }
-    tip.textContent = LOSS(j)[0]; const head = document.createElement('p'); head.textContent = L('Skok próbny: nie liczy się', 'Trial jump: does not count'); head.className = 'head';
-    $('#why').replaceChildren(...(this.sim.trial ? [head] : []), list, tip); $('#why').hidden = false;
+    tip.textContent = LOSS(j)[0]; const head = document.createElement('p'); head.textContent = this.sim.retry ? L('Skok próbny: spróbuj jeszcze raz', 'Trial jump: try again') : L('Skok próbny: nie liczy się', 'Trial jump: does not count'); head.className = 'head';
+    $('#why').replaceChildren(...(this.sim.trial ? [head] : []), ...(j.short ? [] : [list]), tip); $('#why').hidden = false;
   }
 
   private hud(dt = 0) {

@@ -5,8 +5,8 @@ import { HILLS, Hill } from './hill';
 
 export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'armsWide' | 'flaps' | 'bank' | 'lunge'>;
 export type Phase = 'gate' | 'run' | 'fly' | 'slide' | 'scores';
-export type JumpEvent = 'gate' | 'go' | 'takeoff' | 'early' | 'touchdown' | 'missed' | 'flap' | 'gust' | 'updraft' | 'soar' | 'land' | 'fall' | 'scores' | 'over';
-export interface Jump { length: number; quality: number; /** 0 = both feet together, 0.5 = just a squat, 1 = the real thing. */ telemark: number; fell: boolean; notes: [number, number, number]; points: number; /** Metres lost or won: crouching, the push, balance, rising air. */ parts: { tuck: number; push: number; balance: number; air: number } }
+export type JumpEvent = 'gate' | 'go' | 'takeoff' | 'early' | 'push' | 'missed' | 'flap' | 'gust' | 'updraft' | 'soar' | 'land' | 'fall' | 'scores' | 'over';
+export interface Jump { /** Fell on the in-run: no jump at all. */ short?: boolean; length: number; quality: number; /** 0 = both feet together, 0.5 = just a squat, 1 = the real thing. */ telemark: number; fell: boolean; notes: [number, number, number]; points: number; /** Metres lost or won: crouching, the push, balance, rising air. */ parts: { tuck: number; push: number; balance: number; air: number } }
 
 /** Jumps that count. A contest can open with a trial jump that does not. */
 export const ROUNDS = 2;
@@ -41,8 +41,17 @@ function ideal(hill: Hill) {
   let s = hill.gate; v = SHOVE; while (s < 0) { v += slideOn(hill, s, v, 1) / 60; s += v * Math.cos(hill.angleAt(s)) / 60; }
   best.set(hill, v); return v;
 }
-/** Sitting low is faster, standing up brakes, but not by much. */
-const slideOn = (hill: Hill, s: number, v: number, crouch: number) => GRAVITY * Math.sin(hill.angleAt(s)) * 0.93 - (0.0024 + (1 - Math.min(1, crouch * 1.4)) * 0.0004) * v * v;
+/** Sitting low is fast, a standing body is a brake. A squat to about two thirds is as good as a full one. */
+const slideOn = (hill: Hill, s: number, v: number, crouch: number) => GRAVITY * Math.sin(hill.angleAt(s)) * 0.93 - (0.0024 + (1 - Math.min(1, crouch * 1.4)) * UPRIGHT) * v * v;
+const UPRIGHT = 0.002;
+/** How good a push is so many seconds before the lip (less than 0: behind it). */
+const timed = (before: number) => Math.max(0, 1 - Math.max(0, Math.abs(before) - 0.07) / WINDOW);
+/** Straightening up without a jump is only part of a push. */
+const RISEN = 0.7;
+/** Jumps this soon after the start do not count: that is still somebody settling into the crouch. */
+const SETTLE = 1.5;
+/** Falls on the in-run that a trial jump forgives with another try. */
+const TRIES = 3;
 
 export const RIVALS = [
   { name: 'Yeti', skill: 0.9 }, { name: 'Robot RX-9', skill: 0.76 }, { get name() { return L('Babcia Halina', 'Grandma Halina'); }, skill: 0.62 }, { get name() { return L('Kosmita', 'The Alien'); }, skill: 0.38 }, { get name() { return L('Owca Dolores', 'Dolores the Sheep'); }, skill: 0.08 },
@@ -61,8 +70,10 @@ export class JumpSim {
   wind = 0; private nextGust = 0;
   /** 0..1, or null before the push. */
   push: number | null = null;
-  /** Height above the track after pushing off too soon, and what the slip costs. */
-  hop = 0; private hopV = 0; private slip = 1;
+  /** Height above the track after pushing off too soon. Whoever comes down on the track again falls. */
+  hop = 0; private hopV = 0;
+  /** What straightening up has given, until a real jump follows. */
+  private risen = 0; private tries = 0;
   /** Wing beats in this flight. */
   flaps = 0; private flapSeen = -1;
   wide = 0;
@@ -84,6 +95,8 @@ export class JumpSim {
     this.s = hill.gate; this.y = hill.surface(hill.gate); this.rnd = mulberry(seed * 7919); if (turn < 0) this.others();
   }
 
+  /** The trial jump ended on the in-run, and there is another try. */
+  get retry() { return this.trial && !!this.last?.short && this.tries < TRIES - 1; }
   get round() { return this.turn < 0 ? this.jumps.length : this.turn; }
   /** Everybody else's jumps are real ones too, made by the same rules. */
   private others() { this.rivals.forEach((r, i) => { const s = this.rival(i); while (!s.jumps.length) s.step(1 / 60); r.next = s.jumps[0]; }); }
@@ -116,7 +129,7 @@ export class JumpSim {
     if (this.phase === 'gate') {
       if (this.t > 0.8 && (c.crouch > 0.35 || jumped)) { this.speed = SHOVE; this.next('run', 'go'); } // hands off the bar
     } else if (this.phase === 'run') this.run(dt, jumped, rose);
-    else if (this.phase === 'fly') this.fly(dt, c, jumped || rose, beat);
+    else if (this.phase === 'fly') this.fly(dt, c, jumped, rose, beat);
     else if (this.phase === 'slide') this.slide(dt);
     else { this.coast(dt); if (this.t > 7) this.again(); }
   }
@@ -128,46 +141,57 @@ export class JumpSim {
   private next(p: Phase, e: JumpEvent) { this.phase = p; this.t = 0; this.events.push(e); }
 
   private again() {
-    if (this.trial) this.trial = false; else if (this.round < ROUNDS) this.others();
+    if (this.retry) this.tries++; else if (this.trial) this.trial = false; else if (this.round < ROUNDS) this.others();
     if (this.round >= ROUNDS) { this.over = true; this.events.push('over'); return; }
     this.next('gate', 'gate');
     this.s = this.hill.gate; this.y = this.hill.surface(this.s);
-    this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = 0; this.slip = 1; this.push = null; this.low = 0;
+    this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = this.drop = this.risen = 0; this.push = null; this.low = 0;
   }
 
   private run(dt: number, jumped: boolean, rose: boolean) {
     const { hill } = this;
     this.speed += slideOn(hill, this.s, this.speed, this.crouch) * dt;
     this.s += this.speed * Math.cos(this.hill.angleAt(this.s)) * dt;
-    // Whoever pushes off early leaves the track early. With enough track left they come down again and can retry.
+    // Whoever pushes off early leaves the track early. With enough track left the skis come down on it again, and catch.
     if (this.hopV || this.hop > 0) {
       this.hopV -= HOP_G * dt; this.hop += this.hopV * dt;
-      if (this.hop <= 0) { this.hop = this.hopV = 0; this.push = null; this.slip *= 0.7; this.speed *= 0.95; this.events.push('touchdown'); }
+      if (this.hop <= 0 && this.s < 0) { this.crash(); return; }
     }
     this.y = hill.surface(this.s) + this.hop;
-    if (this.push === null && (jumped || (rose && this.toLip < 1.1))) this.kick(this.toLip);
+    if (rose) this.risen = RISEN * timed(this.toLip);
+    if (this.push === null && jumped && this.t > SETTLE) this.kick(this.toLip);
     if (this.s < 0) return;
     this.s = Math.max(this.s, 0.01); this.y = this.hop;
     const a = hill.angleAt(0);
-    this.vs = this.speed * Math.cos(a); this.vy = -this.speed * Math.sin(a) + (this.push ?? 0) * PUSH;
-    this.airT = 0; this.squatAt = -9; this.nextGust = 1 + this.rnd() * 0.5; this.nextLift = 1.5 + this.rnd() * 0.7; this.updraft = this.soared = 0; this.lunge = false; if (this.push !== null) this.weigh();
-    this.next('fly', 'takeoff');
+    this.vs = this.speed * Math.cos(a); this.vy = -this.speed * Math.sin(a) + (this.push ?? this.risen) * PUSH;
+    this.airT = 0; this.squatAt = -9; this.nextGust = 1 + this.rnd() * 0.5; this.nextLift = 1.5 + this.rnd() * 0.7; this.updraft = this.soared = 0; this.lunge = false;
+    this.next('fly', 'takeoff'); if (this.push !== null) this.pushed();
   }
 
   private kick(before: number) {
-    this.push = Math.max(0, 1 - Math.max(0, Math.abs(before + LAG - 0.13) - 0.07) / WINDOW);
-    this.push *= this.slip;
+    this.push = timed(before);
     if (before > 0.09) this.hopV = HOP;
     if (this.push < 0.6) this.events.push('early');
   }
 
-  private fly(dt: number, c: Controls, pushed: boolean, beat: boolean) {
-    const { hill } = this;
+  private pushed() { this.weigh(); this.events.push('push'); }
+  /** The skis catch on the track: down the in-run, over the edge and on to the snow below. */
+  private crash() {
+    this.hop = this.hopV = 0; this.y = this.hill.surface(this.s); this.push = 0;
+    this.last = { short: true, length: 0, quality: 0, telemark: 0, fell: true, notes: [0, 0, 0], points: 0, parts: { tuck: 0, push: 0, balance: 0, air: 0 } };
+    this.record(); this.next('slide', 'fall');
+  }
+  private record() { if (this.trial) return; this.jumps.push(this.last!); this.rivals.forEach((r) => { r.points += r.next?.points ?? 0; }); }
+
+  private fly(dt: number, c: Controls, jumped: boolean, rose: boolean, beat: boolean) {
+    const { hill } = this; let pushed = jumped || rose;
     this.airT += dt;
     // The camera is late, so a push just after the lip still counts.
     if (this.push === null) {
-      if (pushed) { this.push = this.slip * Math.max(0, 1 - Math.max(0, this.airT - LAG - 0.07) / WINDOW); this.vy += this.push * PUSH; this.weigh(); pushed = false; }
-      else if (this.airT > 0.6) { this.push = 0; this.weigh(); this.events.push('missed'); }
+      const good = timed(Math.max(0, this.airT - LAG)), lift = (v: number) => { this.vy += Math.max(0, v - this.risen) * PUSH; return Math.max(v, this.risen); };
+      if (jumped) { this.push = lift(good); this.pushed(); pushed = false; } // straightening up comes first when a body jumps, so the jump adds what is missing
+      else if (rose) { this.risen = lift(RISEN * good); pushed = false; }
+      else if (this.airT > 0.6) { this.push = this.risen; if (this.risen) this.pushed(); else { this.weigh(); this.events.push('missed'); } }
     }
 
     this.nextGust -= dt;
@@ -219,7 +243,7 @@ export class JumpSim {
     if (this.push === null) { this.push = 0; this.weigh(); }
     const { best, fast, real } = this.start, parts = { tuck: fast - best, push: real - fast, air: this.soared, balance: Math.min(0, length - real - this.soared) };
     this.last = { length, quality: this.push, telemark, fell, notes, points, parts };
-    if (!this.trial) { this.jumps.push(this.last); this.rivals.forEach((r) => { r.points += r.next?.points ?? 0; }); }
+    this.record();
     this.speed = Math.hypot(this.vs, this.vy);
     this.telemark = telemark;
     this.next('slide', fell ? 'fall' : 'land');
@@ -231,11 +255,13 @@ export class JumpSim {
     if (this.t > (this.last!.fell ? 3.8 : 2.8)) this.next('scores', 'scores');
   }
 
+  private drop = 0;
   /** Down the hill and to a stop on the flat. */
   private coast(dt: number) {
     this.tilt *= 1 - Math.min(1, 5 * dt);
     this.s += this.speed * Math.cos(this.hill.angleAt(this.s)) * dt;
-    this.y = this.hill.surface(this.s);
+    const snow = this.hill.surface(this.s); this.drop = this.y > snow + 0.05 && this.s > 0 ? this.drop - GRAVITY * dt : -this.speed * Math.sin(this.hill.angleAt(this.s));
+    this.y = this.s > 0 ? Math.max(snow, this.y + this.drop * dt) : snow;
     const brake = this.last!.fell ? 9.5 : this.s > this.hill.shape.out[0] + 56 ? 11 : 0.5;
     this.speed = Math.max(0, this.speed + (GRAVITY * Math.sin(this.hill.angleAt(this.s)) * 0.5 - brake) * dt);
   }
@@ -251,7 +277,7 @@ export class RivalJump extends JumpSim {
   private skill;
   override step(dt: number) {
     const { c } = this, p = this.phase;
-    c.crouch = p === 'gate' ? 1 : p === 'run' && this.toLip > this.when ? 0.36 + this.skill * 0.5 : 0; c.lean = 0;
+    c.crouch = p === 'gate' ? 1 : p === 'run' && this.toLip > this.when ? 0.42 + this.skill * 0.35 : 0; c.lean = 0;
     if (p === 'run' && this.toLip <= this.when && !c.jumps) c.jumps = 1;
     if (p === 'fly') {
       c.lean = Math.max(-1, Math.min(1, -this.tilt * this.balance));

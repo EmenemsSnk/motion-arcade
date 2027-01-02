@@ -2,7 +2,7 @@
 import { L } from '../../ui/i18n';
 import type { Jump } from './sim';
 
-export type Moment = 'hello' | 'trial' | 'tried' | 'guest' | 'bar' | 'perfect' | 'weak' | 'early' | 'missed' | 'gust' | 'wobble' | 'soar' | 'far' | 'landGood' | 'landOk' | 'landShort' | 'fall' | 'down' | 'lead' | 'behind';
+export type Moment = 'hello' | 'trial' | 'tried' | 'guest' | 'bar' | 'perfect' | 'weak' | 'early' | 'missed' | 'gust' | 'wobble' | 'soar' | 'far' | 'landGood' | 'landOk' | 'landShort' | 'fall' | 'short' | 'retry' | 'down' | 'lead' | 'behind';
 export interface Line { who: string; text: string; second: boolean; urgent: boolean }
 
 const MIETEK = 'Mietek', BOZENA = () => L('Bożena', 'Bozena');
@@ -25,11 +25,13 @@ const lines = (name: string, m: string): Record<Moment, [boolean, string][]> => 
   landOk: [[true, L(`${m} metrów. Solidny skok.`, `${m} metres. A solid jump.`)], [false, L(`Jest ${m} metrów, przyzwoicie.`, `That is ${m} metres, quite decent.`)]],
   landShort: [[true, L(`${m} metrów. Będzie co poprawiać.`, `${m} metres. Room to improve.`)], [false, L(`Tylko ${m}. Oj, nie poniosło.`, `Only ${m}. No help from the air.`)]],
   fall: [[false, L('O nieee! Upadek!', 'Oh nooo! A fall!')], [true, L('Ojej! Nie mogę na to patrzeć!', 'Oh dear! I cannot look!')]],
+  short: [[false, L('Za wcześnie! Narty zahaczyły o tor!', 'Far too early! The skis caught the track!')], [true, L('Oj! Próg był dalej!', 'Ouch! The edge was further on!')]],
+  retry: [[true, L('To tylko próba. Wracamy na belkę!', 'Only a trial. Back to the bar!')], [false, L('Otrzepać się ze śniegu i jeszcze raz.', 'Shake off the snow and try again.')]],
   down: [[true, L('Macha ręką, wszystko w porządku. Uff.', 'A wave of the hand, all is well. Phew.')], [false, L('Cały i zdrowy. Narty znajdziemy na wiosnę.', 'Safe and sound. The skis will turn up in spring.')]],
   lead: [[false, L('I mamy prowadzenie!', 'And that takes the lead!')], [true, L('Na czele! Babcia w szoku!', 'In front! Grandma is in shock!')]],
   behind: [[true, L('Do lidera jeszcze trochę brakuje.', 'Still some way behind the leader.')], [false, L('Następny skok musi być dłuższy.', 'The next one has to be longer.')]],
 });
-const URGENT: Moment[] = ['fall', 'perfect', 'soar', 'landGood', 'landOk', 'landShort', 'early'];
+const URGENT: Moment[] = ['fall', 'short', 'perfect', 'soar', 'landGood', 'landOk', 'landShort', 'early'];
 
 export class Talk {
   private used = new Map<Moment, number>();
@@ -42,6 +44,7 @@ export class Talk {
 
 export const LOSS = (j: Jump): [string, string] => {
   const { tuck, push, balance, air } = j.parts, worst = Math.min(tuck, push, balance), n = (v: number) => Math.round(-v) + ' m';
+  if (j.short) return [L('Wybicie dużo za wcześnie: narty wróciły na tor i zahaczyły. Poczekaj na krawędź.', 'You jumped far too early: the skis came down on the track and caught. Wait for the edge.'), 'push'];
   if (j.fell) return [L('Przed lądowaniem wyprostuj lot.', 'Level out before you land.'), 'balance'];
   if (worst > -4 && air < 5) return [L('Podskocz, gdy pojawi się noszenie: to najwięcej metrów.', 'Jump when rising air shows up: that is where the metres are.'), 'air'];
   if (worst > -4) return [L('Świetny skok. Tu prawie nic już nie urwiesz.', 'Great jump. There is hardly anything left to gain.'), ''];

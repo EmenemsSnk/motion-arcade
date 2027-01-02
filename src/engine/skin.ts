@@ -16,6 +16,18 @@ export function unpack(file: ArrayBuffer): Record<string, THREE.BufferGeometry> 
   return out;
 }
 
+/** Lets skinned cloth or hair stir after it has been bent: `glsl` changes `transformed`. The shadow does not notice. */
+export function stir<M extends THREE.MeshStandardMaterial>(mat: M, key: string, uniforms: Record<string, THREE.IUniform>, glsl: string): M {
+  const before = mat.onBeforeCompile.bind(mat);
+  mat.customProgramCacheKey = () => key;
+  mat.onBeforeCompile = (sh, r) => {
+    before(sh, r); Object.assign(sh.uniforms, uniforms);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${Object.entries(uniforms).map(([k, u]) => `uniform ${typeof u.value === 'number' ? 'float' : 'vec3'} ${k};`).join('\n')}`)
+      .replace('#include <project_vertex>', `#ifdef USE_SKINNING\n${glsl}\n#endif\n#include <project_vertex>`);
+  };
+  return mat;
+}
+
 /** Nothing yet, but fit to be measured and drawn. */
 function empty() {
   const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['skinIndex', 4], ['skinWeight', 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), n)); return g;

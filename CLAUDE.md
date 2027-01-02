@@ -27,7 +27,7 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - `src/ui/i18n.ts`: `L(pl, en)` in code, `data-en` in `index.html`, `paint()` for lettering drawn on textures. Every new text needs both languages (`tests/language.test.ts`). `?lang=en`.
 - `src/engine/post.ts`: glow and colour grading, computers only; `stage.adapt` drops it first, before sharpness and shadows. Phones get the glow baked into the sky.
 - `src/engine/nature.ts`: spruces, boulder, bark and snow grain from Poly Haven scans (CC0, `src/assets/README.md`). A tree is one picture that turns to the viewer and to the sun, with baked normals; `plant()` draws a wood in one call. Ask for pictures before the first frame, never inside `onBeforeCompile`.
-- Look: the player wants it realistic, not childlike: muted clothes, grown-up proportions, grey-skinned white-haired Yeti. Creases and weave are in `softMat`'s shader, the Yeti's hair in `yeti.ts` (`fur`). The characters are still drawn in code.
+- Look: the player wants it realistic, not childlike: muted clothes, grown-up proportions, grey-skinned white-haired Yeti. The snowboarder and the Yeti come from Blender scripts (`blender/README.md`), the files in `src/assets/rider|yeti/`; `src/engine/skin.ts` hangs them on the joints the code moves (`body.ts`, `yeti.ts` repeat the rest pose), `stir()` lets cloth and hair move in the wind. Meshes are empty until their file has come. The ski jumper, the keeper and his shooters are still drawn in code (`softMat`'s shader has their creases and weave).
 - `src/engine/outdoors.ts`: day and night weather, sky and mountains baked once into a cube texture, lights, snow material; `MORNING` (low sun, sea of clouds) is Yeti Run's. The numbers in its snow shader are compiled in, so a material patched with `onBeforeCompile` needs its own `customProgramCacheKey`. `src/engine/textures.ts`: snow, spruce and board textures drawn at start-up.
 - `src/engine/stage.ts`: the shared renderer and automatic quality. Shadows and the Yeti mirror render on alternate frames; tracking is capped near 30/s to leave the GPU to the picture.
 - `src/main.ts`: the shell: screen states, menu, calibration, pause, results. `src/ui/`: hand pointer (hold 1.1 s), camera preview, prompt figures.
@@ -47,7 +47,7 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 2. Last Chance Keeper is built but no real person has played it: tune `help`, `flight` and `reach` in its `sim.ts`. Same for flapping, telemark step and early push in Wielki Lot.
 3. Untested on real hardware: dodging the Yeti with the body, sound by ear, frame rate and glow on a real GPU, recording, sharing and MP4 sound on iPhone and Android.
 4. Then stage 9: Yeti Run route Wioska.
-5. Free rigged models of a realistic snowboarder or Yeti were searched for; none usable with a clear licence, so the characters stay drawn in code.
+5. Blender characters, next stage: ski jumper with his costumes, keeper, shooters, after the player's verdict on the snowboarder and the Yeti.
 
 ## Story
 - Yeti Run: you ate the last oscypek, the Yeti had reserved it. Route 1 is the forest; the glacier is built, the village comes later. At the end it turns out that the Yeti only wanted you to share. Tricks: arms up = flip, arms wide = 360, turning sideways = 180 (rides backwards after), crouch in a big jump = grab, rails to slide. One arm up on the snow throws 5 cheeses to delay him.

@@ -7,20 +7,21 @@ import color from '../../assets/yeti/yeti-color.webp';
 import normal from '../../assets/yeti/yeti-normal.webp';
 import orm from '../../assets/yeti/yeti-orm.webp';
 import fur from '../../assets/yeti/yeti-fur.webp';
-import { Wardrobe } from '../../engine/skin';
+import { Wardrobe, stir } from '../../engine/skin';
 
 const { lerp, clamp } = THREE.MathUtils;
 
 /** run, and what the upper body does on the spot or while running (`animate(..., true)`). */
 export type YetiMode = 'run' | 'roar' | 'eat' | 'stand' | 'laugh' | 'miss' | 'tumble' | 'pant' | 'share' | 'hug' | 'grab' | 'sad';
 
+/** Where the tips of the hair are left behind when he moves. There is only ever one Yeti in a picture. */
+const hairs = { uSway: { value: new THREE.Vector3() }, uTime: { value: 0 } };
 let skin: Wardrobe | undefined, coat: THREE.Material | undefined, gaze: THREE.Material | undefined;
 /** Hair: locks on a clear ground, root at the top (blender/yeti.py draws them and sets them into the skin). */
 const furMat = () => {
   if (coat) return coat;
   const locks = new THREE.TextureLoader().load(fur); locks.colorSpace = THREE.SRGBColorSpace; locks.anisotropy = 4;
-  return coat = Object.assign(new THREE.MeshStandardMaterial({ map: locks, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 }), {
-  customProgramCacheKey: () => 'fur',
+  return coat = stir(Object.assign(new THREE.MeshStandardMaterial({ map: locks, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 }), {
   onBeforeCompile: (sh: THREE.WebGLProgramParametersWithUniforms) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 px = fwidth(vMapUv) * vec2(1024., 512.); diffuseColor.a *= 1. + .35 * max(0., log2(max(px.x, px.y))); }')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;') // one round coat, whichever way a tuft is turned
@@ -32,7 +33,7 @@ const furMat = () => {
         #endif
         #include <opaque_fragment>`);
   },
-});
+}), 'fur', hairs, 'float tip = (1. - uv.y) * (1. - uv.y); transformed += tip * (uSway + .018 * sin(vec3(1.3, 1.9, 1.6) * uTime + position.yzx * vec3(5., 7., 6.)));');
 };
 /** An eye with an amber iris, looking along -z. */
 function eyeball() {
@@ -70,6 +71,7 @@ export class Yeti extends THREE.Group {
   /** Cranberry sauce instead of the fork. */
   jam = false; private jar: THREE.Mesh;
   private food = new THREE.Mesh(cheeseGeometry(), softMat); private fork: THREE.Mesh;
+  private bib = new THREE.Group(); private was = new THREE.Vector3(); private drag = new THREE.Vector3(); private dragV = new THREE.Vector3();
   private p: Pose | null = null;
   private last = 0; private gait = 0;
 
@@ -78,7 +80,7 @@ export class Yeti extends THREE.Group {
     const w = skin ??= new Wardrobe(file, color, normal, orm, 1.5), hang = (name: string, on: THREE.Object3D, y: number, z = 0) => { const m = w.piece(name); m.position.set(0, -y, -z); on.add(m); };
     const joint = (on: THREE.Object3D, x: number, y: number, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); on.add(g); return g; };
     this.torso.position.y = CHEST; this.add(this.torso); this.head.position.set(0, NECK[0], NECK[1]); this.torso.add(this.head); this.jaw.position.set(0, JAW[0], JAW[1]); this.head.add(this.jaw);
-    hang('bib', this.torso, CHEST); hang('head', this.head, CHEST + NECK[0], NECK[1]); hang('jaw', this.jaw, CHEST + NECK[0] + JAW[0], NECK[1] + JAW[1]);
+    this.bib.position.set(0, 0.56, -0.72); this.torso.add(this.bib); hang('bib', this.bib, CHEST + 0.56, -0.72); hang('head', this.head, CHEST + NECK[0], NECK[1]); hang('jaw', this.jaw, CHEST + NECK[0] + JAW[0], NECK[1] + JAW[1]);
     for (const s of [-1, 1]) {
       const up = joint(this.torso, s * SHOULDER[0], SHOULDER[1], -0.05), low = joint(up, 0, -UPPER); up.rotation.z = s * OPEN; this.arms.push({ up, low });
       const leg = joint(this, s * HIP[0], HIP[1]), shin = joint(leg, 0, -THIGH); this.legs.push({ up: leg, low: shin, foot: joint(shin, 0, -SHIN) });
@@ -104,7 +106,7 @@ export class Yeti extends THREE.Group {
     if (!run) { p.l = [0.05, 0.25, 0.25]; p.r = [0.35, 0.25, 0.75]; }
     switch (mode) {
       case 'roar': Object.assign(p, { pitch: p.pitch * 0.3 + 0.12, l: [0.15, 2.25 + breath * 0.1, 0.5], r: [0.15, 2.25 - breath * 0.1, 0.5], jaw: 1.9 + Math.sin(t * 38) * 0.15, brow: 0.7, lid: 0 }); p.head[0] += 0.18; break;
-      case 'eat': { const bite = Math.sin(t * 15); Object.assign(p, { l: [0.95 + bite * 0.05, -0.42, 1.55], jaw: 0.35 + Math.max(0, bite) * 0.75, brow: -0.25, lift: 0.05, lid: 0.75, cheek: 0.6 + bite * 0.4 }); p.head = [-0.12 + bite * 0.05, 0.1, bite * 0.05]; if (!run) p.r = [0.5, 0.3, 1]; break; }
+      case 'eat': { const bite = Math.sin(t * 15); Object.assign(p, { l: [0.68 + bite * 0.05, -0.74, 1.66], jaw: 0.35 + Math.max(0, bite) * 0.75, brow: -0.25, lift: 0.05, lid: 0.75, cheek: 0.6 + bite * 0.4 }); p.head = [-0.12 + bite * 0.05, 0.1, bite * 0.05]; if (!run) p.r = [0.5, 0.3, 1]; break; }
       case 'laugh': { const ha = Math.abs(Math.sin(t * 11)); Object.assign(p, { y: p.y + ha * 0.09, pitch: 0.12 + ha * 0.1, l: [0.9, -0.1, 1.6], r: [1.5, 0.35, 0.15], jaw: 1 + ha * 0.7, brow: -0.35, lift: 0.07, lid: 0.95, cheek: 0.7 }); p.head[0] = 0.28 + ha * 0.12; break; }
       case 'miss': { const f = Math.sin(t * 19); Object.assign(p, { pitch: -0.55, roll: f * 0.16, l: [1.2 + f, 1.5, 0.3], r: [1.2 - f, 1.5, 0.3], jaw: 1.3, brow: -0.5, lift: 0.13, lid: 0 }); p.head[0] = 0.5; break; }
       case 'tumble': Object.assign(p, { pitch: -0.3, l: [3, 0.5, 0.1], r: [3, 0.5, 0.1], jaw: 1.6, brow: -0.6, lift: 0.14, lid: 0 }); break;
@@ -116,6 +118,19 @@ export class Yeti extends THREE.Group {
       case 'stand': p.jaw = 0.05; break;
     }
     return p;
+  }
+
+  /** Hair and napkin: heavy, late, and a little springy. */
+  private loose(t: number, dt: number, run: number) {
+    const at = new THREE.Vector3(this.torso.rotation.y * 0.5 + this.torso.rotation.z * 0.5, this.torso.position.y, -this.torso.rotation.x * 0.6);
+    if (dt > 0 && this.was.y) {
+      const pull = at.clone().sub(this.was).divideScalar(dt).clampScalar(-3, 3).multiplyScalar(-0.045); pull.z += run * 0.07;
+      for (let n = Math.ceil(dt / 0.02), h = dt / n; n--;) { this.dragV.addScaledVector(pull.clone().sub(this.drag), 160 * h).multiplyScalar(Math.exp(-11 * h)); this.drag.addScaledVector(this.dragV, h); }
+      this.drag.clampLength(0, 0.2);
+    }
+    this.was.copy(at); hairs.uSway.value.copy(this.drag); hairs.uTime.value = t;
+    // The napkin hangs straight down when he leans forward, and flaps.
+    this.bib.rotation.set(clamp(-this.torso.rotation.x * 0.55 + this.drag.y * 2.2 + run * Math.sin(t * 13) * 0.04, 0, 0.9), 0, clamp(this.drag.x * 1.5 - this.torso.rotation.z * 0.5, -0.3, 0.3));
   }
 
   /** @param running keeps the legs going under any other mood. */
@@ -135,7 +150,7 @@ export class Yeti extends THREE.Group {
     this.torso.position.y = CHEST + p.y + (arm ? 0 : W * 0.16 * (1 - 2 * e));
     this.torso.rotation.set(p.pitch + (arm ? 0 : W * (0.28 - 0.75 * e)), p.twist * (1 - W) + swing, p.roll, 'YXZ');
     // Flesh has weight: it flattens as the foot takes it.
-    const sq = run * Math.cos(this.gait * 2) * 0.035; this.torso.scale.set(1 + sq, 1 - sq, 1 + sq);
+    const sq = run * Math.cos(this.gait * 2) * 0.035, air = (0.5 + 0.5 * Math.sin(t * (run ? 7 : 2.4))) * 0.018; this.torso.scale.set(1 + sq + air * 0.6, 1 - sq, 1 + sq + air);
     this.head.rotation.set(p.head[0] - p.pitch * 0.35, clamp(p.head[1] + this.look - this.torso.rotation.y * 0.6, -1.25, 1.25), p.head[2], 'YXZ');
     this.arms.forEach(({ up, low }, i) => {
       const s = i ? 1 : -1, a = i ? p.r : p.l, mine = W > 0 && (!arm || arm === s);
@@ -143,6 +158,7 @@ export class Yeti extends THREE.Group {
       const b = arm ? [1.45 + 0.1 * e, 1.7 - 1.35 * e, 0.75 - 0.6 * e] : [2.95 - 2 * e, 0.3, 0.75 - 0.6 * e], k = mine ? W : 0;
       up.rotation.set(lerp(a[0], b[0], k), 0, s * lerp(a[1], b[1], k)); low.rotation.x = lerp(a[2], b[2], k);
     });
+    this.loose(t, dt, run);
     this.legs.forEach(({ up, low, foot }, i) => {
       const a = this.gait + i * Math.PI, sw = Math.sin(a), stand = 1 - run;
       const spread = mode === 'pant' || mode === 'laugh' ? 0.14 : 0.03;
@@ -153,10 +169,12 @@ export class Yeti extends THREE.Group {
     // Face
     this.jaw.rotation.x = -0.34 * p.jaw;
     this.lips.forEach((l, i) => { const k = p.smile + p.cheek * 0.5, s = i ? 1 : -1; l.position.set(s * (LIP[0] + 0.025 * k), LIP[1] + 0.05 * k, LIP[2] + 0.03 * k); });
+    // Eyes never rest: they jump to something, hold, and jump again.
+    const beat = Math.floor(t * 1.4), dart = (k: number) => Math.sin(beat * 12.9898 + k * 78.2) * (Math.sin(beat * 4.1) > 0 ? 1 : 0.15);
     const blink = (t * 0.31) % 1 > 0.965 ? 1 : 0;
-    this.brows.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * p.brow * 0.5; b.position.y = BROW[1] + p.lift * 0.5 - Math.max(0, p.brow) * 0.03; });
+    this.brows.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * (p.brow * 0.5 + Math.sin(t * 1.3 + i) * 0.03); b.position.y = BROW[1] + p.lift * 0.5 - Math.max(0, p.brow) * 0.03; });
     this.lids.forEach((l) => { l.rotation.x = lerp(0.5, -1.45, Math.max(blink, p.lid)); });
-    this.eyes.forEach((e2) => { e2.rotation.y = clamp(this.look, -1, 1) * 0.4; });
+    this.eyes.forEach((e2) => { e2.rotation.set(dart(1.7) * 0.1, clamp(this.look, -1, 1) * 0.4 + dart(0) * 0.22, 0); });
     this.food.visible = mode === 'eat' || mode === 'share'; this.jar.visible = this.jam; this.fork.visible = !this.jam && !['hug', 'grab', 'pant', 'share'].includes(mode);
   }
 }

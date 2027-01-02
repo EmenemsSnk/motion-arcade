@@ -1,4 +1,4 @@
-import { BODY, restPose, wardrobe } from './body';
+import { BODY, gust, restPose, wardrobe } from './body';
 import { L, paint } from '../../ui/i18n';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -304,7 +304,7 @@ export class Rider extends THREE.Group {
   }
   private finish() {
     this.torso.add(this.armL, this.armR);
-    this.bib = softMesh(Array.from({ length: 12 }, (_, i) => { const x = i % 3 - 1, y = Math.floor(i / 3); return soft(at(rbox(0.1, 0.1, 0.02, 0.008), x * 0.098, 0.46 - y * 0.098, -0.185 + Math.abs(x) * 0.02, 0.04), (i % 3 + y) % 2 ? 0xe6e0d4 : 0xa82a26); })); this.bib.visible = false;
+    this.bib = softMesh(Array.from({ length: 12 }, (_, i) => { const x = i % 3 - 1, y = Math.floor(i / 3); return soft(at(rbox(0.1, 0.1, 0.02, 0.008), x * 0.098, 0.46 - y * 0.098, (this.skis ? -0.185 : -0.222) + Math.abs(x) * 0.02, 0.04), (i % 3 + y) % 2 ? 0xe6e0d4 : 0xa82a26); })); this.bib.visible = false;
     this.food = new THREE.Mesh(cheeseGeometry().scale(0.5, 0.5, 0.5), softMat); this.food.visible = false; this.armR.hand.add(this.food);
     this.torso.add(this.bib);
     this.body.add(this.torso); this.rig.add(this.body, this.board); this.rig.position.y = -0.9;
@@ -334,6 +334,7 @@ export class Rider extends THREE.Group {
       this.dipV += (-150 * this.dip - 15 * this.dipV) * h; this.dip += this.dipV * h;
       this.swayV += (-70 * this.sway - 7 * this.swayV - change * 5) * h; this.sway += this.swayV * h;
     }
+    gust.uGust.value = Math.min(0.011, speed * 0.0005); gust.uWave.value = (gust.uWave.value + dt * (8 + speed * 1.6)) % (Math.PI * 200);
     this.rumble = air ? 0 : Math.sin(t * 31) * Math.min(0.016, speed * 0.0007);
   }
   private rumble = 0;

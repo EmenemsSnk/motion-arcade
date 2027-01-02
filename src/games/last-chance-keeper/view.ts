@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Stage } from '../../engine/stage';
 import { Spray } from '../yeti-run/fx';
-import { Person, Pose, Rival, cheering, despair, kicking, makeBall, makeGlove, makeKeeper, makeRival, makeToilet, running, standing } from './models';
+import { Person, Pose, Rival, cheering, despair, diving, kicking, makeBall, makeGlove, makeKeeper, makeRival, makeToilet, running, standing } from './models';
 import { Frame, GOAL, KeeperEvent, KeeperSim, PLANE, RING, SPOT, Who } from './sim';
 import { Stadium } from './stadium';
 
@@ -30,9 +30,9 @@ export class KeeperView {
     const s = this.scene; s.background = this.stadium.sky; s.backgroundIntensity = 0.9;
     this.sun.position.set(-7, 24, 9); this.sun.target.position.set(0, 0, -5); this.sun.castShadow = true;
     const c = this.sun.shadow; c.mapSize.set(1024, 1024); c.bias = -0.001; c.normalBias = 0.04; c.camera.left = -11; c.camera.right = 11; c.camera.top = 13; c.camera.bottom = -12; c.camera.far = 60;
-    const back = new THREE.DirectionalLight(0x9fb2ff, 1.1); back.position.set(10, 14, -26);
+    const back = new THREE.DirectionalLight(0xe6ecff, 1.9); back.position.set(9, 13, -24);
     s.add(this.stadium, this.sun, this.sun.target, back, new THREE.HemisphereLight(0xc6d2ff, 0x4f7a55, 1.25), ...this.balls, ...this.gloves, this.keeper, this.toilet, this.spray.points);
-    this.toilet.position.set(4.9, 0, -0.4); this.toilet.rotation.y = 0.25;
+    this.toilet.position.set(5.6, 0, 0.9); this.toilet.rotation.y = 0.35;
     this.balls.forEach((b, i) => { if (i) { const m = (b.material as THREE.MeshStandardMaterial).clone(); m.transparent = true; b.material = m; b.castShadow = false; } });
     this.gloves.forEach((g) => g.scale.setScalar(1.35));
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.028, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, depthTest: false })); this.ring.renderOrder = 5;
@@ -75,12 +75,14 @@ export class KeeperView {
       const turn = -Math.atan2(dx, dy + 0.35) * (dy < -0.3 ? 0.75 : 0.85); m.rotation.set(-0.12, s * -0.18, m.rotation.z + (turn - m.rotation.z) * Math.min(1, dt * 16 || 1));
     });
     this.keeper.visible = !own; if (!own) this.person(sim, replay);
+    // A caught ball stays between the gloves.
+    if (replay && sim.save === 'catch' && sim.moment > 0) { const [l, r] = this.keeper.hands; this.balls[0].position.copy(l.position).lerp(r.position, 0.5).add(this.keeper.position); this.balls[0].position.z -= 0.16; }
 
     this.toilet.rotation.z = sim.phase === 'opening' ? Math.sin(this.t * 34) * 0.012 * Math.max(0, Math.sin(this.t * 3)) : 0;
     this.stadium.update(this.t, dt, this.frame); this.spray.update(dt);
     this.camera(sim, replay, dt);
     const r = this.stage.renderer; this.sun.castShadow = this.stage.shadows;
-    r.shadowMap.needsUpdate = this.stage.shadows && this.frame % 2 === 0; r.setViewport(0, 0, this.stage.w, this.stage.h); r.clear(); r.render(this.scene, this.cam);
+    r.shadowMap.needsUpdate = this.stage.shadows && this.frame % 2 === 0; this.stage.draw(this.scene, this.cam);
   }
 
   private rival(sim: KeeperSim) {
@@ -134,11 +136,8 @@ export class KeeperView {
     const p: Person = this.keeper; let q = standing(p, this.t);
     p.position.set(0, 0, PLANE + 0.3); p.rotation.y = 0;
     if (f) {
-      const pull = Math.abs(f.left.x - f.chest.x) > Math.abs(f.right.x - f.chest.x) ? f.left.x - f.chest.x : f.right.x - f.chest.x, tilt = clamp(f.chest.x * 0.22 + pull * 0.24, -0.95, 0.95), up = Math.max(0, f.chest.y - 1.35) * 0.9;
-      p.position.x = f.chest.x * 0.8; q.tilt = -tilt; q.lift = up - Math.abs(tilt) * 0.12 - Math.max(0, 1.2 - f.chest.y) * 0.6;
-      const w = (g: { x: number; y: number }) => new THREE.Vector3(g.x - p.position.x, g.y, -0.3);
-      q.hands = [w(f.left), w(f.right)]; q.look = clamp(-pull * 0.4, -0.8, 0.8);
-      q.feet.forEach((o, i) => { const s = i ? 1 : -1, out = Math.max(0, s * -tilt); o.x += s * 0.1 - tilt * 0.35 + s * out * 0.35; o.y += up + out * 0.4; });
+      // The player only reached out; what the camera caught is the save a goalkeeper would have made of it.
+      const b = sim.met3, one = sim.save === 'catch' ? 0 : sim.by === 'left' ? -1 : 1; q = diving(p, sim.save === 'body' ? { x: b.x, y: 1.2 } : b, sim.moment, sim.save === 'body' ? 0 : one);
     } else if (sim.phase === 'opening') {
       const k = smoothstep(sim.t, 2.4, 3.1); q.look = lerp(-0.9, 0, k); // looks at the toilet, then points at themselves: me?
       q.hands[1].lerp(new THREE.Vector3(0.06, 1.32, -0.24), k); q.hands[0].lerp(new THREE.Vector3(-0.55, 1.15, -0.2), k * 0.8);
@@ -148,21 +147,22 @@ export class KeeperView {
 
   private camera(sim: KeeperSim, replay: Frame | null, dt: number) {
     const tall = clamp(1.25 - this.cam.aspect, 0, 0.75) / 0.75, pos = new THREE.Vector3(), look = new THREE.Vector3(); let fov = 58, ease = 1 - Math.exp(-6 * dt);
-    this.stadium.netOpacity = 0.5;
+    this.stadium.netOpacity = 0.85;
     if (sim.phase === 'opening') {
-      const k = smoothstep(sim.t, 1.9, 2.9); pos.set(lerp(3.4, -0.5, k), lerp(1.7, 1.55, k), lerp(-5.4, -4, k) - tall * 0.8); look.set(lerp(4.4, 0, k), 1.15 - tall * 0.25, -0.5); fov = 48 + tall * 6; ease = 1;
+      const k = smoothstep(sim.t, 1.9, 2.9); pos.set(lerp(3.4, -0.5, k), lerp(1.7, 1.55, k), lerp(-5.4, -4, k) - tall * 0.8); look.set(lerp(5.1, 0, k), 1.15 - tall * 0.25, -0.5); fov = 48 + tall * 6; ease = 1;
     } else if (sim.phase === 'intro' || sim.phase === 'verdict' || (sim.phase === 'over' && !sim.won)) {
       const s = this.rivals.get(sim.who.id)!, h = (s.look.hip + s.look.neck) * s.look.scale, z = s.position.z, a = Math.sin(this.t * 0.5) * 0.5;
       pos.set(1 + a, h * 0.72, z + 4.6 + tall * 1.8); look.set(0.15, h * (0.66 - tall * 0.14), z); fov = 46 + tall * 6;
       if (sim.phase === 'intro') ease = 1 - Math.exp(-9 * dt);
     } else if (sim.phase === 'over') { const a = Math.sin(this.t * 0.4) * 0.6; pos.set(Math.sin(a) * 4.2, 1.5, PLANE - Math.cos(a) * (4 + tall)); look.set(0, 1.25 - tall * 0.3, PLANE); fov = 50; }
     else if (replay) {
-      const x = replay.chest.x * 0.5 + sim.shot!.target.x * 0.4, s = Math.sign(sim.shot!.target.x) || 1; pos.set(x - s * 1.9, 1.35, PLANE - 4 - tall * 0.9); look.set(x, 1.15, PLANE); fov = 46 + tall * 10; ease = 1 - Math.exp(-3 * dt);
+      // Low, in front and a little to the side, so that the whole dive, the post and the net are in the picture.
+      const x = sim.met3.x, s = Math.sign(x) || 1, k = smoothstep(sim.moment, -0.7, 0.3); pos.set(lerp(-s * 1.6, x * 0.35 - s * 0.9, k), 0.95, PLANE - 5.2 - tall * 2.2); look.set(x * lerp(0.35, 0.62, k), 1.05, PLANE); fov = lerp(46, 42, k) + tall * 9; ease = 1 - Math.exp(-5 * dt);
     } else {
       // Your own eyes. A narrow picture has to stand further back and turn after the ball to show the corners.
       const b = sim.ball, u = sim.phase === 'aim' ? 0 : sim.phase === 'flight' ? sim.progress : 1, x = clamp(b.x, -GOAL.half, GOAL.half) * u;
       pos.set(sim.chest.x * 0.22 + x * (0.2 + 0.32 * tall), 1.62 + (sim.chest.y - 1.3) * 0.35, lerp(2, 2.8, tall)); look.set(sim.chest.x * 0.1 + x * (0.25 + 0.4 * tall), lerp(1.3, 1.05, tall), lerp(SPOT, PLANE, u * 0.8)); fov = lerp(58, 68, tall);
-      ease = 1 - Math.exp(-(sim.phase === 'aim' ? 5 : 11) * dt); this.stadium.netOpacity = sim.phase === 'after' && !sim.save ? 0.4 : 0.1;
+      ease = 1 - Math.exp(-(sim.phase === 'aim' ? 5 : 11) * dt); this.stadium.netOpacity = sim.phase === 'after' && !sim.save ? 0.22 : 0.035;
     }
     if (this.snap) { ease = 1; this.snap = false; this.cam.fov = fov; }
     this.pos.lerp(pos, ease); this.look.lerp(look, ease); this.shake = damp(this.shake, 0, 7, dt);

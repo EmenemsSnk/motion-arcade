@@ -46,6 +46,8 @@ export interface Frame { ball: Vec3; left: Vec2; right: Vec2; chest: Vec2 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const TAPE = 60;
+/** Slow motion: its speed, and how long before the save it starts. */
+const SLOW = 0.4, BEFORE = 0.85;
 const CATCH = 0.42;
 /** Balls that spread out in front of the alien, at fixed places. */
 export const RING = [-1.3, 0, 1.3];
@@ -76,6 +78,8 @@ export class KeeperSim {
   bribe = 1;
   won = false;
   tape: Frame[] = [];
+  /** Frame of the tape in which the ball met the gloves. */
+  private met = 0;
   events: KeeperEvent[] = ['opening'];
   private rnd: () => number;
   /** How far the help had moved the gloves at the save; lets go of them gently. */
@@ -129,7 +133,7 @@ export class KeeperSim {
           else this.next();
         }
         break;
-      case 'replay': if (this.t > this.tape.length / TAPE / 0.4 - 0.6) this.next(); break;
+      case 'replay': if (this.moment > 1) this.next(); break;
       case 'verdict': if (this.t > 2.8) {
         if (this.saved >= NEED) {
           if (this.rival === RIVALS.length - 1) { this.won = true; this.go('over', 'over'); }
@@ -186,7 +190,7 @@ export class KeeperSim {
 
   private stop(kind: Save) {
     this.save = kind; this.results.push(true); this.streak++; this.bestStreak = Math.max(this.bestStreak, this.streak); if (kind === 'catch') this.caught++;
-    this.score += (kind === 'catch' ? 150 : kind === 'tips' ? 130 : kind === 'body' ? 80 : 100) + (this.streak - 1) * 20 + this.rival * 20;
+    this.met = this.tape.length; this.score += (kind === 'catch' ? 150 : kind === 'tips' ? 130 : kind === 'body' ? 80 : 100) + (this.streak - 1) * 20 + this.rival * 20;
     const out = Math.sign(this.ball.x) || 1; this.v = kind === 'body' ? { x: 0.5, y: 2.5, z: -4 } : { x: out * (kind === 'tips' ? 5 : 3), y: 3.4, z: kind === 'tips' ? -1.5 : -5 };
     this.go('after', 'save');
   }
@@ -210,9 +214,13 @@ export class KeeperSim {
     this.go('verdict', ok ? 'won' : this.bribe > 0 ? 'again' : 'lost');
   }
 
-  /** The ball on the tape, for the slow motion. */
+  /** Where the ball met the gloves. */
+  get met3(): Vec3 { return this.tape[Math.min(this.met, this.tape.length) - 1]?.ball ?? this.ball; }
+  /** In the slow motion: seconds before (negative) or after the ball met the gloves. */
+  get moment() { return this.t * SLOW - BEFORE; }
+  /** What the tape shows at that moment. */
   frame(): Frame | null {
     if (!this.tape.length) return null;
-    return this.tape[clamp(Math.floor((this.t * 0.4) * TAPE), 0, this.tape.length - 1)];
+    return this.tape[clamp(this.met + Math.floor(this.moment * TAPE), 0, this.tape.length - 1)];
   }
 }

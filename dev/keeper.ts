@@ -7,7 +7,7 @@ const stage = new Stage(document.querySelector('#c')!, 1), view = new KeeperView
 const real = stage.renderer.render.bind(stage.renderer); let draw = false; stage.renderer.render = (...a) => { if (draw) real(...a); };
 sim.rival = num('rival', 0);
 for (let i = 0; i < 20000; i++) {
-  if (sim.phase === phase && (phase === 'replay' && q.has('m') ? sim.moment >= num('m', 0) : sim.t >= num('t', 1))) break;
+  if (sim.phase === phase && (phase === 'replay' && q.has('m') ? sim.take === num('take', 0) && sim.moment >= num('m', 0) : sim.t >= num('t', 1))) break;
   if (phase === 'replay' && sim.phase === 'after') sim.save ??= 'tips'; // every save gets its replay here
   const s = sim.shot, c: Controls = { handL: { x: -0.5, y: -0.6 }, handR: { x: 0.5, y: -0.6 }, chest: { x: 0, y: 0 } };
   if (s && q.has('x')) s.target = { x: num('x', 2), y: num('y', 0.5) };

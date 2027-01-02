@@ -2,36 +2,13 @@
 import { L, paint } from '../../ui/i18n';
 import * as THREE from 'three';
 import { mulberry } from '../yeti-run/course';
+import { Galaxy, space } from './galaxy';
 import { fanGeometry } from './models';
 import { GOAL, SPOT, Vec3 } from './sim';
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!] as const; };
 const texture = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 const COLORS = ['#8c2f2b', '#a07c2c', '#2b5f5b', '#43395f', '#a9a79f', '#3f5a42', '#8a4d26', '#2f4976'];
-
-function space() {
-  const W = 2048, H = 1024, [c, x] = canvas(W, H), rnd = mulberry(8), g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#05061a'); g.addColorStop(0.42, '#1a1246'); g.addColorStop(0.5, '#3a1c66'); g.addColorStop(1, '#0a0820'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 90; i++) { // nebula along a band
-    const u = rnd() * W, y = 300 + Math.sin(u / W * Math.PI * 2) * 90 + (rnd() - 0.5) * 170, r = 60 + rnd() * 150, n = x.createRadialGradient(u, y, 0, u, y, r);
-    n.addColorStop(0, ['#4a1f8a30', '#1f5fae2a', '#a02f7a24'][i % 3]); n.addColorStop(1, '#0000'); x.fillStyle = n; x.fillRect(u - r, y - r, r * 2, r * 2);
-  }
-  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${200 + rnd() * 55},${210 + rnd() * 45},255,${0.25 + rnd() * 0.75})`; const s = rnd() < 0.05 ? 3 : rnd() < 0.3 ? 2 : 1.2; x.fillRect(rnd() * W, rnd() * H * 0.62, s, s); }
-  x.globalCompositeOperation = 'source-over';
-  const planet = (u: number, y: number, r: number, a: string, b: string, ring?: string) => {
-    x.save(); x.translate(u, y); x.rotate(-0.35);
-    const half = (from: number) => { if (!ring) return; x.strokeStyle = ring; for (const [k, w] of [[1.55, r * 0.16], [1.9, r * 0.1]]) { x.lineWidth = w; x.beginPath(); x.ellipse(0, 0, r * k, r * k * 0.24, 0, from, from + Math.PI); x.stroke(); } };
-    half(Math.PI);
-    x.save(); x.beginPath(); x.arc(0, 0, r, 0, 7); x.clip(); x.fillStyle = a; x.fillRect(-r, -r, 2 * r, 2 * r);
-    for (let i = 0; i < 9; i++) { x.fillStyle = b; x.globalAlpha = 0.25 + rnd() * 0.45; x.fillRect(-r, -r + i * r * 0.23 + rnd() * 6, 2 * r, r * (0.05 + rnd() * 0.12)); }
-    x.globalAlpha = 1; const sh = x.createRadialGradient(-r * 0.45, -r * 0.45, r * 0.2, -r * 0.2, -r * 0.2, r * 1.35); sh.addColorStop(0, '#fff3'); sh.addColorStop(0.45, '#0000'); sh.addColorStop(1, '#04031af0'); x.fillStyle = sh; x.fillRect(-r, -r, 2 * r, 2 * r); x.restore();
-    half(0); x.restore();
-  };
-  // Straight ahead (-z) is a quarter from the left edge... of the far side: u = 0.25.
-  planet(W * 0.215, 330, 74, '#f2a93b', '#b8541c', '#ffe0a8b0'); planet(W * 0.305, 270, 24, '#7fd6e8', '#2f7fb0'); planet(W * 0.7, 300, 90, '#d85a8a', '#7a2a6a');
-  const t = texture(c); t.mapping = THREE.EquirectangularReflectionMapping; return t;
-}
 
 function grass() {
   const n = 256, [c, x] = canvas(n, n), rnd = mulberry(3); x.fillStyle = '#e9efe6'; x.fillRect(0, 0, n, n);
@@ -69,7 +46,9 @@ export class Stadium extends THREE.Group {
   private ads: THREE.Texture; private tiers: THREE.Mesh[] = [];
   /** 0..1, fades by itself. */
   cheer = 0;
-  readonly sky = space();
+  /** The stand behind the goal: in the way when the camera is there. */
+  readonly near = new THREE.Group();
+  readonly sky = space(); private galaxy: Galaxy;
 
   constructor() {
     super();
@@ -105,9 +84,9 @@ export class Stadium extends THREE.Group {
     // Curved stands around the far side: advertising, real fans in front, painted ones above.
     this.ads = adverts();
     const centre = SPOT + 3, A0 = Math.PI * 0.06, A1 = Math.PI * 0.94;
-    const band = (r0: number, y0: number, r1: number, y1: number, mat: THREE.Material, repeat = 1) => {
+    const band = (r0: number, y0: number, r1: number, y1: number, mat: THREE.Material, repeat = 1, a0 = A0, a1 = A1) => {
       const N = 40, pos: number[] = [], tx: number[] = [], idx: number[] = [];
-      for (let i = 0; i <= N; i++) { const a = A0 + (A1 - A0) * i / N, c = -Math.cos(a), s = -Math.sin(a); pos.push(c * r0 * 1.1, y0, centre + s * r0, c * r1 * 1.1, y1, centre + s * r1); tx.push(i / N * repeat, 0, i / N * repeat, 1); if (i) { const j = i * 2; idx.push(j - 2, j, j - 1, j, j + 1, j - 1); } }
+      for (let i = 0; i <= N; i++) { const a = a0 + (a1 - a0) * i / N, c = -Math.cos(a), s = -Math.sin(a); pos.push(c * r0 * 1.1, y0, centre + s * r0, c * r1 * 1.1, y1, centre + s * r1); tx.push(i / N * repeat, 0, i / N * repeat, 1); if (i) { const j = i * 2; idx.push(j - 2, j, j - 1, j, j + 1, j - 1); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(tx, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(g, mat); this.add(m); return m;
     };
@@ -116,10 +95,11 @@ export class Stadium extends THREE.Group {
     band(STRETCH - 4, 0.6, STRETCH + 1.2, 3, dark);
     const seats = crowdTexture();
     band(STRETCH + 1.2, 3, STRETCH + 1.2, 3.9, basic({ color: 0x24504d }));
-    this.tiers.push(band(STRETCH + 1.4, 3.9, STRETCH + 10, 10.5, basic({ map: seats, color: 0xc4c6da }), 7)); band(STRETCH + 10, 10.5, STRETCH + 10, 11.6, basic({ color: 0x7d2a26 }));
-    this.tiers.push(band(STRETCH + 10.2, 11.6, STRETCH + 18, 19.5, basic({ map: seats, color: 0x9698b4 }), 9)); band(STRETCH + 18, 19.5, STRETCH + 14, 21.5, basic({ color: 0x2c2852 }));
+    this.tiers.push(band(STRETCH + 1.4, 3.9, STRETCH + 8, 8.4, basic({ map: seats, color: 0xc4c6da }), 7)); band(STRETCH + 8, 8.4, STRETCH + 8, 9, basic({ color: 0x7d2a26 }));
+    // The upper tier stands at the sides only: straight ahead the stadium opens on to space.
+    for (const [a, b] of [[A0, Math.PI * 0.25], [Math.PI * 0.75, A1]]) { this.tiers.push(band(STRETCH + 8.2, 9, STRETCH + 16, 17, basic({ map: seats, color: 0x9698b4 }), 2.5, a, b)); band(STRETCH + 16, 17, STRETCH + 12, 19, basic({ color: 0x2c2852 }), 1, a, b); }
     // A plain stand behind the goal, for the replays.
-    const flat = (w: number, h: number, y: number, z: number, m: THREE.Material, tilt = 0) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(tilt).rotateY(Math.PI), m); p.position.set(0, y, z); this.add(p); };
+    const flat = (w: number, h: number, y: number, z: number, m: THREE.Material, tilt = 0) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(tilt).rotateY(Math.PI), m); p.position.set(0, y, z); this.near.add(p); }; this.add(this.near);
     const near = seats.clone(); near.repeat.set(5, 1); flat(56, 9, 6, 12, basic({ map: near, color: 0xc4c6da }), -0.5); flat(56, 1, 0.5, 7.5, basic({ map: this.ads })); flat(56, 2, 1.6, 8.6, dark, -0.8);
     const n = 230, c = new THREE.Color(); this.fans = new THREE.InstancedMesh(fanGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), n); this.fans.frustumCulled = false;
     for (let i = 0; i < n; i++) {
@@ -130,8 +110,9 @@ export class Stadium extends THREE.Group {
 
     // Floodlights
     const [gc, gx] = canvas(64, 64), rg = gx.createRadialGradient(32, 32, 2, 32, 32, 32); rg.addColorStop(0, '#fff'); rg.addColorStop(0.2, '#dfe8ffb0'); rg.addColorStop(1, '#9ab4ff00'); gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
-    const glow = new THREE.SpriteMaterial({ map: texture(gc), blending: THREE.AdditiveBlending, depthWrite: false }), steel = new THREE.MeshLambertMaterial({ color: 0x4b5170 });
-    for (const [x, z] of [[-27, -30], [27, -30], [-11, -47], [11, -47]]) {
+    const shine = texture(gc); this.galaxy = new Galaxy(shine); this.add(this.galaxy);
+    const glow = new THREE.SpriteMaterial({ map: shine, blending: THREE.AdditiveBlending, depthWrite: false }), steel = new THREE.MeshLambertMaterial({ color: 0x4b5170 });
+    for (const [x, z] of [[-29, -27], [29, -27], [-31, -8], [31, -8]]) {
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 26, 8), steel); mast.position.set(x, 13, z); const head = new THREE.Mesh(new THREE.BoxGeometry(5, 2.4, 0.5), steel); head.position.set(x, 26.5, z); head.lookAt(0, 8, -6); this.add(mast, head);
       for (let i = 0; i < 6; i++) { const s = new THREE.Sprite(glow); s.scale.setScalar(4.4); s.position.set((i % 3 - 1) * 1.6, Math.floor(i / 3) * 1.1 - 0.55, 0.6); head.add(s); }
     }
@@ -142,7 +123,7 @@ export class Stadium extends THREE.Group {
   goal(b: Vec3) { this.hit = { x: b.x, y: b.y, k: 1 }; }
 
   update(t: number, dt: number, frame: number) {
-    this.cheer = Math.max(0, this.cheer - dt * 0.35); this.ads.offset.x = (t * 0.02) % 1;
+    this.galaxy.update(t); this.cheer = Math.max(0, this.cheer - dt * 0.35); this.ads.offset.x = (t * 0.02) % 1;
     if (frame % 2 === 0) {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1.15, 1.15, 1.15), p = new THREE.Vector3();
       this.seats.forEach((s, i) => { p.copy(s.p); p.y += Math.abs(Math.sin(t * (2.6 + this.cheer * 6) + s.k)) * (0.07 + this.cheer * 0.6); this.fans.setMatrixAt(i, m.compose(p, q.setFromAxisAngle(up, s.a), one)); });

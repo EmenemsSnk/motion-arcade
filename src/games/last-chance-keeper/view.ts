@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Stage } from '../../engine/stage';
 import { Spray } from '../yeti-run/fx';
-import { Person, Pose, Rival, cheering, despair, diving, kicking, makeBall, makeGlove, makeKeeper, makeRival, makeToilet, running, standing } from './models';
+import { Person, Pose, Rival, cheering, despair, diving, guarding, kicking, makeBall, makeGlove, makeKeeper, makeRival, makeToilet, running, standing } from './models';
 import { Frame, GOAL, KeeperEvent, KeeperSim, PLANE, RING, SPOT, Who } from './sim';
 import { Stadium } from './stadium';
 
@@ -9,6 +9,24 @@ const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 const RUN = 0.8; // seconds of run-up
 /** From when on the ring shows where the ball will arrive, as a part of the flight. */
 const RING_AT: Record<Who, number> = { halina: 0.4, robot: 0.3, alien: 0.64, coach: 0.5 };
+
+/** Makes a figure see-through as a whole: first its depth alone, then its colours, so that its own far side does not show. */
+class Ghost {
+  private parts: { m: THREE.Mesh; solid: THREE.Material; thin: THREE.Material; d: THREE.Mesh }[] = []; private alpha = 1;
+  constructor(who: THREE.Object3D) {
+    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }), thin = new Map<THREE.Material, THREE.Material>(), all: THREE.Mesh[] = [];
+    who.traverse((o) => { if ((o as THREE.Mesh).isMesh) all.push(o as THREE.Mesh); });
+    for (const m of all) {
+      const solid = m.material as THREE.Material; let t = thin.get(solid);
+      if (!t) { t = solid.clone(); t.onBeforeCompile = solid.onBeforeCompile; t.customProgramCacheKey = solid.customProgramCacheKey; t.transparent = true; t.depthWrite = false; thin.set(solid, t); }
+      const d = new THREE.Mesh(m.geometry, depth); d.renderOrder = 3; d.visible = false; m.add(d); this.parts.push({ m, solid, thin: t, d });
+    }
+  }
+  set(alpha: number) {
+    if (alpha === this.alpha) return; this.alpha = alpha; const on = alpha < 0.99;
+    for (const p of this.parts) { p.d.geometry = p.m.geometry; p.d.visible = on; p.m.material = on ? p.thin : p.solid; p.m.renderOrder = on ? 4 : 0; p.thin.opacity = alpha; }
+  }
+}
 
 /** Draws the match. Only reads the sim. */
 export class KeeperView {
@@ -22,8 +40,10 @@ export class KeeperView {
   private rivals = new Map<Who, Rival>();
   private toilet = makeToilet();
   private spray = new Spray();
+  private ghost = new Ghost(this.keeper);
+  private take = 0;
   private ring: THREE.Mesh; private aura: THREE.Mesh;
-  private t = 0; private frame = 0; private shake = 0; private phase = ''; private who = ''; private squeeze = 0;
+  private t = 0; private frame = 0; private shake = 0; private phase = ''; private who = ''; private squeeze = 0; private see = 1;
   private pos = new THREE.Vector3(0, 3, -9); private look = new THREE.Vector3(0, 1, 0); private snap = true;
 
   constructor(private stage: Stage) {
@@ -60,21 +80,22 @@ export class KeeperView {
     this.t += dt; this.frame++;
     if (sim.phase !== this.phase) {
       const mine = (p: string) => p === 'aim' || p === 'flight' || p === 'after';
-      if (!(mine(sim.phase) && mine(this.phase))) this.snap = true;
-      this.phase = sim.phase;
+      if (!(mine(sim.phase) && mine(this.phase)) && sim.phase !== 'replay') this.snap = true;
+      this.phase = sim.phase; this.take = 0;
     }
+    if (sim.phase === 'replay' && sim.take !== this.take) { this.take = sim.take; this.snap = true; }
     const own = sim.phase === 'aim' || sim.phase === 'flight' || sim.phase === 'after', replay = sim.phase === 'replay' ? sim.frame() : null;
     if (sim.phase === 'over' || sim.phase === 'verdict' && sim.saved >= 3) this.stadium.cheer = Math.max(this.stadium.cheer, sim.won || sim.phase === 'verdict' ? 0.6 : 0.2);
     this.rival(sim); this.ballsAt(sim, replay, dt);
 
-    // Your own gloves, or the whole of you when somebody else is looking.
+    // In play you look over your own shoulder: the gloves are solid, the rest of you lets the ball show through.
+    this.person(sim, replay); this.see = own ? damp(this.see, sim.phase === 'after' && sim.save ? 1 : 0.42, sim.phase === 'after' ? 5 : 9, dt) : 1; this.ghost.set(this.see > 0.985 ? 1 : this.see); this.keeper.hands.forEach((h) => { h.visible = !own; });
     this.squeeze = damp(this.squeeze, 0, 6, dt);
     [sim.left, sim.right].forEach((g, i) => {
-      const m = this.gloves[i], s = i ? 1 : -1, dx = g.x - (sim.chest.x + s * 0.24), dy = g.y - (sim.chest.y - 0.05); m.visible = own;
+      const m = this.gloves[i], s = i ? 1 : -1; m.visible = own;
       m.position.set(g.x, g.y, PLANE + (sim.save && (sim.by === 'left') === !i ? this.squeeze * 0.18 : 0));
-      const turn = -Math.atan2(dx, dy + 0.35) * (dy < -0.3 ? 0.75 : 0.85); m.rotation.set(-0.12, s * -0.18, m.rotation.z + (turn - m.rotation.z) * Math.min(1, dt * 16 || 1));
+      let turn = this.keeper.hands[i].rotation.z - m.rotation.z; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI; m.rotation.set(-0.12, s * -0.18, m.rotation.z + turn * Math.min(1, dt * 16 || 1));
     });
-    this.keeper.visible = !own; if (!own) this.person(sim, replay);
     // A caught ball stays between the gloves.
     if (replay && sim.save === 'catch' && sim.moment > 0) { const [l, r] = this.keeper.hands; this.balls[0].position.copy(l.position).lerp(r.position, 0.5).add(this.keeper.position); this.balls[0].position.z -= 0.16; }
 
@@ -138,7 +159,8 @@ export class KeeperView {
     if (f) {
       // The player only reached out; what the camera caught is the save a goalkeeper would have made of it.
       const b = sim.met3, one = sim.save === 'catch' ? 0 : sim.by === 'left' ? -1 : 1; q = diving(p, sim.save === 'body' ? { x: b.x, y: 1.2 } : b, sim.moment, sim.save === 'body' ? 0 : one);
-    } else if (sim.phase === 'opening') {
+    } else if (sim.phase === 'aim' || sim.phase === 'flight' || sim.phase === 'after') q = guarding(p, sim.left, sim.right, PLANE - p.position.z);
+    else if (sim.phase === 'opening') {
       const k = smoothstep(sim.t, 2.4, 3.1); q.look = lerp(-0.9, 0, k); // looks at the toilet, then points at themselves: me?
       q.hands[1].lerp(new THREE.Vector3(0.06, 1.32, -0.24), k); q.hands[0].lerp(new THREE.Vector3(-0.55, 1.15, -0.2), k * 0.8);
     } else if (sim.phase === 'over') q = sim.won ? cheering(p, this.t) : despair(p, this.t);
@@ -155,18 +177,19 @@ export class KeeperView {
       pos.set(1 + a, h * 0.72, z + 4.6 + tall * 1.8); look.set(0.15, h * (0.66 - tall * 0.14), z); fov = 46 + tall * 6;
       if (sim.phase === 'intro') ease = 1 - Math.exp(-9 * dt);
     } else if (sim.phase === 'over') { const a = Math.sin(this.t * 0.4) * 0.6; pos.set(Math.sin(a) * 4.2, 1.5, PLANE - Math.cos(a) * (4 + tall)); look.set(0, 1.25 - tall * 0.3, PLANE); fov = 50; }
-    else if (replay) {
-      // Low, in front and a little to the side, so that the whole dive, the post and the net are in the picture.
-      const x = sim.met3.x, s = Math.sign(x) || 1, k = smoothstep(sim.moment, -0.7, 0.3); pos.set(lerp(-s * 1.6, x * 0.35 - s * 0.9, k), 0.95, PLANE - 5.2 - tall * 2.2); look.set(x * lerp(0.35, 0.62, k), 1.05, PLANE); fov = lerp(46, 42, k) + tall * 9; ease = 1 - Math.exp(-5 * dt);
+    else if (replay && sim.take) {
+      // From the pitch, low and to the side: the whole goal with the keeper flying across it.
+      const x = sim.met3.x, s = Math.sign(x) || 1, k = smoothstep(sim.moment, -0.4, 0.5); pos.set(-s * lerp(3.6, 2.5, k), 0.85, PLANE - 6.1 - tall * 4.5); look.set(x * 0.22 * (1 - tall), 1.2, 0); fov = 42 + tall * 36; ease = 1;
     } else {
-      // Your own eyes. A narrow picture has to stand further back and turn after the ball to show the corners.
-      const b = sim.ball, u = sim.phase === 'aim' ? 0 : sim.phase === 'flight' ? sim.progress : 1, x = clamp(b.x, -GOAL.half, GOAL.half) * u;
-      pos.set(sim.chest.x * 0.22 + x * (0.2 + 0.32 * tall), 1.62 + (sim.chest.y - 1.3) * 0.35, lerp(2, 2.8, tall)); look.set(sim.chest.x * 0.1 + x * (0.25 + 0.4 * tall), lerp(1.3, 1.05, tall), lerp(SPOT, PLANE, u * 0.8)); fov = lerp(58, 68, tall);
-      ease = 1 - Math.exp(-(sim.phase === 'aim' ? 5 : 11) * dt); this.stadium.netOpacity = sim.phase === 'after' && !sim.save ? 0.22 : 0.035;
+      // Behind the goal, with both posts and the bar always in the picture. A narrow picture has to stand further back. The replay starts from the same place and comes in lower.
+      const b = replay ? replay.ball : sim.ball, u = sim.phase === 'aim' ? 0 : sim.phase === 'flight' ? sim.progress : 1, x = clamp(b.x, -GOAL.half, GOAL.half) * u, back = lerp(5.3, 8.6, tall);
+      pos.set(x * 0.16, lerp(1.95, 2.3, tall), back); look.set(x * 0.1, lerp(1.95, 1.7, tall), PLANE); fov = lerp(42, 80, tall); this.stadium.netOpacity = sim.phase === 'after' && !sim.save ? 0.5 : 0.13;
+      if (replay) { const k = smoothstep(sim.moment, -0.75, 0); pos.set(x * 0.16 - Math.sign(x) * 1.2 * k, lerp(1.95, 1.1, k), back); look.y = lerp(1.95, 1.45, k); this.stadium.netOpacity = 0.3; }
+      ease = 1 - Math.exp(-(sim.phase === 'aim' ? 5 : 9) * dt);
     }
     if (this.snap) { ease = 1; this.snap = false; this.cam.fov = fov; }
     this.pos.lerp(pos, ease); this.look.lerp(look, ease); this.shake = damp(this.shake, 0, 7, dt);
-    this.cam.position.copy(this.pos); this.cam.position.y += Math.sin(this.t * 55) * this.shake * 0.05;
+    this.stadium.near.visible = this.pos.z < 5; this.cam.position.copy(this.pos); this.cam.position.y += Math.sin(this.t * 55) * this.shake * 0.05;
     this.cam.lookAt(this.look); this.cam.fov = damp(this.cam.fov, fov, 6, dt || 1); this.cam.updateProjectionMatrix();
   }
 }

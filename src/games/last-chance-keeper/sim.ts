@@ -46,8 +46,8 @@ export interface Frame { ball: Vec3; left: Vec2; right: Vec2; chest: Vec2 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const TAPE = 60;
-/** Slow motion: its speed, and how long before the save it starts. */
-const SLOW = 0.4, BEFORE = 0.85;
+/** The replay, shot by shot: from and to, in seconds around the touch. It slows right down for the save itself. */
+const TAKES = [[-0.75, 0.6], [-0.42, 0.95]], pace = (m: number) => (m > -0.28 && m < 0.12 ? 0.27 : 0.7);
 const CATCH = 0.42;
 /** Balls that spread out in front of the alien, at fixed places. */
 export const RING = [-1.3, 0, 1.3];
@@ -80,6 +80,8 @@ export class KeeperSim {
   tape: Frame[] = [];
   /** Frame of the tape in which the ball met the gloves. */
   private met = 0;
+  /** In the replay: seconds before (negative) or after the ball met the gloves, and which shot is on. */
+  moment = 0; take = 0;
   events: KeeperEvent[] = ['opening'];
   private rnd: () => number;
   /** How far the help had moved the gloves at the save; lets go of them gently. */
@@ -129,11 +131,14 @@ export class KeeperSim {
         this.roll(dt); this.record();
         if (this.t > 1.5) {
           // Slow motion for the special ones only, otherwise the match would drag on.
-          if (this.save && (this.save === 'tips' || (this.save === 'catch' && this.saved === NEED) || (this.rival === 3 && this.saved === NEED))) this.go('replay', 'replay');
+          if (this.save && (this.save === 'tips' || (this.save === 'catch' && this.saved === NEED) || (this.rival === 3 && this.saved === NEED))) { this.take = 0; this.moment = TAKES[0][0]; this.go('replay', 'replay'); }
           else this.next();
         }
         break;
-      case 'replay': if (this.moment > 1) this.next(); break;
+      case 'replay':
+        this.moment += dt * pace(this.moment);
+        if (this.moment > TAKES[this.take][1]) { if (this.take < TAKES.length - 1) this.moment = TAKES[++this.take][0]; else this.next(); }
+        break;
       case 'verdict': if (this.t > 2.8) {
         if (this.saved >= NEED) {
           if (this.rival === RIVALS.length - 1) { this.won = true; this.go('over', 'over'); }
@@ -219,8 +224,6 @@ export class KeeperSim {
 
   /** Where the ball met the gloves. */
   get met3(): Vec3 { return this.tape[Math.min(this.met, this.tape.length) - 1]?.ball ?? this.ball; }
-  /** In the slow motion: seconds before (negative) or after the ball met the gloves. */
-  get moment() { return this.t * SLOW - BEFORE; }
   /** What the tape shows at that moment. */
   frame(): Frame | null {
     if (!this.tape.length) return null;

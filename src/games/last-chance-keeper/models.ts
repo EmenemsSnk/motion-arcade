@@ -101,10 +101,14 @@ export function diving(p: Person, ball: { x: number; y: number }, m: number, one
     if (after) { const h = one ? (works ? world(top * 0.92, k * 0.08, -0.16) : world(0.25, k * 0.35, -0.3)) : world(lerp(0.62, 0.34, 1 - dives * 0.6), k * 0.13, -0.34); q.hands[i].lerp(h, one ? smooth(after, 0, 0.25) : hold); if (!one && hold < 1) q.hands[i].x += (hip.x - touch.x) * (1 - hold); }
     // The far leg pushes off and trails; the near one comes up with a bent knee.
     const near = k === s, ground = v(from.x * (near ? 1.5 : 0.55) + k * (look.hipX + 0.13 * ready), 0.08, 0), trail = world(-(near ? 0.56 : 0.82), k * (near ? 0.16 : 0.2), near ? -0.16 : 0.16);
-    const land = v(hip.x + k * 0.2, 0.08, 0); q.feet[i].copy(ground).lerp(dives > 0.5 ? trail : land, smooth(fly, near ? 0 : 0.25, near ? 0.5 : 0.8)); q.feet[i].y = Math.max(0.08, q.feet[i].y);
+    const land = v(hip.x + k * 0.2, 0.08, 0); q.feet[i].copy(ground).lerp(land.lerp(trail, smooth(dives, 0.1, 0.9)), smooth(fly, near ? 0 : 0.25, near ? 0.5 : 0.8)); q.feet[i].y = Math.max(0.08, q.feet[i].y);
   }
   for (const h of q.hands) h.y = Math.max(0.1, h.y);
   return q;
+}
+/** During play: the body goes wherever the gloves have gone, as if it had just got there; a far corner lays it out flat. */
+export function guarding(p: Person, l: { x: number; y: number }, r: { x: number; y: number }, z: number): Pose {
+  const x = (l.x + r.x) / 2, q = diving(p, { x, y: (l.y + r.y) / 2 }, 0, 0); q.hands = [v(l.x, l.y, z), v(r.x, r.y, z)]; q.look = -clamp(x, -1, 1) * 0.35; return q;
 }
 export function cheering(p: Person, t: number): Pose {
   const q = standing(p), top = p.look.hip + p.look.shoulder[1] + (p.look.bones[0] + p.look.bones[1]) * 0.8, h = Math.abs(Math.sin(t * 5));

@@ -5,7 +5,7 @@ import type { Stage } from '../../engine/stage';
 import { AURORA, MORNING, Weather, backdrop, lights } from '../../engine/outdoors';
 import { iceMaterial, makeCrack, makeIceArch, makeSerac } from '../../engine/ice';
 import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, Route, kickerSize } from './course';
-import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, pawShadow } from './fx';
+import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, netMaterial, pawShadow } from './fx';
 import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep } from './models';
 import { barkMaterial, makeTree } from '../../engine/nature';
 import { Hit, Lob, SPLAT, Sim, SimEvent } from './sim';
@@ -24,6 +24,12 @@ type Made = keyof typeof MAKE;
 /** Height of a kicker's surface s metres before its lip, for one k times the usual size. */
 const kicker = (s: number, k = 1) => { const q = KICKER - s / k; return q <= 0 || q > KICKER ? 0 : (q < 3 ? (q / 3) * 0.55 : 0.55 + ((q - 3) / 2) * 0.8) * k; };
 
+/** A net pulled round somebody: a crumpled tube with a fold hanging off it. */
+function netSack() {
+  const g = new THREE.CylinderGeometry(0.42, 0.66, 1.75, 18, 8, true), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), k = 1 + 0.16 * Math.sin(a * 3 + y * 4) + 0.1 * Math.sin(a * 5 - y * 7); p.setXYZ(i, p.getX(i) * k, y - 0.05 + 0.08 * Math.sin(a * 2), p.getZ(i) * k); uv.setX(i, uv.getX(i) * 2.2); }
+  g.computeVertexNormals(); const m = new THREE.Mesh(g, netMaterial()); m.visible = false; m.renderOrder = 3; return m;
+}
 /** The free ride ends with a stop and a cheer. */
 export const CHEER = 3.2;
 /** How far short of the rider the beaten Yeti gives up, in metres. */
@@ -85,6 +91,8 @@ export class YetiView {
   private scarf = new Scarf();
   /** The fall being played: what was hit, and the snowball some of them end in. */
   private fell: Hit = 'log'; private whirl = 0;
+  /** The piece of net round a rider who rode into it. */
+  private wrap = netSack();
   /** The snowball he throws, its mark on the snow, where it left his hand and what it is aimed at. */
   private flying = new THREE.Mesh(new THREE.IcosahedronGeometry(0.72, 3), new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95, flatShading: true }));
   private mark = ballMark(); private hand = new THREE.Vector3(); private lob: Lob | null = null;
@@ -143,7 +151,7 @@ export class YetiView {
 
   reset(sim: Sim) {
     this.dress(sim.route.shape.ice ? AURORA : MORNING); this.debris.clear();
-    this.lob = null; this.scene.add(this.flying, this.mark);
+    this.lob = null; this.scene.add(this.flying, this.mark); this.rider.spin.add(this.wrap);
     this.scene.remove(this.world); this.route = sim.route; this.world = this.worldOf(sim.route); this.scene.add(this.world);
     for (const p of this.props) this.scene.remove(p.obj);
     this.props = sim.items.filter((i) => i.kind !== 'cheese').map((item) => {
@@ -283,7 +291,7 @@ export class YetiView {
     // A blow that landed: the rider spins on the spot and flails.
     const stun = sim.over ? 0 : sim.stunT / 0.8;
     if (stun > 0) { r.spin.rotation.z += Math.sin(stun * 14) * 0.5 * stun; r.spin.rotation.y += (1 - smoothstep(1 - stun, 0, 1)) * Math.PI * 2; }
-    if (down && sim.fallT <= 0) this.tumble(sim, 1 - sim.crashT / 0.9); else this.ball.visible = false;
+    if (down && sim.fallT <= 0) this.tumble(sim, 1 - sim.crashT / sim.crashTime); else this.ball.visible = this.wrap.visible = false;
     if (sim.vh < 0) this.drop = -sim.vh;
     r.flail = damp(r.flail, sim.fallT > 0 || stun > 0 || sim.stuck ? 1 : down ? (this.fell === 'tree' ? 0.5 : 0.9) : 0, 14, dt);
     r.live(dt, sim.over ? 0 : sim.lean, sim.speed, sim.air, this.t);
@@ -337,7 +345,7 @@ export class YetiView {
   /** A different way to end up in the snow for each thing that can be hit. p runs 0..1, and the rider is back on the board at the end. */
   private tumble(sim: Sim, p: number) {
     const r = this.rider, s = r.spin, up = smoothstep(p, 0.82, 1), wob = Math.sin(this.t * 26);
-    this.ball.visible = false;
+    this.ball.visible = this.wrap.visible = false;
     switch (this.fell) {
       case 'tree': { // flat against the trunk, slides down it, then goes over backwards like a plank
         const stick = 1 - smoothstep(p, 0.3, 0.4), fall = smoothstep(p, 0.34, 0.62) ** 2 * (1 - up);
@@ -355,6 +363,11 @@ export class YetiView {
         this.ball.visible = size > 0.08; this.ball.position.copy(r.position); this.ball.position.y += 0.75 + size * 0.2; this.ball.rotation.x = s.rotation.x; this.ball.scale.setScalar(0.35 + size * 0.6);
         if (p > 0.88 && this.whirl < 1) { this.whirl = 1; this.spray.emit(r.position, new THREE.Vector3(0, 4, -5), 6, 90); }
         break;
+      }
+      case 'net': { // hangs in it like a fish, kicks, and falls out again
+        const in_ = smoothstep(p, 0, 0.14) * (1 - smoothstep(p, 0.84, 0.96)), side = Math.sign(sim.x), swing = Math.sin(p * 13) * Math.exp(-p * 2.2);
+        s.rotation.z = -side * (0.55 * in_ + swing * 0.3) + wob * 0.07 * in_; s.rotation.y = side * in_ * (1.2 + 0.5 * swing); s.position.y = 0.9 + 0.22 * in_; s.position.x = side * (0.25 + 0.35 * swing) * in_;
+        this.wrap.visible = in_ > 0.3; this.wrap.scale.set(1 + 0.08 * Math.sin(this.t * 21), 1, 1 + 0.08 * Math.cos(this.t * 17)); break;
       }
       case 'sheep': // the sheep gives a lift, facing the wrong way
         s.position.y = 0.9 + 0.75 * (1 - up) + Math.abs(Math.sin(this.t * 13)) * 0.22; r.rotation.y += Math.PI * smoothstep(p, 0, 0.12) * (1 - up); s.rotation.z = wob * 0.12; break;

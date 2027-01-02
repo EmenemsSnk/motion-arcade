@@ -142,6 +142,18 @@ export function chairGeometry() {
   ]);
 }
 
+/** Where the lift turns round: a wheel under a roof, open towards -z where the chairs come and go. The origin is at the height of the rope. */
+export function makeStation() {
+  const g = new THREE.Group(), steel = 0x4d5868, wood = 0x5e412e;
+  g.add(softMesh([
+    soft(at(cyl(2.1, 2.1, 0.22, 28), 0, 0, 1.2), 0x39414f), soft(at(cyl(2.25, 2.25, 0.08, 28), 0, 0.12, 1.2), 0xb9bec6), soft(at(cyl(0.3, 0.3, 1.5, 10), 0, 0.5, 1.2), steel),
+    ...[-3.6, 3.6].flatMap((x) => [-2.2, 4.4].map((z) => soft(at(box(0.34, 9, 0.34), x, -3, z), steel))),
+    soft(at(box(8.6, 0.25, 9.4), 0, 1.5, 1.1), steel), soft(at(box(9, 0.45, 9.8), 0, 1.85, 1.1), 0xf3f6fb), soft(at(box(8.6, 0.8, 0.2), 0, 1.15, -3.5), 0xa8322c),
+    soft(at(box(7.2, 9, 0.25), 0, -3, 4.5), wood), soft(at(box(0.25, 9, 3), 3.6, -3, 3), wood), soft(at(box(0.25, 9, 3), -3.6, -3, 3), wood),
+  ]));
+  return g;
+}
+
 export function makeSheep() {
   const wool = 0xfff6e6, dark = 0x2b2438, parts = [soft(at(ball(0.6).scale(1.25, 1, 1), 0, 0.85, 0), wool)];
   for (let i = 0; i < 26; i++) { // curls

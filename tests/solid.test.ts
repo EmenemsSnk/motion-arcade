@@ -43,7 +43,7 @@ describe('Nothing on the slope is made of air', () => {
     expect(s.crashes).toBe(1); expect(s.d).toBeLessThan(400 + CRACK);
   });
   it('whatever the player does, nobody is ever inside a rail or floating over a crevasse', () => {
-    for (const route of Object.values(ROUTES)) for (let seed = 1; seed <= 7; seed++) {
+    for (const route of Object.values(ROUTES)) for (let seed = 1; seed <= 16; seed++) {
       const s = new Sim(seed, route), rnd = mulberry(seed), st = { jumps: 0 }; let c: Controls = { ...none }, next = 0, jumps = 0;
       while (!s.over && s.t < 200) {
         if (s.t > next) { next = s.t + 0.2 + rnd() * 0.8; if (rnd() < 0.35) jumps++; c = { ...none, lean: rnd() * 2.4 - 1.2, crouch: rnd() < 0.3 ? 1 : 0, jumps, armsUp: rnd() < 0.3, turns: 0 }; }

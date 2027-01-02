@@ -184,7 +184,7 @@ export class YetiRun implements Game {
       case 'dodge': return say(L('Unik!', 'Dodged!') + ` +${e.points}`, 'gold');
       case 'swiped': return say(e.lost ? L(`Aua! Yeti bliżej o ${e.lost} m`, `Ouch! Yeti is ${e.lost} m closer`) : L('Aua!', 'Ouch!'), 'bad');
       case 'fall': return say(L('Poza trasą!', 'Off the map!'), 'bad');
-      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : e.by === 'crack' ? L('Hop do szczeliny!', 'Down the crevasse!') : e.by === 'rail' ? L('Rura z boku? Auć!', 'Rail from the side? Ouch!') : e.by === 'snowball' ? L('Oberwałeś śnieżką!', 'Snowballed!') : e.by === 'drift' ? L('Zaspa!', 'Snowdrift!') : L('Bęc!', 'Splat!'), 'bad');
+      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : e.by === 'crack' ? L('Hop do szczeliny!', 'Down the crevasse!') : e.by === 'rail' ? L('Rura z boku? Auć!', 'Rail from the side? Ouch!') : e.by === 'snowball' ? L('Oberwałeś śnieżką!', 'Snowballed!') : e.by === 'net' ? L('Zaplątany w siatkę!', 'Tangled in the net!') : e.by === 'drift' ? L('Zaspa!', 'Snowdrift!') : L('Bęc!', 'Splat!'), 'bad');
       default: return null;
     }
   }

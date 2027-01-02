@@ -234,6 +234,18 @@ export function ballMark() {
   m.renderOrder = 4; m.visible = false; m.frustumCulled = false; return m;
 }
 
+/** The safety net of a real piste: orange mesh that lets the slope show through. One picture is NET_TILE metres wide and as high as the net. */
+export const NET_TILE = 1.5;
+let netM: THREE.MeshStandardMaterial | undefined;
+export function netMaterial() {
+  if (netM) return netM;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')!; x.strokeStyle = '#fff'; x.lineWidth = 5;
+  for (let i = -8; i <= 16; i++) { const a = i * 32; x.beginPath(); x.moveTo(a, 0); x.lineTo(a + 256, 256); x.moveTo(a + 256, 0); x.lineTo(a, 256); x.stroke(); }
+  x.lineWidth = 16; x.beginPath(); x.moveTo(0, 4); x.lineTo(256, 4); x.moveTo(0, 252); x.lineTo(256, 252); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
+  return netM = new THREE.MeshStandardMaterial({ map: t, color: 0xe2571c, emissive: 0x3a1204, roughness: 0.9, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+}
+
 /** Across the track: thrown-up edge, steep wall in the shade, pressed floor, sunny wall, edge. Alpha says how much of the snow it covers. */
 function groove() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 1; const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 128, 0);

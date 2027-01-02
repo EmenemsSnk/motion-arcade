@@ -33,6 +33,11 @@ export function mulberry(seed: number) {
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** Nets stand along the piste, this far from its middle. */
+export const NET = HALF_WIDTH + 2.4;
+/** Is there a net on that side? Not over a drop, not in a cave and not by the huts. */
+export const netted = (r: Route, d: number, side: number) => d > 10 && d < r.length - 8 && [-5, 0, 5].every((a) => r.cliff(d + a, side) < 0.02) && !r.shape.caves?.some((c) => d > c.from - 7 && d < c.to + 7);
+
 interface Cliff { from: number; to: number; side: -1 | 1 }
 /** A stretch without obstacles where the Yeti catches up and lashes out. */
 interface ChaseZone { from: number; to: number; attacks: number }

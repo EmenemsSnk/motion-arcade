@@ -1,5 +1,5 @@
 import type { Motion } from '../../engine/motion';
-import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kickerSize, mulberry } from './course';
+import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kickerSize, mulberry, netted } from './course';
 
 /** half = 180 (lands riding backwards), spin = 360. */
 export type Trick = 'flip' | 'spin' | 'half' | 'grab';
@@ -20,8 +20,8 @@ export type SimEvent =
   | { type: 'lob' }
   | { type: 'splash'; points: number };
 
-/** What a rider can crash into. A drift is the deep snow beside the piste. */
-export type Hit = Item['kind'] | 'drift' | 'snowball';
+/** What a rider can crash into. A drift is the deep snow beside the piste where there is no net. */
+export type Hit = Item['kind'] | 'drift' | 'snowball' | 'net';
 /** Where a blow comes from: the left, the right, or over the top. */
 export type Side = -1 | 0 | 1;
 /** A snowball in the air: it comes down at `d`, `x` just when the rider gets there. `from` is where the rider was when it was thrown. */
@@ -58,6 +58,8 @@ const LESSON_END = 420;
 export const NEAR = 10;
 /** How wide a snowball lands, what a miss is worth, how long between two on open snow and how far a hit lets him come. */
 export const SPLAT = 1.5; const LOB_POINTS = 100, LOB_LEAD = 4, LAUGH = 6, PAW_REST = 3;
+/** Seconds it takes to get out of a net. */
+const TANGLE = 1.25;
 /** A chase: how long he needs to come alongside, how close he runs, a blow, the breather after it and falling back. */
 const ENTER = 1.3, BESIDE = 2.6, STRIKE = 0.45, REST = 0.55, EXIT = 1.2;
 /** How long before a blow the right move starts to count. */
@@ -138,7 +140,7 @@ export class Sim {
     // Speed
     const { shape } = this.route, base = shape.speed + shape.gain * this.progress;
     const off = Math.abs(this.x) > HALF_WIDTH;
-    const target = down ? 4 : base + (this.air ? 0 : this.crouch * 5) + (this.boostT > 0 ? 6 : 0) - (off ? 7 : 0);
+    const target = down ? (this.tangled ? 0 : 4) : base + (this.air ? 0 : this.crouch * 5) + (this.boostT > 0 ? 6 : 0) - (off ? 7 : 0);
     const rate = down ? 5 : target > this.speed ? (this.safeT > 0 ? 2.2 : 1.1) : 0.7;
     this.speed += (target - this.speed) * Math.min(1, rate * dt);
     this.d += this.speed * dt;
@@ -157,15 +159,16 @@ export class Sim {
       const edge = HALF_WIDTH - 1;
       if (Math.abs(this.x) > edge) { this.x += (Math.sign(this.x) * edge - this.x) * Math.min(1, 8 * dt); if (this.vx * this.x > 0) this.vx = 0; }
     }
+    if (this.tangled && !down && this.safeT > 0 && Math.abs(this.x) > HALF_WIDTH - 1) this.x -= Math.sign(this.x) * 5 * dt; // climbs out on the right side
     const side = Math.sign(this.x), out = Math.abs(this.x) - HALF_WIDTH;
     if (out > 1 && this.route.cliff(this.d, side) > 0.5) {
       this.fallT = FALL_TIME; this.falls++; this.crashT = this.boostT = 0; this.trick = null; this.air = false; this.rail = null;
       this.vx = side * Math.min(6, Math.max(4.5, Math.abs(this.vx))); this.events.push({ type: 'fall' });
       return;
     }
-    if (out > 2.6) { // into the deep snow, and out of it back towards the piste
-      this.x = side * (HALF_WIDTH + 2.6); this.vx = -side * 7;
-      if (this.safeT === 0) this.crash('drift');
+    if (out > (netted(this.route, this.d, side) ? 2.1 : 2.6)) { // into the net or the deep snow, and back towards the piste
+      const net = netted(this.route, this.d, side); this.x = side * (HALF_WIDTH + (net ? 2.1 : 2.6)); this.vx = -side * 7;
+      if (this.safeT === 0) { if (net) this.vx = 0; this.crash(net ? 'net' : 'drift'); }
     }
 
     if (this.rail) this.grind(dt, c);
@@ -280,6 +283,8 @@ export class Sim {
     this.lob = { d: this.d + len, x: Math.max(1 - HALF_WIDTH, Math.min(HALF_WIDTH - 1, this.x)), from: this.d, t: 0, time }; this.events.push({ type: 'lob' });
   }
   private judged = false;
+  /** How long this fall lasts, and whether it is in a net. */
+  crashTime = 0.9; private tangled = false;
   private blow(k: Chase) {
     if (this.judged) return;
     this.judged = true;
@@ -448,8 +453,9 @@ export class Sim {
   }
   /** Next to a rail: it can be jumped onto from the side, but riding into it ends in the snow. */
   private beside(o: Item, dd: number, dx: number) {
-    if (this.rail || this.offRail === o || dd > RAIL || dx > 1.3) return;
+    if (this.rail || dd > RAIL || dx > 1.3) return;
     const side = Math.sign(this.x - o.x) || 1, left = RAIL - dd;
+    if (this.offRail === o) { if (dx < 0.5 && this.h < 0.4) { this.x = o.x + side * 0.55; this.vx = side * 2.5; } return; } // just hopped off it: down beside it, not in it
     if (this.crashT === 0 && left > 1.5 && (dd < 1.5 ? dx < 1 && this.h < 1.7 : this.air && dx < 1.15 && this.h > 0.35 && this.h < 1.75 && (this.hopped !== o || this.vh < 0))) { this.mount(o); return; }
     if (dx > 0.5 || this.h > RAIL_H) return;
     this.x = o.x + side * 0.55; this.vx = side * 2.5;
@@ -468,8 +474,9 @@ export class Sim {
     if (by !== 'snowball') this.pelted = false;
     this.hole = by === 'crack' ? o! : null; this.crashes++;
     if (this.safeT === 0) this.fellAt = this.gap;
-    this.crashT = 0.9; this.safeT = 2.4; this.boostT = 0; this.trick = null;
-    this.speed = Math.min(this.speed, 8);
+    this.tangled = by === 'net'; this.crashTime = this.tangled ? TANGLE : 0.9;
+    this.crashT = this.crashTime; this.safeT = 2.4; this.boostT = 0; this.trick = null;
+    this.speed = Math.min(this.speed, this.tangled ? 3 : 8);
     this.rail = null;
     if (this.air) this.vh = Math.min(this.vh, 0);
     this.events.push({ type: 'crash', by });

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { AURORA, MORNING, groundNormals, snowMaterial } from '../../engine/outdoors';
 import { makeCave, seracs } from '../../engine/ice';
-import { HALF_WIDTH, Route, mulberry } from './course';
+import { HALF_WIDTH, NET, Route, mulberry, netted } from './course';
+import { NET_TILE, netMaterial } from './fx';
 import { plant } from '../../engine/nature';
-import { chairGeometry, flat, makeFinish, makeHut, pylonGeometry, softMat, warningPost } from './models';
+import { chairGeometry, flat, makeFinish, makeHut, makeStation, pylonGeometry, softMat, warningPost } from './models';
 
 const START = -90, CHUNK = 40, ROW = 2.5;
 
@@ -50,25 +51,33 @@ function snowChunk(route: Route, from: number, material: THREE.Material) {
 
 /** The chairlift runs beside the course. `side` picks the rope going down or up. */
 const LIFT = -27.5;
-const cableAt = (r: Route, d: number, side: number) => new THREE.Vector3(LIFT + side * 2.1, -r.shape.pitch * d + 15 - 0.9 * Math.abs(Math.sin((d / 70) * Math.PI)), -d);
+/** The top station stands this far above the start, the bottom one beyond the finish. */
+const TOP = -34, bottom = (r: Route) => r.length + 150;
+/** Height of the rope at a tower: high over the trees, low at the stations so that one can get on. */
+const ropeY = (r: Route, d: number) => {
+  const end = bottom(r), low = (at: number) => r.ground(LIFT, at) + 5.4, high = (a: number) => -r.shape.pitch * a + 15, s = THREE.MathUtils.smoothstep;
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(low(TOP), high(d), s(d, TOP, 30)), low(end), s(d, end - 64, end));
+};
+const cableAt = (r: Route, d: number, side: number) => new THREE.Vector3(LIFT + side * 2.1, ropeY(r, d) - 0.9 * Math.abs(Math.sin((d / 70) * Math.PI)) * +(d > 0), -d);
 function lift(route: Route) {
-  const END = route.length + 260;
+  const END = bottom(route);
   const g = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: 0x4d5868, roughness: 0.6 }), towers: number[] = [];
-  for (let d = 0; d < END - 60; d += 70) towers.push(d);
+  for (let d = 0; d < END - 20; d += 70) towers.push(d);
   const posts = new THREE.InstancedMesh(pylonGeometry(), dark, towers.length), m = new THREE.Matrix4();
   towers.forEach((d, i) => {
-    const foot = route.ground(LIFT, d) - 1, top = -route.shape.pitch * d + 15;
+    const foot = route.ground(LIFT, d) - 1, top = ropeY(route, d);
     posts.setMatrixAt(i, m.makeScale(1, top - foot, 1).setPosition(LIFT, foot, -d));
   });
   posts.frustumCulled = false; g.add(posts);
   const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(5.4, 0.3, 0.4), dark, towers.length);
-  towers.forEach((d, i) => arm.setMatrixAt(i, m.makeTranslation(LIFT, -route.shape.pitch * d + 15.1, -d))); arm.frustumCulled = false; g.add(arm);
+  towers.forEach((d, i) => arm.setMatrixAt(i, m.makeTranslation(LIFT, ropeY(route, d) + 0.1, -d))); arm.frustumCulled = false; g.add(arm);
   for (const side of [-1, 1]) {
     const p: number[] = [];
-    for (let d = 0; d < END - 60; d += 7) { const a = cableAt(route, d, side); p.push(a.x, a.y, a.z); }
+    for (let d = TOP; d <= END; d += 4) { const a = cableAt(route, d, side); p.push(a.x, a.y, a.z); }
     const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.add(new THREE.Line(l, new THREE.LineBasicMaterial({ color: 0x2b3340 })));
   }
+  for (const [d, turn] of [[TOP, 0], [END, Math.PI]]) { const s = makeStation(); s.position.set(LIFT, ropeY(route, d), -d); s.rotation.y = turn; g.add(s); }
   return g;
 }
 
@@ -85,8 +94,8 @@ export class World extends THREE.Group {
     if (!ice) this.add(this.chairs, lift(route));
     this.chairs.frustumCulled = false;
     const snow = snowMaterial(HALF_WIDTH, 0, ice ? AURORA : MORNING, ice);
-    const pole = new THREE.CylinderGeometry(0.06, 0.06, 1.9, 5); pole.translate(0, 0.8, 0);
-    const poleM = new THREE.MeshStandardMaterial({ color: 0xe23d3d, roughness: 0.8 });
+    const pole = new THREE.CylinderGeometry(0.025, 0.035, 2, 6); pole.translate(0, 0.75, 0);
+    const poleM = new THREE.MeshStandardMaterial({ color: 0xd8d3c4, roughness: 0.6 });
     const warnG = warningPost(), warnM = flat();
     const rnd = mulberry(77), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     for (let from = START; from < END; from += CHUNK) {
@@ -103,9 +112,7 @@ export class World extends THREE.Group {
         spots.push({ m: new THREE.Matrix4().compose(place(route, d, side * off, -0.25), q, new THREE.Vector3(size, size * (0.9 + rnd() * 0.35), size)), color: new THREE.Color(k * (0.95 + rnd() * 0.1), k, k * (0.94 + rnd() * 0.12)) });
       }
       const trees = ice ? seracs(spots.map((s) => s.m)) : plant(spots); g.add(trees);
-      const poles = new THREE.InstancedMesh(pole, poleM, 4);
-      for (let i = 0; i < 4; i++) poles.setMatrixAt(i, m4.makeTranslation(place(route, from + (i >> 1) * 20, (i % 2 ? 1 : -1) * (HALF_WIDTH + 1.1))));
-      poles.castShadow = true; poles.computeBoundingSphere(); g.add(poles);
+      this.net(from, g, pole, poleM);
       for (const s of [-1, 1]) {
         const at: THREE.Vector3[] = [];
         for (let d = from; d < from + CHUNK; d += 4) if (cliff(d, s) > 0.3) at.push(place(route, d, s * (HALF_WIDTH + 0.2)));
@@ -124,13 +131,33 @@ export class World extends THREE.Group {
     const finish = makeFinish(); finish.position.copy(place(route, LENGTH, 0)); this.add(finish);
   }
 
+  /** Nets on both sides, hung between thin posts. */
+  private net(from: number, g: THREE.Group, pole: THREE.BufferGeometry, poleM: THREE.Material) {
+    const { route } = this, STEP = 2, pos: number[] = [], uv: number[] = [], idx: number[] = [], posts: THREE.Vector3[] = [], p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (const s of [-1, 1]) for (let d = from; d < from + CHUNK; d += STEP) {
+      if (!netted(route, d, s) || !netted(route, d + STEP, s)) continue;
+      if (d % 4 === 0) posts.push(place(route, d, s * NET));
+      const n = pos.length / 3;
+      for (const a of [d, d + STEP]) for (const h of [0.05, 0.7, 1.55]) { // it sags between the posts and gives a little in the middle
+        const loose = a % 4 ? 1 : 0; place(route, a, s * (NET + (h === 0.7 ? 0.1 + 0.07 * Math.sin(a * 1.7) : 0) + loose * 0.06), h - (h > 1 ? loose * 0.1 : 0), p); pos.push(p.x, p.y, p.z); uv.push(a / NET_TILE, h / 1.55);
+      }
+      idx.push(n, n + 3, n + 1, n + 1, n + 3, n + 4, n + 1, n + 4, n + 2, n + 2, n + 4, n + 5);
+    }
+    if (!idx.length) return;
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); b.setIndex(idx); b.computeVertexNormals();
+    g.add(new THREE.Mesh(b, netMaterial()));
+    const posts3 = new THREE.InstancedMesh(pole, poleM, posts.length), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(up, 0), one = new THREE.Vector3(1, 1, 1);
+    posts.forEach((at, i) => posts3.setMatrixAt(i, m.compose(at, q, one))); posts3.computeBoundingSphere(); g.add(posts3);
+  }
+
   /** Keeps only the nearby slope switched on and the lift turning. */
   update(d: number, t: number) {
     this.lit = (this.route.shape.caves ?? []).reduce((m, c) => Math.max(m, THREE.MathUtils.smoothstep(d, c.from - 4, c.from + 14) * (1 - THREE.MathUtils.smoothstep(d, c.to - 14, c.to + 4))), 0);
-    const m = new THREE.Matrix4(), first = Math.floor((d - 40) / 13);
+    const m = new THREE.Matrix4(), first = Math.floor((d - 40) / 26) * 2, end = bottom(this.route);
     for (let i = 0; i < this.chairs.count; i++) {
-      const up = i & 1, at = up ? (first + (i >> 1) * 2) * 13 - (t * 4) % 26 : (first + (i >> 1) * 2) * 13 + (t * 4) % 26;
-      this.chairs.setMatrixAt(i, m.makeRotationZ(Math.sin(t * 1.3 + i) * 0.04).setPosition(cableAt(this.route, at, up ? 1 : -1)));
+      const up = i & 1, at = up ? (first + (i >> 1) * 2 + 2) * 13 - (t * 4) % 26 : (first + (i >> 1) * 2) * 13 + (t * 4) % 26;
+      if (at < TOP || at > end) { this.chairs.setMatrixAt(i, m.makeScale(0, 0, 0)); continue; } // inside a station
+      this.chairs.setMatrixAt(i, m.makeRotationZ(Math.sin(t * 1.3 + at * 0.25) * 0.04).setPosition(cableAt(this.route, at, up ? 1 : -1)));
     }
     this.chairs.instanceMatrix.needsUpdate = true;
     for (const c of this.chunks) {

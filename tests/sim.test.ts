@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bot, none } from '../src/games/yeti-run/bot';
-import { ROUTES } from '../src/games/yeti-run/course';
+import { HALF_WIDTH, NET, ROUTES } from '../src/games/yeti-run/course';
 import { Controls, Sim } from '../src/games/yeti-run/sim';
 
 const play = (seed: number, drive: (s: Sim) => Controls, route = ROUTES.forest) => {
@@ -83,6 +83,13 @@ describe('Yeti Run', () => {
     const s = new Sim(3);
     while (s.d < 190 && !s.crashes) s.step(1 / 60, { ...none, lean: 1 });
     expect(s.crashes).toBe(1); expect(s.falls).toBe(0);
+  });
+  it('the net beside the piste holds the rider for a moment, costs distance, and lets go', () => {
+    for (const route of Object.values(ROUTES)) for (const side of [-1, 1]) {
+      const s = new Sim(1, route), by: string[] = []; s.items = []; s.t = 5; s.d = 60; s.speed = 18; s.step(1 / 60, none); const gap = s.gap;
+      let wide = 0, slow = 99; for (let i = 0; i < 400; i++) { s.step(1 / 60, { ...none, lean: s.crashes ? 0 : side }); wide = Math.max(wide, Math.abs(s.x)); if (s.crashes) slow = Math.min(slow, s.speed); for (const e of s.events.splice(0)) if (e.type === 'crash') by.push(e.by); }
+      expect(by, route.id).toEqual(['net']); expect(wide).toBeLessThan(NET); expect(slow).toBeLessThan(1); expect(Math.abs(s.x)).toBeLessThan(HALF_WIDTH); expect(s.over).toBeNull(); if (!route.shape.free) expect(s.gap).toBeLessThan(gap - 4);
+    }
   });
   it('a turn on the snow is a hop with a 180 that lands backwards', () => {
     const s = new Sim(1); s.t = 5; s.step(1 / 60, none);

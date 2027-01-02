@@ -21,8 +21,8 @@ export const CRACK = 2.4;
 export const KICKER = 5, KICKER_W = 1.9, kickerSize = (o: { v: number }) => 1 + o.v * 0.7;
 /** Height of a kicker's surface s metres before its lip, for one k times the usual size. */
 export const kicker = (s: number, k = 1) => { const q = KICKER - s / k; return q <= 0 || q > KICKER ? 0 : (q < 3 ? (q / 3) * 0.55 : 0.55 + ((q - 3) / 2) * 0.8) * k; };
-/** Speed upwards off a kicker. How well the jump was timed (0 = no jump, 1 = at the edge) makes it up to 1.5 times as high. */
-export const kick = (v: number, free: boolean, timed = 1) => (9.6 + (free ? 1.6 : 0) + v * 3.2) * (1 + 0.24 * timed);
+/** Speed upwards off a kicker. How well the jump was timed (0 = no jump, 1 = at the edge) makes it more than twice as high. */
+export const kick = (v: number, free: boolean, timed = 1) => (9.6 + (free ? 1.6 : 0) + v * 3.2) * (0.84 + 0.4 * timed);
 
 export function mulberry(seed: number) {
   return () => {

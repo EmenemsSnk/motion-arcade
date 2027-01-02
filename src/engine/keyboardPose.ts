@@ -28,29 +28,41 @@ export function puppetLandmarks(b: Puppet): Landmark[] {
   return out;
 }
 
-export function startKeyboardPose(listener: PoseListener): PoseSource {
-  const keys = new Set<string>();
-  const down = (e: KeyboardEvent) => {
-    if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
-    if (e.code === 'Space' && !e.repeat) hopT = 0;
-    keys.add(e.code);
-  };
-  const up = (e: KeyboardEvent) => keys.delete(e.code);
-  addEventListener('keydown', down); addEventListener('keyup', up);
-  const b: Puppet = { lean: 0, crouch: 0, hop: 0, up: 0, wide: 0, one: 0, turn: 0, lunge: 0 };
-  let flapT = 0;
-  let hopT = 9;
-  const dt = 1 / 30;
-  const timer = setInterval(() => {
-    const on = (...k: string[]) => (k.some((c) => keys.has(c)) ? 1 : 0);
+/** What keys do to the skeleton, 30 times a second. */
+export class KeyBody {
+  readonly keys = new Set<string>();
+  readonly b: Puppet = { lean: 0, crouch: 0, hop: 0, up: 0, wide: 0, one: 0, turn: 0, lunge: 0 };
+  private hopT = 9; private flapT = 0; private stood = false;
+  down(code: string, repeat = false) { if (code === 'Space' && !repeat) this.jump(); this.keys.add(code); }
+  up(code: string) { this.keys.delete(code); }
+  jump() { this.hopT = 0; this.stood = true; }
+  step(dt = 1 / 30): Puppet {
+    const { b, keys } = this, on = (...k: string[]) => (k.some((c) => keys.has(c)) ? 1 : 0), low = on('ArrowDown', 'KeyS');
     const ease = (k: keyof Puppet, v: number) => { b[k] = (b[k] ?? 0) + (v - (b[k] ?? 0)) * 0.45; };
     ease('lean', on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA'));
-    ease('crouch', on('ArrowDown', 'KeyS')); ease('up', on('ArrowUp', 'KeyW'));
+    // Nobody jumps and squats at once: a jump straightens the body up, until the key for crouching is pressed again.
+    if (!low) this.stood = false; if (this.stood) b.crouch *= 0.3; else ease('crouch', low);
+    ease('up', on('ArrowUp', 'KeyW'));
     // G flaps, F puts a foot forward.
-    flapT += dt; ease('wide', on('KeyG') ? 0.65 + 0.5 * Math.sin(flapT * 16) : on('KeyE')); ease('lunge', on('KeyF')); ease('one', on('KeyQ')); ease('turn', on('KeyT') * 2 || on('KeyR'));
-    hopT += dt; b.hop = hopT < 0.45 ? Math.sin((hopT / 0.45) * Math.PI) : 0;
+    this.flapT += dt; ease('wide', on('KeyG') ? 0.65 + 0.5 * Math.sin(this.flapT * 16) : on('KeyE')); ease('lunge', on('KeyF')); ease('one', on('KeyQ')); ease('turn', on('KeyT') * 2 || on('KeyR'));
+    this.hopT += dt; b.hop = this.hopT < 0.45 ? Math.sin((this.hopT / 0.45) * Math.PI) : 0;
+    return b;
+  }
+}
+
+export function startKeyboardPose(listener: PoseListener): PoseSource {
+  const body = new KeyBody();
+  const down = (e: KeyboardEvent) => {
+    if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
+    body.down(e.code, e.repeat);
+  };
+  const up = (e: KeyboardEvent) => body.up(e.code);
+  addEventListener('keydown', down); addEventListener('keyup', up);
+  const dt = 1 / 30;
+  const timer = setInterval(() => {
+    const b = body.step(dt);
     // N: nobody in frame.
-    listener(keys.has('KeyN') ? null : puppetLandmarks(b), 4 / 3, performance.now() / 1000);
+    listener(body.keys.has('KeyN') ? null : puppetLandmarks(b), 4 / 3, performance.now() / 1000);
   }, dt * 1000);
   return {
     backend: 'keyboard',

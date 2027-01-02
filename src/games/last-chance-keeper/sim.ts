@@ -1,4 +1,5 @@
 import { L } from '../../ui/i18n';
+import type { Level } from '../level';
 import type { Motion, Vec2 } from '../../engine/motion';
 import { mulberry } from '../yeti-run/course';
 
@@ -45,6 +46,8 @@ export interface Shot {
 export interface Frame { ball: Vec3; left: Vec2; right: Vec2; chest: Vec2 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+/** What a level changes: how long the ball flies and how near a glove has to be. */
+const LEVEL: Record<Level, { flight: number; help: number }> = { easy: { flight: 1.18, help: 1.15 }, normal: { flight: 1, help: 1 }, hard: { flight: 0.86, help: 0.8 } };
 const TAPE = 60;
 /** The replay, shot by shot: from and to, in seconds around the touch. It slows right down for the save itself. */
 const TAKES = [[-0.75, 0.6], [-0.42, 0.95]], pace = (m: number) => (m > -0.28 && m < 0.12 ? 0.27 : 0.7);
@@ -90,7 +93,7 @@ export class KeeperSim {
   /** How far each glove was from where the ball is going when it was kicked. */
   private from = { left: 0, right: 0 };
 
-  constructor(seed = 1, private quick = false) { this.rnd = mulberry(seed * 6007 + 11); }
+  constructor(seed = 1, private quick = false, readonly level: Level = 'normal') { this.rnd = mulberry(seed * 6007 + 11); }
 
   get who(): Rival { return RIVALS[this.rival]; }
   get saved() { return this.results.filter(Boolean).length; }
@@ -154,6 +157,7 @@ export class KeeperSim {
   /** Past the opening or the slow motion. */
   skip() { if (this.phase === 'opening') this.go('intro', 'intro'); else if (this.phase === 'replay') this.next(); }
 
+  private get help() { return Math.max(CATCH, this.who.help * LEVEL[this.level].help); }
   private aim() {
     const r = this.who, n = this.results.length, u = n / (SHOTS - 1), side = this.rnd() < 0.5 ? -1 : 1;
     // Closer to the corners with every shot and every rival.
@@ -161,7 +165,7 @@ export class KeeperSim {
     const swaps: [number, number][] = [];
     if (r.id === 'alien') for (let i = 0; i < 2 + (n > 2 ? 1 : 0); i++) { const a = Math.floor(this.rnd() * 3); swaps.push([a, (a + 1 + Math.floor(this.rnd() * 2)) % 3]); }
     this.shot = {
-      target, flight: r.flight[0] + (r.flight[1] - r.flight[0]) * u, curl: r.curl * (this.rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * this.rnd()), arc: r.arc,
+      target, flight: (r.flight[0] + (r.flight[1] - r.flight[0]) * u) * LEVEL[this.level].flight, curl: r.curl * (this.rnd() < 0.5 ? -1 : 1) * (0.6 + 0.4 * this.rnd()), arc: r.arc,
       fakes: r.id === 'alien' ? [{ x: -target.x * (0.6 + this.rnd() * 0.5), y: 0.5 + this.rnd() * 1.4 }, { x: (this.rnd() - 0.5) * 1.4, y: 0.5 + this.rnd() * 1.4 }] : [],
       swaps, feint: r.id === 'coach' ? -side : 0,
     };
@@ -180,7 +184,7 @@ export class KeeperSim {
     // Help is for hands that go for the ball. Ones just held out have to be in its way.
     // The closer glove, and the other one too if it is close enough for a catch, are drawn to the ball.
     const pull = clamp(1 - left / 0.3, 0, 1), aimed = (g: Vec2, from: number) => {
-      const dx = s.target.x - g.x, dy = s.target.y - g.y, d = Math.hypot(dx, dy), help = CATCH + (this.who.help - CATCH) * clamp((from - d) / 0.3, 0, 1); if (d > help || d < 0.02) return d;
+      const dx = s.target.x - g.x, dy = s.target.y - g.y, d = Math.hypot(dx, dy), help = CATCH + (this.help - CATCH) * clamp((from - d) / 0.3, 0, 1); if (d > help || d < 0.02) return d;
       const k = pull * 0.7; g.x += dx * k; g.y += dy * k; return d;
     };
     const l0 = { ...this.left }, r0 = { ...this.right }, dl = aimed(this.left, this.from.left), dr = aimed(this.right, this.from.right);
@@ -191,7 +195,7 @@ export class KeeperSim {
     if (!this.touched && best < CATCH) {
       this.touched = true; this.by = near ? 'left' : 'right';
       const both = Math.max(at(this.left), at(this.right)) < 0.55;
-      this.stop(both ? 'catch' : Math.min(dl, dr) > this.who.help * 0.72 ? 'tips' : 'parry');
+      this.stop(both ? 'catch' : Math.min(dl, dr) > this.help * 0.72 ? 'tips' : 'parry');
     } else if (!this.touched && this.ball.z > -0.45 && Math.abs(this.ball.x - this.chest.x) < 0.38 && this.ball.y < this.chest.y + 0.35) { this.touched = true; this.stop('body'); }
     else if (this.ball.z > 0.05) {
       const speed = (PLANE - SPOT) / s.flight; this.v = { x: 0, y: 0, z: speed * 0.5 };

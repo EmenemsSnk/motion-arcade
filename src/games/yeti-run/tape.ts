@@ -2,6 +2,7 @@
 import type { Motion } from '../../engine/motion';
 import type { ROUTES } from './course';
 import { Controls, Sim, SimEvent } from './sim';
+import type { Level } from '../level';
 
 const FIELDS = 19, CAPACITY = 60 * 240;
 const num = (b: boolean) => (b ? 1 : 0);
@@ -19,7 +20,7 @@ export class Tape {
   time = 0;
   /** Pictures of the player, only if they agreed to be in the clip. */
   faces: { t: number; blob: Blob }[] = [];
-  constructor(readonly seed: number, readonly route: typeof ROUTES.forest, readonly start: { d: number; cheese: number; gap?: number } | null = null) {}
+  constructor(readonly seed: number, readonly route: typeof ROUTES.forest, readonly start: { d: number; cheese: number; gap?: number } | null = null, readonly level: Level = 'normal') {}
 
   add(dt: number, m: Controls & Pick<Motion, 'left' | 'right'>) {
     if (this.length >= CAPACITY) return;
@@ -35,7 +36,7 @@ export class Tape {
       left: { upper: { x: v(11), y: v(12) }, lower: { x: v(13), y: v(14) } }, right: { upper: { x: v(15), y: v(16) }, lower: { x: v(17), y: v(18) } },
     };
   }
-  sim() { const s = new Sim(this.seed, this.route); if (this.start) s.skipTo(this.start.d, this.start.cheese, this.start.gap); return s; }
+  sim() { const s = new Sim(this.seed, this.route, this.level); if (this.start) s.skipTo(this.start.d, this.start.cheese, this.start.gap); return s; }
 
   /** Everything that happened, with the time it happened at. */
   log() {

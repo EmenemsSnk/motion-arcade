@@ -47,11 +47,11 @@ describe('Nothing on the slope is made of air', () => {
     }
     return { high, far, from, half, crashes: s.crashes };
   };
-  it('a jump on a kicker, whenever it comes, never makes the flight smaller, and a good one makes it half as high again', () => {
+  it('a jump on a kicker, whenever it comes, never makes the flight smaller, and a good one makes it twice as high', () => {
     for (const route of Object.values(ROUTES)) for (const v of route.shape.free ? [0, 0.7, 1.5] : [0, 0.6]) {
       const never = over(route, v, null);
       for (const how of ['jumps', 'hops'] as const) for (let w = 1.1; w > -0.6; w -= 0.05) { const r = over(route, v, w, how), log = `${route.id} ${v} ${how} ${w.toFixed(2)}`; expect(r.from, log).toBeGreaterThan(0); expect(r.high, log).toBeGreaterThan(never.high - 0.01); expect(r.far, log).toBeGreaterThan(never.far - 0.3); }
-      for (const w of [0.1, 0.05, 0]) expect(over(route, v, w).high / never.high).toBeGreaterThan(1.49);
+      for (const w of [0.1, 0.05, 0]) expect(over(route, v, w).high / never.high).toBeGreaterThan(2);
       expect(over(route, v, 0.35).high / never.high).toBeGreaterThan(1.2); expect(over(route, v, -0.2).high / never.high).toBeGreaterThan(1.2);
       expect(over(route, v, 0.15, 'turns')).toMatchObject({ half: 1, crashes: 0 }); expect(over(route, v, 0.15, 'turns').high).toBeGreaterThan(never.high - 0.01);
     }

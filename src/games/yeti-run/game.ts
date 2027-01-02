@@ -1,3 +1,4 @@
+import { Level, recordAt } from '../level';
 import type { Audio } from '../../engine/audio';
 import { Motion, idleMotion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
@@ -27,7 +28,8 @@ const tricks = (): Prompt[] => [['up', L('Ręce w górę: salto!', 'Arms up: bac
 export class YetiRun implements Game {
   readonly id = 'yeti';
   private route = ROUTES.forest;
-  get record() { return this.route === ROUTES.forest ? 'yeti' : this.route.id; }
+  level: Level = 'normal';
+  get record() { return recordAt(this.route === ROUTES.forest ? 'yeti' : this.route.id, this.free ? 'normal' : this.level); }
   pick(id: keyof typeof ROUTES) { this.route = ROUTES[id]; }
   sim = new Sim(1);
   outcome: Outcome | null = null;
@@ -60,7 +62,7 @@ export class YetiRun implements Game {
 
   begin(quick: boolean) {
     const seed = this.seed ?? 1 + Math.floor(Math.random() * 40); // courses the bot is tested on
-    this.sim = new Sim(seed, this.route); this.tape = new Tape(seed, this.route); this.view.panel = false;
+    this.sim = new Sim(seed, this.route, this.level); this.tape = new Tape(seed, this.route, null, this.level); this.view.panel = false;
     this.view.reset(this.sim); this.view.shot = 'intro';
     this.outcome = null; this.overT = 0; this.wasClose = false; this.count = -1;
     this.clock = quick ? INTRO * 0.5 : 0; this.view.intro = 0;
@@ -70,7 +72,7 @@ export class YetiRun implements Game {
     if (this.skip && !this.free) { // no intro, and only once: playing again is a normal run
       const { chases } = this.route.shape;
       const start = { d: this.skip === 'finale' ? this.route.length - 75 : chases[0].from - 30, cheese: 7, gap: this.skip === 'paw' ? 9 : undefined };
-      this.tape = new Tape(seed, this.route, start); this.sim.skipTo(start.d, start.cheese, start.gap); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
+      this.tape = new Tape(seed, this.route, start, this.level); this.sim.skipTo(start.d, start.cheese, start.gap); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
     }
     this.hud();
   }
@@ -175,6 +177,7 @@ export class YetiRun implements Game {
     switch (e.type) {
       case 'near': return say(L('O włos! +50', 'Close shave! +50'));
       case 'trick': return say(`${trickName(e.name)} +${e.points}`, 'gold');
+      case 'pop': return e.timed > 0.85 ? say(L('Idealne wybicie!', 'Perfect pop!'), 'gold') : e.timed > 0.5 ? say(L('Dobre wybicie', 'Good pop')) : e.timed ? say(e.early ? L('Za wcześnie', 'Too early') : L('Za późno', 'Too late')) : say(L('Bez wybicia: niski lot', 'No jump: low flight'));
       case 'rail': return say(L('Ślizg!', 'Grind!'), 'gold');
       case 'railed': return e.points ? say(L('Rura', 'Rail') + ` +${e.points}`, 'gold') : null;
       case 'throw': return say(L('Smacznego, Yeti!', 'Dinner is served, Yeti!'), 'gold');

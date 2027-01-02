@@ -1,3 +1,4 @@
+import { Level, recordAt } from '../level';
 import { L } from '../../ui/i18n';
 import type { Audio } from '../../engine/audio';
 import type { Motion } from '../../engine/motion';
@@ -12,6 +13,8 @@ const saved = () => L({ catch: 'Złapana!', parry: 'Obroniona!', tips: 'Końcami
 
 export class LastChanceKeeper implements Game {
   readonly id = 'keeper';
+  level: Level = 'normal';
+  get record() { return recordAt('keeper', this.level); }
   sim = new KeeperSim(1);
   outcome: Outcome | null = null;
   private view: KeeperView;
@@ -27,7 +30,7 @@ export class LastChanceKeeper implements Game {
   resized() { this.view.resized(); }
 
   begin(quick: boolean) {
-    this.sim = new KeeperSim(this.seed ?? Math.floor(Math.random() * 1e6), quick);
+    this.sim = new KeeperSim(this.seed ?? Math.floor(Math.random() * 1e6), quick, this.level);
     this.outcome = null; this.said = -1; big(''); this.hud();
   }
 

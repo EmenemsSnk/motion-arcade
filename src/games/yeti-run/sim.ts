@@ -1,4 +1,5 @@
 import type { Motion } from '../../engine/motion';
+import type { Level } from '../level';
 import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kicker, kickerSize, mulberry, netted } from './course';
 
 /** half = 180 (lands riding backwards), spin = 360. */
@@ -8,6 +9,8 @@ export type SimEvent =
   | { type: 'crash'; by: Hit }
   | { type: 'trick'; name: Trick; points: number }
   | { type: 'rail' }
+  /** How well the jump off a kicker was timed: 0 = ridden straight over, 1 = right at the edge. */
+  | { type: 'pop'; timed: number; early: boolean }
   /** The board caught on a log or the head on a branch: a moment later it is a crash, unless the move still comes. */
   | { type: 'trip' }
   | { type: 'railed'; points: number }
@@ -46,6 +49,10 @@ export interface Chase {
 
 export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'hops' | 'turn' | 'turns' | 'turnDir' | 'armsUp' | 'armsWide' | 'oneArmUp'>;
 
+/** Added to, or multiplied with, what the route says. */
+const LEVEL: Record<Level, { yeti: number; mercy: number; warn: number; rest: number; swipe: number; gap: number }> = {
+  easy: { yeti: -0.5, mercy: 0.1, warn: 1.25, rest: 1.5, swipe: 0.5, gap: 8 }, normal: { yeti: 0, mercy: 0, warn: 1, rest: 1, swipe: 1, gap: 0 }, hard: { yeti: 0.25, mercy: -0.06, warn: 0.85, rest: 0.7, swipe: 1.5, gap: -5 },
+};
 const GRAVITY = 13;
 const JUMP = 6.4;
 /** What a deep crouch takes off the steering: fast, but only good for a straight line. */
@@ -119,10 +126,17 @@ export class Sim {
   private late: { o: Item; t: number } | null = null;
   /** The kicker being ridden up, the rail just left on purpose, and the crevasse fallen into. */
   private onRamp: Item | null = null; private offRail: Item | null = null; private hopped: Item | null = null; private hole: Item | null = null;
+  private told = true;
+  private tell(early: boolean) { if (this.told) return; this.told = true; this.events.push({ type: 'pop', timed: this.timed, early }); }
   /** What the rider is stuck on right now. */
   get stuck() { return this.late?.o.kind ?? null; }
 
-  constructor(seed = 7, readonly route = ROUTES.forest) { this.items = buildCourse(seed, route); this.gap = route.shape.gap; this.rnd = mulberry(seed * 31 + 5); }
+  /** What the level changes: the Yeti and how much is forgiven, never the course. */
+  private readonly rules;
+  constructor(seed = 7, readonly route = ROUTES.forest, readonly level: Level = 'normal') {
+    this.items = buildCourse(seed, route); const r = route.shape, k = LEVEL[level];
+    this.rules = { yeti: r.yeti + k.yeti, mercy: r.mercy + k.mercy, warn: r.warn * k.warn, rest: r.rest * k.rest, swipe: r.swipe * k.swipe }; this.gap = r.gap + k.gap;
+     this.rnd = mulberry(seed * 31 + 5); }
 
   get progress() { return Math.min(1, this.d / this.route.length); }
   private burn = 0;
@@ -142,8 +156,9 @@ export class Sim {
     this.hopSeen = c.hops;
     this.jumpSeen = c.jumps;
     this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt; this.askedAgo = wantsJump ? 0 : this.askedAgo + dt; this.lipAgo += dt;
+    if (this.lipAgo >= LIP_LATE) this.tell(false); // nobody jumped
     if (wantsJump && this.air && this.lipAgo < LIP_LATE) { // the camera is late, so a jump just behind the edge still lifts
-      const good = 1 - Math.max(0, this.lipAgo - 0.1) * 3; if (good > this.timed) { this.vh += this.lipUp * (good - this.timed); this.timed = good; } this.jumpAgo = 9;
+      const good = 1 - Math.max(0, this.lipAgo - 0.1) * 3; if (good > this.timed) { this.vh += this.lipUp * (good - this.timed); this.timed = good; } this.jumpAgo = 9; this.tell(false);
     }
     if (this.turnSeen < 0) this.turnSeen = c.turns;
     this.turnAgo = c.turns !== this.turnSeen ? 0 : this.turnAgo + dt;
@@ -214,8 +229,7 @@ export class Sim {
   }
 
   private yetiRuns(dt: number, base: number) {
-    const { shape } = this.route;
-    let ys = base + shape.yeti;
+    let ys = base + this.rules.yeti;
     if (this.gap > 45) ys += (this.gap - 45) * 0.12;
     if (this.yetiEatT > 0) ys = 7;
     if (this.t < 2) ys = this.speed;
@@ -237,7 +251,7 @@ export class Sim {
     return Math.min(o ? o.d - this.d : 1e9, this.route.cliffIn(this.d), this.route.length - this.d);
   }
   /** Room for one whole blow, and a moment to look at the slope again. */
-  private get room() { return this.clear > this.speed * (this.route.shape.warn + STRIKE + 1.3); }
+  private get room() { return this.clear > this.speed * (this.rules.warn + STRIKE + 1.3); }
 
   private chaseStarts() {
     const z = this.route.shape.chases[this.zone], inside = !!z && this.d >= z.from;
@@ -246,7 +260,7 @@ export class Sim {
       if (inside && !this.volley && !this.lob) { this.volley = z.attacks; this.lobCd = 0; this.zone++; }
       return false;
     }
-    if (this.lob || this.pawCd || this.d < LESSON_END || this.safeT || this.crashT || this.fallT || this.rail || this.yetiEatT || this.clear < this.speed * (ENTER + this.route.shape.warn + STRIKE + 1.3)) return false;
+    if (this.lob || this.pawCd || this.d < LESSON_END || this.safeT || this.crashT || this.fallT || this.rail || this.yetiEatT || this.clear < this.speed * (ENTER + this.rules.warn + STRIKE + 1.3)) return false;
     if (inside) this.zone++;
     this.volley = 0;
     this.chase = { phase: 'enter', t: 0, time: ENTER, side: 0, stand: this.x > 0 ? -1 : 1, left: inside ? z.attacks : 1, dodged: 0, hit: 0, safe: false, lead: this.gap, x0: 0 };
@@ -268,7 +282,7 @@ export class Sim {
     if (k.side === 0 ? striking && c.crouch >= 0.3 : (striking && c.lean * -k.side > 0.3) || (k.phase === 'warn' || k.phase === 'strike') && (this.x - k.x0) * -k.side > 2.5) k.safe = true;
     if (k.phase === 'strike') {
       // The camera is late, so the move may be too.
-      if (k.t >= this.route.shape.mercy) this.blow(k);
+      if (k.t >= this.rules.mercy) this.blow(k);
       if (k.t >= k.time) next('rest', REST);
     } else if (k.t < k.time) return;
     else if (k.phase === 'warn') { next('strike', STRIKE); this.judged = false; }
@@ -279,7 +293,7 @@ export class Sim {
       const wide = this.x < -2.5 ? -1 : this.x > 2.5 ? 1 : this.rnd() < 0.5 ? -1 : 1;
       k.side = k.dodged + k.hit > 0 && k.side !== 0 && (this.zone === 1 || this.rnd() < 0.7) ? 0 : wide;
       if (k.side) k.stand = k.side;
-      next('warn', this.route.shape.warn); this.events.push({ type: 'warn', side: k.side });
+      next('warn', this.rules.warn); this.events.push({ type: 'warn', side: k.side });
     } else {
       const clean = k.hit === 0 && k.dodged > 1;
       if (clean) { this.score += CLEAN; k.lead += DODGE_LEAD; }
@@ -288,11 +302,11 @@ export class Sim {
   }
   /** From further off he throws snow. Where it will land is marked from the moment it leaves his hand, and the slope is clear there. */
   private snowballs(dt: number) {
-    const b = this.lob, { warn } = this.route.shape;
+    const b = this.lob, { warn } = this.rules;
     if (b) {
       b.t += dt;
       const there = this.d >= b.d; if (!there && b.t < b.time + 0.8) return;
-      this.lob = null; this.lobCd = this.volley ? 0.45 : this.route.shape.rest;
+      this.lob = null; this.lobCd = this.volley ? 0.45 : this.rules.rest;
       if (there && Math.abs(this.x - b.x) < SPLAT && this.h < 1.2 && !this.rail && this.safeT === 0) { this.pelted = true; this.crash('snowball'); return; }
       const points = there && this.crashT === 0 ? LOB_POINTS : 0; this.score += points; if (points) { this.gap += LOB_LEAD; this.dodges++; }
       this.events.push({ type: 'splash', points }); return;
@@ -314,7 +328,7 @@ export class Sim {
       this.events.push({ type: 'dodge', side: k.side, points });
     } else {
       const had = k.lead;
-      k.hit++; this.swipes++; k.lead = Math.max(0, k.lead - this.route.shape.swipe); this.stunT = 0.8; this.speed = Math.max(10, this.speed - 4); this.boostT = 0; this.combo = 0;
+      k.hit++; this.swipes++; k.lead = Math.max(0, k.lead - this.rules.swipe); this.stunT = 0.8; this.speed = Math.max(10, this.speed - 4); this.boostT = 0; this.combo = 0;
       if (!this.air) this.vx = -k.side * 3;
       this.events.push({ type: 'swiped', side: k.side, lost: Math.round(had - k.lead) });
       if (k.lead <= 1.5) { this.gap = 1.5; this.end('caught'); } // he was that close, and that was the last of it
@@ -450,7 +464,7 @@ export class Sim {
       if (dd < 0) continue;
       if (o.kind === 'crack') { // open for a few metres, so coming down in the middle of it is no good either
         if (dd > CRACK) o.passed = true;
-        else if (!this.air && this.safeT === 0) { o.passed = true; this.late = { o, t: this.route.shape.mercy }; this.events.push({ type: 'trip' }); }
+        else if (!this.air && this.safeT === 0) { o.passed = true; this.late = { o, t: this.rules.mercy }; this.events.push({ type: 'trip' }); }
         continue;
       }
       o.passed = true;
@@ -459,7 +473,7 @@ export class Sim {
           // Jumped a little early is nearly as good, and even far too early is no worse than riding straight over.
           const { free } = this.route.shape, early = this.askedAgo; this.timed = early > 1 ? 0 : Math.max(0.2, Math.min(1, 1 - (early - 0.12) * 1.6));
           if (this.air) this.h = Math.max(0, this.h - kicker(0, kickerSize(o)));
-          this.launch(kick(o.v, !!free, this.timed)); this.lipAgo = 0; this.lipUp = kick(o.v, !!free, 1) - kick(o.v, !!free, 0); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
+          this.launch(kick(o.v, !!free, this.timed)); this.lipAgo = 0; this.lipUp = kick(o.v, !!free, 1) - kick(o.v, !!free, 0); this.jumpAgo = 9; this.events.push({ type: 'ramp' }); this.told = false; if (early <= 1) this.tell(this.timed < 0.8);
         }
         continue;
       }
@@ -472,7 +486,7 @@ export class Sim {
         : o.kind === 'sheep' ? dx < 1.15 && this.h < 1.1
         : o.kind === 'rock' ? dx < 1.35 && this.h < 1.1
         : dx < 1.05 && this.h < 3.5;
-      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) { this.late = { o, t: this.route.shape.mercy }; this.events.push({ type: 'trip' }); }
+      if (hit && this.safeT === 0 && (o.kind === 'log' ? !this.air : o.kind === 'arch' && !this.air)) { this.late = { o, t: this.rules.mercy }; this.events.push({ type: 'trip' }); }
       else if (hit && this.safeT === 0) this.crash(o.kind, o);
       else if (!hit && dx < 2 && (o.kind === 'tree' || o.kind === 'rock') && this.crashT === 0) {
         this.score += 50; this.events.push({ type: 'near' });

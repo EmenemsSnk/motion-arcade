@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MotionTracker } from '../src/engine/motion';
-import { Puppet, puppetLandmarks } from '../src/engine/keyboardPose';
+import { KeyBody, puppetLandmarks } from '../src/engine/keyboardPose';
 import { KeyGloves } from '../src/games/last-chance-keeper/keys';
 import { KeeperSim } from '../src/games/last-chance-keeper/sim';
 import { HILLS } from '../src/games/ski-jump/hill';
@@ -10,19 +10,17 @@ import { Sim } from '../src/games/yeti-run/sim';
 import { bot } from '../src/games/yeti-run/bot';
 
 type Key = 'left' | 'right' | 'up' | 'down' | 'space' | 'q' | 'e';
+const CODE: Record<Key, string> = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', space: 'Space', q: 'KeyQ', e: 'KeyE' };
 /** Somebody at the keyboard: keys make a skeleton 30 times a second, and the game sees only what the tracker makes of it. */
 class Player {
-  readonly tracker = new MotionTracker(); private held = new Set<Key>(); private b: Puppet = { lean: 0, crouch: 0, hop: 0, up: 0, wide: 0, one: 0, turn: 0, lunge: 0 }; private hopT = 9; private t = 0; private next = 0;
+  readonly tracker = new MotionTracker(); private body = new KeyBody(); private t = 0; private next = 0;
   constructor() { for (let i = 0; i < 120; i++) this.tick([]); }
-  press() { if (this.hopT > 0.5) this.hopT = 0; }
+  press() { this.body.jump(); }
   /** One sixtieth of a second. */
   tick(keys: Key[]) {
-    if (keys.includes('space') && !this.held.has('space')) this.hopT = 0;
-    this.held = new Set(keys); this.t += 1 / 60; if (this.t < this.next) return this.tracker.motion; this.next += 1 / 30;
-    const on = (k: Key) => +this.held.has(k), ease = (k: keyof Puppet, v: number) => { this.b[k] = (this.b[k] ?? 0) + (v - (this.b[k] ?? 0)) * 0.45; };
-    ease('lean', on('right') - on('left')); ease('crouch', on('down')); ease('up', on('up')); ease('wide', on('e')); ease('one', on('q'));
-    this.hopT += 1 / 30; this.b.hop = this.hopT < 0.45 ? Math.sin(this.hopT / 0.45 * Math.PI) : 0;
-    this.tracker.update(puppetLandmarks(this.b), 4 / 3, this.t); return this.tracker.motion;
+    for (const k of Object.keys(CODE) as Key[]) { const c = CODE[k], had = this.body.keys.has(c); if (keys.includes(k) && !had) this.body.down(c); else if (!keys.includes(k) && had) this.body.up(c); }
+    this.t += 1 / 60; if (this.t < this.next) return this.tracker.motion; this.next += 1 / 30;
+    this.tracker.update(puppetLandmarks(this.body.step()), 4 / 3, this.t); return this.tracker.motion;
   }
 }
 
@@ -44,6 +42,13 @@ describe('the games with a keyboard, from key to result', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
       const { s, soars } = contest(HILLS[name], seed), log = `${name} ${seed}: ${s.jumps.map((j) => j.length.toFixed(0) + (j.fell ? 'F' : '')).join(' ')} soars ${soars}`;
       expect(s.over, log).toBe(true); expect(s.jumps.every((j) => !j.fell), log).toBe(true); expect(soars, log).toBeGreaterThan(1); expect(Math.max(...s.jumps.map((j) => j.length)), log).toBeGreaterThan(far);
+    }
+  });
+  it('a push far too early is a fall on the in-run, also with the crouch key still held, and the fall stays on the snow', () => {
+    for (const hold of [true, false]) for (const when of [2, 1, 0.6]) {
+      const s = new JumpSim(3, HILLS.big), p = new Player(); let done = false, high = 0;
+      while (!s.last || s.phase === 'slide') { const keys: Key[] = s.phase === 'gate' || (s.phase === 'run' && (hold || !done)) ? ['down'] : []; if (s.phase === 'run' && s.toLip < when) { done = true; keys.push('space'); } s.step(1 / 60, p.tick(keys)); if (s.phase === 'slide' && s.s > 0) high = Math.max(high, s.y - s.hill.surface(s.s)); }
+      expect(s.last, `${hold} ${when}`).toMatchObject({ short: true, fell: true, points: 0 }); if (s.s > 0) expect(s.s).toBeLessThan(25); expect(high).toBeLessThan(4);
     }
   });
   it('in goal, where the arrows lead the gloves: a quick player wins, one who never moves is out at once', () => {

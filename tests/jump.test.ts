@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HILLS } from '../src/games/ski-jump/hill';
-import { Controls, JumpSim } from '../src/games/ski-jump/sim';
+import { Controls, JumpSim, RISE } from '../src/games/ski-jump/sim';
 
 const none: Controls = { lean: 0, crouch: 0, jumps: 0, armsWide: false, flaps: 0, bank: 0, lunge: 0 };
 interface Skill { when: number; soar: boolean; balance: boolean; telemark: boolean }
@@ -13,7 +13,7 @@ function contest(seed: number, k: Skill | null, hill = HILLS.big) {
       if (s.round !== round) { round = s.round; pushed = false; }
       if (s.phase === 'gate' || (s.phase === 'run' && s.toLip > k.when)) c.crouch = 1;
       if (s.phase === 'run' && s.toLip <= k.when && !pushed) { pushed = true; c.jumps = ++jumps; }
-      if (s.phase === 'fly') { if (k.soar && s.updraft > 0 && s.updraft < 0.7) c.jumps = ++jumps; if (k.balance) c.lean = Math.max(-1, Math.min(1, -s.tilt * 2.2)); if (k.telemark && s.toGround < 0.45 && s.t > 1) c.crouch = 1; }
+      if (s.phase === 'fly') { if (k.soar && s.updraft > 0 && s.updraft < RISE - 0.5) c.jumps = ++jumps; if (k.balance) c.lean = Math.max(-1, Math.min(1, -s.tilt * 2.2)); if (k.telemark && s.toGround < 0.45 && s.t > 1) c.crouch = 1; }
     } else if (s.phase === 'gate') c.crouch = 1;
     s.step(1 / 60, c);
   }
@@ -63,15 +63,15 @@ describe('Ski jumping', () => {
     for (const hill of Object.values(HILLS)) {
       const r = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 1].map((low) => one(hill, 0.03, { low }));
       r.slice(1).forEach((k, i) => { expect(k.lip).toBeGreaterThanOrEqual(r[i].lip); expect(k.last.length).toBeGreaterThanOrEqual(r[i].last.length - 0.5); });
-      expect(r[6].lip - r[0].lip).toBeGreaterThan(9.9); expect(r[6].last.length - r[0].last.length).toBeGreaterThan(30);
+      expect(r[6].lip - r[0].lip).toBeGreaterThan(24); expect(r[6].last.length - r[0].last.length).toBeGreaterThan(hill.k * 0.7);
     }
   });
   it('the nearer the push is to the edge the longer the jump, and far too early is a fall on the in-run', () => {
     for (const hill of Object.values(HILLS)) {
-      const early = [0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0].map((w) => one(hill, w).last), late = [-0.13, -0.25, -0.4, -0.55].map((w) => one(hill, w).last);
+      const early = [0.3, 0.2, 0.1, 0].map((w) => one(hill, w).last), late = [-0.13, -0.25, -0.4, -0.55].map((w) => one(hill, w).last);
       for (const l of [early, [...late].reverse()]) l.slice(1).forEach((k, i) => expect(k.length).toBeGreaterThan(l[i].length));
       expect([...early, ...late].some((k) => k.fell)).toBe(false);
-      for (const w of [0.9, 1.3, 2]) { const k = one(hill, w); expect(k.last).toMatchObject({ short: true, fell: true, points: 0 }); expect(k.got).toContain('early'); expect(k.s.jumps.length).toBe(1); }
+      for (const w of [0.45, 0.6, 0.9, 1.3, 2]) { const k = one(hill, w); expect(k.last).toMatchObject({ short: true, fell: true, points: 0 }); expect(k.got).toContain('early'); expect(k.s.jumps.length).toBe(1); }
     }
   });
   it('a jump is a better push than just standing up, also when the body rises first', () => {

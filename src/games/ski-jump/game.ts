@@ -6,7 +6,8 @@ import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import type { Game, Outcome } from '../game';
 import { HILLS, Hill } from './hill';
 import { speak } from '../../ui/speaker';
-import { JumpEvent, JumpSim, ROUNDS, RivalJump } from './sim';
+import { JumpEvent, JumpSim, RISE, ROUNDS, RivalJump } from './sim';
+import { Level, recordAt } from '../level';
 import { LOSS, Moment, Talk } from './talk';
 import { JumpView } from './view';
 
@@ -40,14 +41,17 @@ export class SkiJump implements Game {
   private eyes = false;
   setEyes(on: boolean) { this.eyes = on; this.views.forEach((v) => { v.eyes = on; }); }
   /** Named anew when the contest went from three jumps to two. */
-  get record() { return { big: 'jump2', mammoth: 'fly2', giant: 'giant2' }[this.hill.shape.id]; }
+  get record() { return recordAt({ big: 'jump2', mammoth: 'fly2', giant: 'giant2' }[this.hill.shape.id], this.level); }
+  level: Level = 'normal';
+  /** Whether the others' jumps are shown before the player's. They jump and score either way. */
+  rivals = true;
 
   get active() { return !this.sim.over; }
   resized() { this.view.resized(); }
 
   /** @param quick another go: whoever has just jumped needs no trial */
   begin(quick = false) {
-    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6), this.hill, -1, !quick);
+    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6), this.hill, -1, !quick, this.level);
     this.outcome = null; this.ticked = false; $('#notes').hidden = $('#why').hidden = true; big(''); this.talk = new Talk(this.sim.seed % 2); this.talkT = this.busy = 0; text('#talk', '');
     if (quick) { this.invite(); this.say('hello'); } else { this.guest = null; this.say('trial'); }
     this.hud();
@@ -55,6 +59,7 @@ export class SkiJump implements Game {
 
   /** The best of the others goes first: the player sees how it is done, or skips it. */
   private invite() {
+    if (!this.rivals) { this.guest = null; this.say('bar'); return; }
     this.who = this.sim.star; const g = this.guest = this.sim.rival(this.who); this.after2 = 0; this.wobbled = this.far = false;
     while (g.phase !== 'run' || g.toLip > 2.4) g.step(1 / 60); g.events.length = 0; // nobody has to watch the whole in-run
   }
@@ -100,7 +105,8 @@ export class SkiJump implements Game {
     for (let i = 0; i < steps; i++) sim.step(dt / steps, m);
     sim.events.splice(0).forEach((e) => this.event(e)); this.talkT = sim.over ? 0 : this.talkT;
     if (this.guest) return; // the next one is already on the bar
-    this.chatter(dt, sim); this.hud(dt); prompt(sim.over ? null : this.hint());
+    this.chatter(dt, sim); this.hud(dt); prompt(sim.over ? null : this.hint()); const up = $('#updraft'), rising = sim.phase === 'fly' && (sim.updraft > 0 || sim.carried > 0);
+    up.hidden = !rising; if (rising) { up.classList.toggle('on', sim.carried > 0); up.style.setProperty('--left', String(sim.carried || sim.updraft / RISE)); }
     if (sim.phase === 'run' && sim.toLip < 0.62 && !this.ticked) { this.ticked = true; audio.tick(true); }
     audio.ride(sim.phase === 'scores' || sim.over ? 0 : sim.speed || Math.hypot(sim.vs, sim.vy), sim.phase === 'run' || sim.phase === 'slide' ? 0.5 : 0, sim.phase === 'run' ? 0.6 : 0.1);
     this.view.render(sim, m, dt);
@@ -116,7 +122,7 @@ export class SkiJump implements Game {
     if (sim.phase === 'run') return sim.toLip < 0.62 ? ['jump', step(2, 'Wybicie', 'Take-off') + (t ? L(`teraz!${key('spacja')}`, `now!${key('space')}`) : L(`Wybij się!${key('spacja')}`, `Jump!${key('space')}`)), true] : ['crouch', step(1, 'Najazd', 'In-run') + L('Nisko! Czekaj na próg', 'Stay low! Wait for the edge')];
     if (sim.phase !== 'fly') return null;
     if (sim.toGround < 1.15 && sim.t > 1.2) return ['crouch', step(4, 'Lądowanie', 'Landing') + L(`Ugnij kolana!${key('strzałka w dół')}`, `Bend your knees!${key('down arrow')}`), true];
-    if (sim.updraft > 0) return ['jump', step(3, 'Lot', 'Flight') + L(`Noszenie! Podskocz!${key('spacja')}`, `Rising air! Jump!${key('space')}`), true];
+    if (sim.updraft > 0) return ['up', keys ? L('Łap noszenie! (spacja)', 'Catch the rising air! (space)') : L('Podskocz lub ręce w górę!', 'Jump or arms up!'), true];
     if (Math.abs(sim.tilt) > 0.22) return [sim.tilt > 0 ? 'left' : 'right', step(3, 'Lot', 'Flight') + (sim.tilt > 0 ? L(`Przechyl się w lewo${key('←')}`, `Lean left${key('←')}`) : L(`Przechyl się w prawo${key('→')}`, `Lean right${key('→')}`)), Math.abs(sim.tilt) > 0.5];
     return t ? ['stand', step(3, 'Lot', 'Flight') + L('stój prosto i czekaj', 'stand straight and wait')] : null;
   }
@@ -124,7 +130,7 @@ export class SkiJump implements Game {
   private event(e: JumpEvent) {
     const { sim, audio } = this;
     this.view.handle(e, sim);
-    if (e === 'gate') { $('#notes').hidden = $('#why').hidden = true; big(''); if (sim.trial) { this.busy = 0; this.say('bar'); return; } this.invite(); this.say('guest', sim.rivals[this.who].name); }
+    if (e === 'gate') { $('#notes').hidden = $('#why').hidden = true; big(''); if (sim.trial) { this.busy = 0; this.say('bar'); return; } this.invite(); if (this.guest) this.say('guest', sim.rivals[this.who].name); }
     else if (e === 'go') { audio.select(); $('#notes').hidden = true; this.ticked = false; }
     else if (e === 'takeoff') audio.jump();
     else if (e === 'push') {
@@ -133,7 +139,7 @@ export class SkiJump implements Game {
     else if (e === 'flap') audio.throwIt();
     else if (e === 'missed') pop(L('Bez wybicia!', 'You forgot to jump!'), 'bad'), this.say('missed');
     else if (e === 'updraft') audio.beep(880);
-    else if (e === 'soar') { audio.whoosh(); audio.trick(); pop(L('Niesie!', 'Lift!'), 'gold'); this.say('soar'); }
+    else if (e === 'soar') { audio.whoosh(); audio.trick(); pop(L('Niesie!', 'Lift!') + ` +${Math.max(1, Math.round(sim.gained))} m`, 'gold'); this.say('soar'); }
     else if (e === 'gust') { audio.near(); if (sim.round + sim.airT > 1.2) this.say('gust'); }
     else if (e === 'land') { this.landed(sim); const k = sim.last!.telemark; pop(k === 1 ? 'Telemark!' : k ? L('Prawie telemark', 'Nearly a telemark') : L('Lądowanie na dwie nogi', 'Two-footed landing'), k === 1 ? 'gold' : ''); }
     else if (e === 'fall') { this.landed(sim); pop(L('Gleba!', 'Wipeout!'), 'bad'); }

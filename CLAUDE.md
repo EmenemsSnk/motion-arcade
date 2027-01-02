@@ -38,6 +38,7 @@ Full game design and stages: see `PLAN.md`. Tick stages off there as they are fi
 - `npm run dev`, then `/dev/models.html` (all models; `?m=yeti&a=30`) and `/dev/view.html` (one frame; `?d=300`, `&until=air|trick|carve|crash|fall|enter|warn|strike|eat|close|over`, `&route=meadow`, `&idle`, `&shot=menu|intro`).
 - `/dev/jump.html` and `/dev/keeper.html`: one moment of a ski jump or of the match; the options are listed in each file.
 - `tests/keys.test.ts` plays every game from key presses through the real tracker to the result.
+- The clip is filmed only when the player presses `#makeClip` on the results.
 - Straight into a scene: `?test=chase`, `?test=finale`, `?test=clip` (ride, then the clip); add `&auto` to let the bot ride without a camera (a clip made this way is silent until the page has been clicked), `&route=meadow`.
 - In the app: `?debug` shows fps, tracking rate and motion values and exposes `window.arcade`; `?q=0.5` fixes the render scale (software GL); `?seed=7` fixes the course.
 

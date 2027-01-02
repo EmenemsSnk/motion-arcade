@@ -171,7 +171,7 @@ function results() {
     a.textContent = k; b.textContent = v; if (you) a.className = b.className = 'you'; return [a, b];
   }));
   showBest(); go('result'); hand.rest(1.6);
-  if (game === yeti) makeClip(innerWidth < innerHeight ? 'tall' : 'wide');
+  if (game === yeti) { if (test === 'clip') makeClip(upright()); else offerClip(); }
 }
 
 // --- The clip: made after the ride from its tape, kept only in this tab -----------
@@ -187,8 +187,15 @@ function dropClips() {
   const v = $<HTMLVideoElement>('#clip'); v.pause(); v.removeAttribute('src'); v.load(); yeti.tape.faces = []; $('#clipBox').hidden = true;
 }
 
+const upright = (): Shape => (innerWidth < innerHeight ? 'tall' : 'wide');
+/** Nothing is filmed until the player asks for it. */
+function offerClip() {
+  if (!clipType()) return;
+  $('#clipBox').hidden = $('#makeClip').hidden = false; $('#watch').hidden = $('#clipNote').hidden = $('#clipBox .bar').hidden = true;
+}
 function makeClip(shape: Shape) {
   if (!clipType() || reel) return;
+  $('#makeClip').hidden = true; $('#clipNote').hidden = false;
   showing = shape; $('#clipBox').hidden = false; $('#watch').hidden = true; $('#clipBox .bar').hidden = false; clipHelp('');
   text('#clipNote', L('Składam klip z najlepszych momentów…', 'Cutting a clip of the best bits…'));
   reel = yeti.film(shape, (clip) => {
@@ -312,6 +319,7 @@ on('#toRoutes', () => { showFace(); go('routes'); });
 on('#face', () => { if (face) { face = false; showFace(); } else go('consent'); });
 on('#faceYes', () => { face = true; showFace(); go('routes'); });
 on('#faceNo', () => { face = false; showFace(); go('routes'); });
+on('#makeClip', () => makeClip(upright()));
 on('#watch', () => { go('clip'); showClip(); });
 on('#clipSave', saveClip);
 on('#clipShare', () => void shareClip());

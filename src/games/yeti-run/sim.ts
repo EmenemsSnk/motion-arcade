@@ -15,12 +15,17 @@ export type SimEvent =
   /** The Yeti draws back to strike / the rider got away / the paw landed. */
   | { type: 'warn'; side: Side }
   | { type: 'swiped'; side: Side; lost: number }
-  | { type: 'dodge'; side: Side; points: number };
+  | { type: 'dodge'; side: Side; points: number }
+  /** A snowball is on its way / it landed beside the rider. One that hits is a crash. */
+  | { type: 'lob' }
+  | { type: 'splash'; points: number };
 
 /** What a rider can crash into. A drift is the deep snow beside the piste. */
-export type Hit = Item['kind'] | 'drift';
+export type Hit = Item['kind'] | 'drift' | 'snowball';
 /** Where a blow comes from: the left, the right, or over the top. */
 export type Side = -1 | 0 | 1;
+/** A snowball in the air: it comes down at `d`, `x` just when the rider gets there. `from` is where the rider was when it was thrown. */
+export interface Lob { d: number; x: number; from: number; t: number; time: number }
 /** The scene where the Yeti runs beside the rider and lashes out. */
 export interface Chase {
   phase: 'enter' | 'warn' | 'strike' | 'rest' | 'exit';
@@ -49,11 +54,15 @@ const PRIZE: Record<Trick, number> = { flip: 200, spin: 250, half: 120, grab: 10
 export const THROW_COST = 5;
 /** Nobody gets caught while still learning the moves. */
 const LESSON_END = 420;
+/** Closer than this he uses his paws, further away he throws snowballs. The distance on the screen is always the real one. */
+export const NEAR = 10;
+/** How wide a snowball lands, what a miss is worth, how long between two on open snow and how far a hit lets him come. */
+export const SPLAT = 1.5; const LOB_POINTS = 100, LOB_LEAD = 4, LAUGH = 6, PAW_REST = 3;
 /** A chase: how long he needs to come alongside, how close he runs, a blow, the breather after it and falling back. */
 const ENTER = 1.3, BESIDE = 2.6, STRIKE = 0.45, REST = 0.55, EXIT = 1.2;
 /** How long before a blow the right move starts to count. */
 const EARLY = 0.5;
-const DODGE = 150, DODGE_LEAD = 5, CLEAN = 200, SWIPE_COST = 7, MIN_LEAD = 6;
+const DODGE = 150, DODGE_LEAD = 5, CLEAN = 200;
 
 /** Rules of Yeti Run. No rendering here, so a bot can play it in tests. */
 export class Sim {
@@ -79,6 +88,8 @@ export class Sim {
   private railT = 0; private offT = 0; private tuckT = 0; private grabbed = false;
   private turnSeen = -1; private turnAgo = 9; private bigAir = false;
   chase: Chase | null = null;
+  /** The snowball in the air, and how many more he means to throw. */
+  lob: Lob | null = null; private volley = 0; private lobCd = 0; private pawCd = 0; private pelted = false; private fellAt = 0;
   /** Dodged and failed blows in the whole run. */
   dodges = 0; swipes = 0;
   /** Counts down while the rider staggers from a blow. */
@@ -107,7 +118,7 @@ export class Sim {
   step(dt: number, c: Controls) {
     if (this.over) return;
     this.t += dt;
-    for (const k of ['crashT', 'safeT', 'boostT', 'yetiEatT', 'throwCd', 'stunT'] as const) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['crashT', 'safeT', 'boostT', 'yetiEatT', 'throwCd', 'stunT', 'lobCd', 'pawCd'] as const) this[k] = Math.max(0, this[k] - dt);
     if (this.jumpSeen < 0) this.jumpSeen = c.jumps;
     if (this.hopSeen < 0) this.hopSeen = c.hops;
     // With a log right ahead any push upwards means a jump: no need to wait and see how high it gets.
@@ -142,7 +153,7 @@ export class Sim {
     // A crash slides on, so the trees can throw the rider back.
     this.vx += (this.lean * (12.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
     this.x += (this.vx - this.route.curvature(this.d) * this.speed * this.speed * 0.45) * dt;
-    if (this.chase) { // a cushion of snow at the edge, so a big dodge never ends in the trees
+    if (this.chase || this.lob) { // a cushion of snow at the edge, so a big dodge never ends in the trees
       const edge = HALF_WIDTH - 1;
       if (Math.abs(this.x) > edge) { this.x += (Math.sign(this.x) * edge - this.x) * Math.min(1, 8 * dt); if (this.vx * this.x > 0) this.vx = 0; }
     }
@@ -172,7 +183,7 @@ export class Sim {
     this.collide(dt);
 
     if (this.route.shape.free) { if (this.d >= this.route.length) this.end('finish'); return; }
-    if (this.chase || this.chaseStarts()) this.runChase(dt, c); else this.yetiRuns(dt, base);
+    if (this.chase || this.chaseStarts()) this.runChase(dt, c); else { this.yetiRuns(dt, base); this.snowballs(dt); }
 
     if (this.gap <= 1.5) { this.gap = 1.5; this.end('caught'); }
     else if (this.d >= this.route.length) { this.score += Math.round(this.gap) * 10; this.end('finish'); }
@@ -186,7 +197,10 @@ export class Sim {
     if (this.t < 2) ys = this.speed;
     // Out of breath when nearly there: it takes another mistake to be caught.
     if (this.gap < 9 && this.safeT === 0) ys -= 2.5;
-    this.gap += (this.speed - ys) * dt;
+    if (this.pelted && this.safeT > 0 && this.gap > LAUGH) ys -= 1; // laughs at his own throw
+    const was = this.gap; this.gap += (this.speed - ys) * dt;
+    // One fall with him well behind never ends the ride: he gets close, and the next mistake is the last.
+    if (this.safeT > 0 && this.fellAt > NEAR) this.gap = Math.max(this.gap, Math.min(was, 5));
     if (this.d < LESSON_END) this.gap = Math.max(this.gap, 8);
     const close = this.gap < 12;
     if (close && !this.wasClose) this.events.push({ type: 'yeti-close' });
@@ -202,17 +216,21 @@ export class Sim {
   private get room() { return this.clear > this.speed * (this.route.shape.warn + STRIKE + 1.3); }
 
   private chaseStarts() {
-    const z = this.route.shape.chases[this.zone];
-    if (!z || this.d < z.from) return false;
-    if (this.d > z.to) { this.zone++; return false; }
-    if (this.crashT || this.fallT || this.rail || this.yetiEatT || this.clear < this.speed * (ENTER + this.route.shape.warn + STRIKE + 1.3)) return false;
-    this.zone++;
-    this.chase = { phase: 'enter', t: 0, time: ENTER, side: 0, stand: this.x > 0 ? -1 : 1, left: z.attacks, dodged: 0, hit: 0, safe: false, lead: Math.max(MIN_LEAD, this.gap), x0: 0 };
+    const z = this.route.shape.chases[this.zone], inside = !!z && this.d >= z.from;
+    if (z && this.d > z.to) { this.zone++; return false; }
+    if (this.gap > NEAR) { // too far for his paws
+      if (inside && !this.volley && !this.lob) { this.volley = z.attacks; this.lobCd = 0; this.zone++; }
+      return false;
+    }
+    if (this.lob || this.pawCd || this.d < LESSON_END || this.safeT || this.crashT || this.fallT || this.rail || this.yetiEatT || this.clear < this.speed * (ENTER + this.route.shape.warn + STRIKE + 1.3)) return false;
+    if (inside) this.zone++;
+    this.volley = 0;
+    this.chase = { phase: 'enter', t: 0, time: ENTER, side: 0, stand: this.x > 0 ? -1 : 1, left: inside ? z.attacks : 1, dodged: 0, hit: 0, safe: false, lead: this.gap, x0: 0 };
     this.events.push({ type: 'chase', clean: false });
     return true;
   }
 
-  /** He runs beside the rider, not at his usual distance: `gap` is where he is now, `lead` what the rider keeps afterwards. */
+  /** He makes up the last few metres to strike: `gap` is where he is now, `lead` what the rider keeps when he drops back. */
   private runChase(dt: number, c: Controls) {
     const k = this.chase!;
     const next = (phase: Chase['phase'], time: number) => { k.phase = phase; k.time = time; k.t = 0; };
@@ -230,7 +248,7 @@ export class Sim {
       if (k.t >= k.time) next('rest', REST);
     } else if (k.t < k.time) return;
     else if (k.phase === 'warn') { next('strike', STRIKE); this.judged = false; }
-    else if (k.phase === 'exit') { this.gap = k.lead; this.chase = null; this.wasClose = this.gap < 16; }
+    else if (k.phase === 'exit') { this.gap = k.lead; this.chase = null; this.pawCd = PAW_REST; this.wasClose = this.gap < 16; }
     else if (k.left > 0 && this.room) {
       k.left--; k.safe = false; k.x0 = this.x;
       // Always leaves the wider side of the piste to escape to. The first chase teaches both: one from the side, then one over the top.
@@ -244,6 +262,23 @@ export class Sim {
       next('exit', EXIT); this.events.push({ type: 'chase-end', clean });
     }
   }
+  /** From further off he throws snow. Where it will land is marked from the moment it leaves his hand, and the slope is clear there. */
+  private snowballs(dt: number) {
+    const b = this.lob, { warn } = this.route.shape;
+    if (b) {
+      b.t += dt;
+      const there = this.d >= b.d; if (!there && b.t < b.time + 0.8) return;
+      this.lob = null; this.lobCd = this.volley ? 0.45 : this.route.shape.rest;
+      if (there && Math.abs(this.x - b.x) < SPLAT && this.h < 1.2 && !this.rail && this.safeT === 0) { this.pelted = true; this.crash('snowball'); return; }
+      const points = there && this.crashT === 0 ? LOB_POINTS : 0; this.score += points; if (points) { this.gap += LOB_LEAD; this.dodges++; }
+      this.events.push({ type: 'splash', points }); return;
+    }
+    if (this.gap <= NEAR || this.d < LESSON_END || this.lobCd || this.crashT || this.safeT || this.fallT || this.air || this.rail || this.yetiEatT || this.late) return;
+    const time = warn + 0.2, len = this.speed * time;
+    if (this.clear < len + this.speed * warn * 0.85) { if (this.volley && this.d > (this.route.shape.chases[this.zone - 1]?.to ?? 0)) this.volley = 0; return; }
+    this.volley = Math.max(0, this.volley - 1); this.pelted = false;
+    this.lob = { d: this.d + len, x: Math.max(1 - HALF_WIDTH, Math.min(HALF_WIDTH - 1, this.x)), from: this.d, t: 0, time }; this.events.push({ type: 'lob' });
+  }
   private judged = false;
   private blow(k: Chase) {
     if (this.judged) return;
@@ -252,17 +287,17 @@ export class Sim {
       k.dodged++; this.dodges++; k.lead += DODGE_LEAD; const points = DODGE * k.dodged; this.score += points;
       this.events.push({ type: 'dodge', side: k.side, points });
     } else {
-      // Costs lead, never the run.
       const had = k.lead;
-      k.hit++; this.swipes++; k.lead = Math.max(MIN_LEAD, k.lead - SWIPE_COST); this.stunT = 0.8; this.speed = Math.max(10, this.speed - 4); this.boostT = 0; this.combo = 0;
+      k.hit++; this.swipes++; k.lead = Math.max(0, k.lead - this.route.shape.swipe); this.stunT = 0.8; this.speed = Math.max(10, this.speed - 4); this.boostT = 0; this.combo = 0;
       if (!this.air) this.vx = -k.side * 3;
       this.events.push({ type: 'swiped', side: k.side, lost: Math.round(had - k.lead) });
+      if (k.lead <= 1.5) { this.gap = 1.5; this.end('caught'); } // he was that close, and that was the last of it
     }
   }
 
   /** Starts from further down the slope: for the test entries. */
-  skipTo(d: number, cheese = 0) {
-    this.d = d; this.t = 5; this.cheese = cheese; this.speed = this.route.shape.speed + this.route.shape.gain * this.progress;
+  skipTo(d: number, cheese = 0, gap = this.gap) {
+    this.gap = gap;     this.d = d; this.t = 5; this.cheese = cheese; this.speed = this.route.shape.speed + this.route.shape.gain * this.progress;
     for (const o of this.items) if (o.d < d) o.passed = true;
     while (this.route.shape.chases[this.zone] && this.route.shape.chases[this.zone].to < d) this.zone++;
   }
@@ -430,7 +465,9 @@ export class Sim {
 
   private crash(by: Hit, o?: Item) {
     if (o) o.hit = true;
+    if (by !== 'snowball') this.pelted = false;
     this.hole = by === 'crack' ? o! : null; this.crashes++;
+    if (this.safeT === 0) this.fellAt = this.gap;
     this.crashT = 0.9; this.safeT = 2.4; this.boostT = 0; this.trick = null;
     this.speed = Math.min(this.speed, 8);
     this.rail = null;

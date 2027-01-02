@@ -1,4 +1,4 @@
-"""The Yeti: skin, face, horns, napkin and hair. `photo` looks at the fine model, `again` starts from the last one, no word writes the files for the game."""
+"""The Yeti: skin, face, horns and hair. `photo` looks at the fine model, `again` starts from the last one, no word writes the files for the game."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import *
@@ -92,16 +92,7 @@ def build():
     put_('body', lambda P: smin(smin(mirror(body_field)(P), mirror(hand_field)(P), .03), mirror(foot_field)(P), .05), (-2.05, -.03, -.85), (2.05, 2.75, .85), .017)
     put_('head', lambda P: smax(head_field(P), 2.27 - P[..., 1] + (P[..., 2] + .3) * .25, .02), (-.5, 2.1, -.95), (.5, 3.25, .25), .0068); put_('claws', mirror(claws_field), (-2.05, -.05, -.75), (2.05, 1.5, .4), .011)
     put_('horns', horns_field, (-.75, 2.8, -.72), (.75, 3.6, -.1), .008); put_('teethup', lambda P: teeth_field(P, False), (-.2, 2.25, -.82), (.2, 2.5, -.5), .0045); put_('teethlow', lambda P: teeth_field(P, True), (-.2, 2.25, -.82), (.2, 2.5, -.5), .0045); put_('tongue', tongue_field, (-.12, 2.28, -.8), (.12, 2.4, -.4), .006)
-    o['bib'] = napkin(); paint(o); return o
-def napkin():
-    """A gingham napkin tied round his neck: a flat cloth let fall over the chest."""
-    nx, ny = 64, 74; u, v = np.meshgrid(np.linspace(-1, 1, nx), np.linspace(0, 1, ny)); w, h = .46, .9; f = sampled(lambda P: full(P) - .11, (-.95, .7, -1.25), (.95, 2.75, .1), .025)
-    half = w * (.52 + .48 * sstep(v, 0, .3)); P = np.stack([u * half, 2.2 - v * h, np.full(u.shape, -1.05)], -1).reshape(-1, 3).astype(np.float64)
-    for _ in range(400):                                                                                           # laid against him
-        d, g = f(P.astype(np.float32)); P[:, 2] += np.clip(d, -.02, .02) * .6
-    idx = np.arange(nx * ny).reshape(ny, nx); q = np.stack([idx[:-1, :-1], idx[:-1, 1:], idx[1:, 1:], idx[1:, :-1]], -1).reshape(-1, 4); o = obj('bib', P.astype(np.float32), q); flat = np.stack([u * w, -v * h, 0 * u], -1).reshape(-1, 3).astype(np.float32)
-    pin = lambda X: np.r_[np.ones(nx * 2), np.zeros(len(X) - nx * 2)]; drape(o, f, pin, lambda X: .03 + .03 * sstep(2.15 - X[:, 1], 0, .5), steps=130, bend=.8, gravity=1.2, gap=.01); a = o.data.attributes.new('rest', 'FLOAT_VECTOR', 'POINT'); a.data.foreach_set('vector', flat.ravel()); return o
-
+    paint(o); return o
 def paint(o):
     def hide(n):
         x, y, z = n.x.abs(), n.y - HEAD[1], n.z - HEAD[2]; big = n.noise(3.5, detail=6); red = n.line(y, -.24, .03) * n.line(x, 0, .22) * n.step(z, -.2, -.3); hole = (x * 5.6) ** 2 + ((y + .245).abs() * 17) ** 2 + ((z + .24).abs() * 5.4) ** 2; inside = n.step(hole, 1.1, .9)
@@ -110,9 +101,7 @@ def paint(o):
     horn = lambda n: (n.shade(n.mix(0x3a2f27, 0xa89578, n.step(n.y, 3.02, 3.32) * (n.noise(12) * .6 + .6)), n.noise(30, (1, .3, 1), 5) * .7 + .6), .42 + n.noise(30) * .2, n.noise(40, (1, .25, 1), 4) * .004)
     claw = lambda n: (n.shade(n.mix(0x231d1a, 0x4b4038, n.noise(25)), n.noise(50) * .4 + .8), .35, n.noise(60) * .001)
     def tooth(n): q = n.y - HEAD[1]; gum = n.step((q + .2425).abs(), .012, .03); return n.shade(n.mix(0xe2d5b4, 0x8a3f3c, gum), n.noise(40) * .4 + .8), .3, n.noise(90) * .0006
-    def check(n):
-        k = lambda v: n.step((v * 26.5).sin(), -.25, .25); weave = ((n.x * 1500).sin() * (n.y * 1500).sin()) * .0006; c = n.mix(0xe4dccb, 0xa3231f, (k(n.x) + k(n.y + .03)) * .5); spots = n.step(n.noise(5.5, detail=2), .64, .68); c = n.mix(c, 0x8a5a2a, spots * .45); return n.shade(c, n.noise(6) * .3 + .85), .88, weave - n.line(n.x.abs(), .475, .006) * .002
-    looks = {'body': hide, 'head': hide, 'claws': claw, 'horns': horn, 'teethup': tooth, 'teethlow': tooth, 'tongue': lambda n: (n.shade(n.mix(0xa04a4a, 0x7c3438, n.noise(20)), n.noise(60) * .4 + .8), .3, n.noise(120) * .002), 'bib': check}
+    looks = {'body': hide, 'head': hide, 'claws': claw, 'horns': horn, 'teethup': tooth, 'teethlow': tooth, 'tongue': lambda n: (n.shade(n.mix(0xa04a4a, 0x7c3438, n.noise(20)), n.noise(60) * .4 + .8), .3, n.noise(120) * .002)}
     for k, x in o.items():
         if 'rest' not in x.data.attributes: remember(x)
         dress(x, material(k, looks[k]))
@@ -138,8 +127,8 @@ def coat(skins, many=5600):
         m = o.data; m.calc_loop_triangles(); P = points(o); n = np.empty(len(P) * 3, np.float32); m.vertices.foreach_get('normal', n); n = n.reshape(-1, 3); n = np.stack([n[:, 0], n[:, 2], -n[:, 1]], 1); t = np.array([k.vertices[:] for k in m.loop_triangles]); V.append(P[t]); N.append(n[t])
     V, N = np.concatenate(V), np.concatenate(N); area = np.linalg.norm(np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0]), axis=1); pick = rnd.choice(len(V), 60000, p=area / area.sum()); b = rnd.dirichlet((1, 1, 1), 60000)[..., None]; P, n = (V[pick] * b).sum(1), (N[pick] * b).sum(1); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
     M = np.concatenate([np.abs(P[:, :1]), P[:, 1:]], 1); q = own(M); down_, off = -q[:, 1], np.hypot(q[:, 0], q[:, 2]); on_arm = (down_ > -.05) & (off < .42) & (M[:, 0] > .8); r = P - A(*HEAD); x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2]; head = (r[:, 1] > -.42) & (x < .5) & (P[:, 1] > 2.3) & ~((z > .2) & (y < .1))
-    face = head & (z < -.1) & (y < .3 - .2 * sstep(x, .22, .36)) & (y > -.4) & (x < .36); under = (M[:, 0] < .24 + .14 * sstep(2.1 - P[:, 1], 0, .5)) & (P[:, 1] > 1.35) & (P[:, 1] < 2.1) & (P[:, 2] < -.2); horn = np.linalg.norm(M - A(.27, 2.95, -.29), axis=1) < .1
-    ok = ~face & ~under & ~horn & ~(on_arm & (down_ > UPPER + FORE - .02)) & (P[:, 1] > .2)
+    face = head & (z < -.1) & (y < .3 - .2 * sstep(x, .22, .36)) & (y > -.4) & (x < .36); horn = np.linalg.norm(M - A(.27, 2.95, -.29), axis=1) < .1
+    ok = ~face & ~horn & ~(on_arm & (down_ > UPPER + FORE - .02)) & (P[:, 1] > .2)
     L = np.full(len(P), .34); L = np.where(on_arm, .33 + .08 * sstep(down_, .5, .8) - .25 * sstep(down_, UPPER + FORE - .36, UPPER + FORE - .05), L); L = np.where(P[:, 1] < 1, .27 - .13 * sstep(-P[:, 1], -.5, -.25), L); L = np.where((P[:, 1] > 2) & (M[:, 0] < .5) & (P[:, 2] < -.2) & ~on_arm, .17, L); L = np.where(head, .19 + .09 * sstep(z, -.1, .25), L); beard = (y < -.3) & (y > -.6) & (P[:, 2] < -.3) & (M[:, 0] < .42); L = np.where(beard, .15, L); L = np.where(head & (z < -.02), .12, L)
     want = np.where(head, 3, 1) * np.where(beard, 2, 1); order = rnd.permutation(np.flatnonzero(ok)); order = order[rnd.random(len(order)) < want[order] / 3]
     from scipy.spatial import cKDTree
@@ -160,14 +149,14 @@ def coat(skins, many=5600):
     w.by_point = True; return o, w
 
 # --- For the game --------------------------------------------------------------------------------
-TRIS = {'body': 5600, 'head': 5200, 'claws': 700, 'horns': 900, 'teethup': 560, 'teethlow': 560, 'tongue': 120, 'bib': 900}
-WORTH = {'body': .42, 'head': 1.35, 'claws': .6, 'horns': .9, 'bib': .75}
+TRIS = {'body': 5600, 'head': 5200, 'claws': 700, 'horns': 900, 'teethup': 560, 'teethlow': 560, 'tongue': 120}
+WORTH = {'body': .42, 'head': 1.35, 'claws': .6, 'horns': .9}
 def game(o):
     lows = {k: low(o[k], t) for k, t in TRIS.items()}; unwrap(list(lows.values()), weights={k + '_low': WORTH.get(k, 1) for k in TRIS})
-    bake([(o[k], lows[k]) for k in TRIS], 1536, DEST + '/yeti', .016, 20, alone=(('bib',), ('teethup', 'teethlow', 'tongue'))); bpy.ops.wm.save_as_mainfile(filepath=OUT + '/yeti-low.blend'); pack(lows)
+    bake([(o[k], lows[k]) for k in TRIS], 1536, DEST + '/yeti', .016, 20, alone=(('teethup', 'teethlow', 'tongue'),)); bpy.ops.wm.save_as_mainfile(filepath=OUT + '/yeti-low.blend'); pack(lows)
 def pack(lows):
     strands(DEST + '/yeti-fur.webp'); fur, hang = coat([lows['body'], lows['head']])
-    export(DEST + '/yeti.bin', {'body': (join('skin', lows['body'], lows['head'], lows['claws']), skin_weights), 'head': (join('heads', lows['horns'], lows['teethup']), None), 'jaw': (join('jaws', lows['teethlow'], lows['tongue']), None), 'bib': (lows['bib'], None), 'fur': (fur, hang)})
+    export(DEST + '/yeti.bin', {'body': (join('skin', lows['body'], lows['head'], lows['claws']), skin_weights), 'head': (join('heads', lows['horns'], lows['teethup']), None), 'jaw': (join('jaws', lows['teethlow'], lows['tongue']), None), 'fur': (fur, hang)})
 
 def ball_(s, n=24):
     t, f = np.meshgrid(np.linspace(0, math.pi, n), np.linspace(0, 2 * math.pi, n)); v = np.stack([np.sin(t) * np.cos(f), np.cos(t), np.sin(t) * np.sin(f)], -1).reshape(-1, 3) * EYE_R + A(s * EYE[0], EYE[1], EYE[2]) + A(*HEAD); i = np.arange(n * n).reshape(n, n); return v, np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4)

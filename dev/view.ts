@@ -17,6 +17,7 @@ stage.renderer.render = (...a) => { if (draw) real(...a); };
 const until: Record<string, () => boolean> = {
   enter: () => sim.chase?.phase === 'enter' && sim.chase.t > num('at', 1), warn: () => sim.chase?.phase === 'warn' && sim.chase.t > num('at', 0.9) && (!q.has('side') || sim.chase.side === num('side', 0)),
   strike: () => sim.chase?.phase === 'strike' && sim.chase.t > num('at', 0.15) && (!q.has('side') || sim.chase.side === num('side', 0)), stun: () => sim.stunT > 0 && sim.stunT < 0.6, exit: () => sim.chase?.phase === 'exit' && sim.chase.t > num('at', 0.4),
+  lob: () => !!sim.lob && sim.lob.t > num('at', 0.9), hitball: () => sim.crashes > 0 && sim.crashT < 0.5,
   fall: () => sim.fallT > 0 && sim.fallT < num('at', 0.9),
   rail: () => !!sim.rail, railnear: () => sim.items.some((o) => o.kind === 'rail' && o.d > sim.d && o.d < sim.d + 13), grab: () => sim.trick?.name === 'grab' && sim.trick.p > 0.4, half: () => sim.trick?.name === 'half' && sim.trick.p > num('p', 0.5),
   trip: () => !!sim.stuck, carve: () => Math.abs(sim.lean) > 0.75 && !sim.air && sim.crashT <= 0, air: () => sim.air && sim.h > 1.2, crash: () => sim.crashT > 0 && sim.crashT < 0.9 * (1 - num('p', 0.35)), trick: () => (sim.trick?.p ?? 0) > 0.35,
@@ -25,7 +26,7 @@ const until: Record<string, () => boolean> = {
 const stop = until[q.get('until') ?? ''] ?? (() => true);
 let put = false; let base: number | undefined;
 let side = 0, out = 0; // how far from the middle the rider gets, and for how many frames near the edge
-let extra = num('after', 0);
+let extra = num('after', 0); if (q.has('from')) { sim.skipTo(num('from', 600), num('cheese', 0), num('lead', 30)); v.reset(sim); }
 for (let i = 0; i < 20000; i++) {
   if (sim.d >= num('d', 0) && stop()) { if (sim.over) v.shot = 'end'; if ((extra -= 1 / 60) < 0) break; }
   const c = q.has('idle') || put ? { ...none, jumps: st.jumps, lean: num('swerve', 0) } : q.has('swerve') && sim.d > num('d', 0) - 5 ? { ...none, lean: num('swerve', -1) } 

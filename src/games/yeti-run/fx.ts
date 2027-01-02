@@ -223,6 +223,17 @@ export function pawShadow() {
   return m;
 }
 
+/** Where a snowball is going to land: a dark round shadow in a ring. */
+export function ballMark() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 4, 64, 64, 44);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.7, '#ffffffc0'); g.addColorStop(1, '#ffffff00'); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  x.strokeStyle = '#fff'; x.lineWidth = 11; x.beginPath(); x.arc(64, 64, 56, 0, 7); x.stroke();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    map: new THREE.CanvasTexture(c), color: 0xa3101f, transparent: true, opacity: 0, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -30, polygonOffsetUnits: -60,
+  }));
+  m.renderOrder = 4; m.visible = false; m.frustumCulled = false; return m;
+}
+
 /** Across the track: thrown-up edge, steep wall in the shade, pressed floor, sunny wall, edge. Alpha says how much of the snow it covers. */
 function groove() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 1; const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 128, 0);

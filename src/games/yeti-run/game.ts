@@ -7,7 +7,7 @@ import type { Game, Outcome } from '../game';
 import { bot } from './bot';
 import { RAIL, ROUTES } from './course';
 import { Reel, Shape } from './reel';
-import { Sim, SimEvent, THROW_COST, Trick } from './sim';
+import { SPLAT, Sim, SimEvent, THROW_COST, Trick } from './sim';
 import { Tape, advance } from './tape';
 import { CHEER, ENDING, YetiView } from './view';
 
@@ -15,10 +15,10 @@ const INTRO = 4.8;
 /** What is said in the last scene, and when. */
 const lines = () => L({
   finish: [[0.1, 'META! Uciekłeś!'], [2.6, '„Uff… poddaję się. Wygrywasz.”'], [4.7, '„Chciałem tylko… dać żurawinę do sera.”'], [6.5, '„Smacznego. Należy się.”']],
-  caught: [[0.1, ''], [0.3, '„MAM CIĘ!”'], [2.1, '„Tyle biegłem… a sam jeść nie lubię.”'], [4.4, '„Pół dla Ciebie. Zakładaj śliniak.”'], [6.2, '„Smacznego!”']],
+  caught: [[0.1, ''], [0.8, '„MAM CIĘ!”'], [3.3, '„Tyle biegłem… a sam jeść nie lubię.”'], [5.4, '„Masz, pół dla Ciebie.”'], [7.1, '„Smacznego!”']],
 } as const, {
   finish: [[0.1, 'FINISH! You got away!'], [2.6, '“Phew… I give up. You win.”'], [4.7, '“I only wanted… to bring you cranberry jam.”'], [6.5, '“Enjoy. You earned it.”']],
-  caught: [[0.1, ''], [0.3, '“GOTCHA!”'], [2.1, '“All that running… and I hate eating alone.”'], [4.4, '“Half is yours. Bib on.”'], [6.2, '“Bon appetit!”']],
+  caught: [[0.1, ''], [0.8, '“GOTCHA!”'], [3.3, '“All that running… and I hate eating alone.”'], [5.4, '“Here, half is yours.”'], [7.1, '“Bon appetit!”']],
 } as const);
 const trickName = (t: Trick) => L({ flip: 'Salto', spin: 'Obrót 360', half: 'Obrót 180', grab: 'Grab' }, { flip: 'Backflip', spin: '360 spin', half: '180 spin', grab: 'Grab' })[t];
 
@@ -55,7 +55,7 @@ export class YetiRun implements Game {
   }
 
   /** Test entry: starts right before a scene. `auto` lets the bot steer. */
-  skip: 'chase' | 'finale' | null = null; auto = false;
+  skip: 'chase' | 'paw' | 'finale' | null = null; auto = false;
   private botState = { jumps: 0 };
 
   begin(quick: boolean) {
@@ -69,8 +69,8 @@ export class YetiRun implements Game {
     $('#hud').classList.toggle('free', this.free);
     if (this.skip && !this.free) { // no intro, and only once: playing again is a normal run
       const { chases } = this.route.shape;
-      const start = { d: this.skip === 'chase' ? chases[0].from - 30 : this.route.length - 75, cheese: 7 };
-      this.tape = new Tape(seed, this.route, start); this.sim.skipTo(start.d, start.cheese); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
+      const start = { d: this.skip === 'finale' ? this.route.length - 75 : chases[0].from - 30, cheese: 7, gap: this.skip === 'paw' ? 9 : undefined };
+      this.tape = new Tape(seed, this.route, start); this.sim.skipTo(start.d, start.cheese, start.gap); this.clock = INTRO; this.view.shot = 'ride'; this.skip = null;
     }
     this.hud();
   }
@@ -126,7 +126,8 @@ export class YetiRun implements Game {
 
   /** The one move that matters during a blow. */
   private attack(): Prompt {
-    const k = this.sim.chase;
+    const { chase: k, lob: b, x } = this.sim;
+    if (b) { const off = x - b.x, to = Math.abs(off) > 0.4 ? off : -b.x; return Math.abs(off) > SPLAT + 0.4 ? null : to > 0 ? ['right', L('Śnieżka! Uciekaj w prawo', 'Snowball! Dodge right'), true] : ['left', L('Śnieżka! Uciekaj w lewo', 'Snowball! Dodge left'), true]; }
     if (!k) return null;
     if (k.phase !== 'warn' && k.phase !== 'strike') return k.phase === 'enter' ? ['lean', L('Yeti! Patrz na jego łapę', 'Yeti! Watch his paw')] : null;
     const now = k.phase === 'strike' || k.time - k.t < 0.75;
@@ -156,7 +157,7 @@ export class YetiRun implements Game {
     if (this.free) { this.outcome ??= { title: L('Czysta jazda!', 'What a ride!'), text: L('Nikt nie gonił, nikt nie złapał. Yeti ogląda z tarasu i zazdrości.', 'Nobody chasing, nobody caught. The Yeti watches from the terrace, jealous.'), total: sim.total, rows: [[L('Triki', 'Tricks'), num(sim.tricks)], [L('Najlepszy skok', 'Best air'), num(sim.bestAir) + L(' pkt', ' pts')], [L('Rury', 'Rails'), num(sim.rails)], [L('Oscypki', 'Cheeses'), num(sim.cheese)]] }; return; }
     this.outcome ??= {
       title: won ? L('Meta, i to z deserem!', 'Finished, with dessert!') : L('Yeti był szybszy', 'The Yeti was faster'),
-      text: won ? L(`${num(sim.gap)} m przewagi na mecie. Cała ta pogoń poszła o słoik żurawiny.`, `You won by ${num(sim.gap)} m. All that chasing over a jar of cranberry jam.`) : L(`Do mety zostało ${num(sim.route.length - sim.d)} m. Chciał się tylko podzielić, a Ty masz teraz własny śliniak.`, `${num(sim.route.length - sim.d)} m short of the finish. He only wanted to share, and now you have your own bib.`),
+      text: won ? L(`${num(sim.gap)} m przewagi na mecie. Cała ta pogoń poszła o słoik żurawiny.`, `You won by ${num(sim.gap)} m. All that chasing over a jar of cranberry jam.`) : L(`Do mety zostało ${num(sim.route.length - sim.d)} m. Chciał się tylko podzielić, wystarczyło poczekać.`, `${num(sim.route.length - sim.d)} m short of the finish. He only wanted to share. You could have waited.`),
       total: sim.total,
       rows: [[L('Dystans', 'Distance'), num(sim.d) + ' m'], [L('Oscypki', 'Cheeses'), num(sim.cheese)], [L('Triki', 'Tricks'), num(sim.tricks)], [L('Upadki', 'Falls'), num(sim.crashes + sim.falls)]],
     };
@@ -179,10 +180,11 @@ export class YetiRun implements Game {
       case 'throw': return say(L('Smacznego, Yeti!', 'Dinner is served, Yeti!'), 'gold');
       case 'yeti-close': return this.sim.cheese < THROW_COST ? say(L('Yeti tuż za Tobą!', 'Yeti right behind you!'), 'bad') : null;
       case 'chase-end': return e.clean ? say(L('Bez draśnięcia! +200', 'Not a scratch! +200'), 'gold') : null;
+      case 'splash': return e.points ? say(L('Pudło!', 'Missed!') + ` +${e.points}`, 'gold') : null;
       case 'dodge': return say(L('Unik!', 'Dodged!') + ` +${e.points}`, 'gold');
       case 'swiped': return say(e.lost ? L(`Aua! Yeti bliżej o ${e.lost} m`, `Ouch! Yeti is ${e.lost} m closer`) : L('Aua!', 'Ouch!'), 'bad');
       case 'fall': return say(L('Poza trasą!', 'Off the map!'), 'bad');
-      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : e.by === 'crack' ? L('Hop do szczeliny!', 'Down the crevasse!') : e.by === 'rail' ? L('Rura z boku? Auć!', 'Rail from the side? Ouch!') : e.by === 'drift' ? L('Zaspa!', 'Snowdrift!') : L('Bęc!', 'Splat!'), 'bad');
+      case 'crash': return say(e.by === 'sheep' ? L('Beee!', 'Baaa!') : e.by === 'crack' ? L('Hop do szczeliny!', 'Down the crevasse!') : e.by === 'rail' ? L('Rura z boku? Auć!', 'Rail from the side? Ouch!') : e.by === 'snowball' ? L('Oberwałeś śnieżką!', 'Snowballed!') : e.by === 'drift' ? L('Zaspa!', 'Snowdrift!') : L('Bęc!', 'Splat!'), 'bad');
       default: return null;
     }
   }
@@ -200,6 +202,8 @@ export class YetiRun implements Game {
       case 'yeti-close': case 'chase': audio.roar(); break;
       case 'chase-end': if (e.clean) audio.trick(); break;
       case 'warn': audio.growl(e.side === 0); break;
+      case 'lob': audio.growl(true); break;
+      case 'splash': audio.whoosh(); audio.land(); if (e.points) audio.near(); break;
       case 'dodge': audio.whoosh(); audio.near(); break;
       case 'swiped': audio.whoosh(); audio.slap(); break;
       case 'fall': audio.whistle(); break;
@@ -236,7 +240,7 @@ export class YetiRun implements Game {
   private hud() {
     const { sim } = this;
     text('#score', num(sim.total)); text('#cheese', String(sim.cheese));
-    text('#gap', sim.fallT > 0 ? L('Yeti się śmieje', 'Yeti is laughing') : sim.yetiEatT > 0 ? L('Yeti je', 'Yeti is eating') : sim.chase ? `${L('Przewaga', 'Lead')} ${Math.round(sim.chase.lead)} m` : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = (sim.chase?.lead ?? sim.gap) < 12 ? 'near' : '';
+    text('#gap', sim.fallT > 0 ? L('Yeti się śmieje', 'Yeti is laughing') : sim.yetiEatT > 0 ? L('Yeti je', 'Yeti is eating') : `Yeti ${Math.round(sim.gap)} m`); $('#gap').className = sim.gap < 12 ? 'near' : '';
     const k = sim.chase, aim = k && (k.phase === 'warn' || k.phase === 'strike');
     $('#hud').classList.toggle('chase', !!k);
     // In a chase the picture itself is the warning: only the side the blow comes from lights up.

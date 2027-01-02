@@ -44,6 +44,10 @@ interface Shape {
   cliffs: Cliff[];
   /** Where the chase scenes are, and seconds from the first sign of an attack to the attack. At least 1: the camera is late. */
   chases: ChaseZone[]; warn: number;
+  /** Metres a blow of the paw costs. */
+  swipe: number;
+  /** Seconds between two snowballs on open snow. */
+  rest: number;
   /** Speed at the top and what is added by the bottom, how much faster the Yeti is, his distance at the start. */
   speed: number; gain: number; yeti: number; gap: number;
   /** Seconds a jump or a duck may come after the obstacle: the camera is late. */
@@ -88,26 +92,26 @@ export const ROUTES = {
   forest: new Route({
     id: 'forest', length: 1900, pitch: 0.24, bend: 1, speed: 18.5, gain: 3.5, yeti: 0.9, gap: 30, mercy: 0.2, space: 32, tighten: 14, trees: 52,
     cliffs: [{ from: 540, to: 650, side: -1 }, { from: 830, to: 930, side: 1 }, { from: 1120, to: 1240, side: -1 }, { from: 1470, to: 1590, side: 1 }],
-    chases: [{ from: 664, to: 818, attacks: 2 }, { from: 1252, to: 1410, attacks: 2 }, { from: 1604, to: 1780, attacks: 3 }], warn: 1.25,
+    chases: [{ from: 664, to: 818, attacks: 2 }, { from: 1252, to: 1410, attacks: 2 }, { from: 1604, to: 1780, attacks: 3 }], warn: 1.25, swipe: 4, rest: 11,
     mix: [['trees', 0.42], ['log', 0.13], ['arch', 0.13], ['ramp', 0.1], ['rail', 0.12], ['sheep', 0.1]],
   }),
   /** The nursery slope: slower, open, no cliffs, no sheep, one thing at a time. */
   meadow: new Route({
     id: 'meadow', length: 1300, pitch: 0.18, bend: 0.6, speed: 14.5, gain: 1.5, yeti: 0.4, gap: 36, mercy: 0.3, space: 50, tighten: 6, trees: 20,
-    cliffs: [], chases: [{ from: 480, to: 612, attacks: 2 }, { from: 780, to: 912, attacks: 2 }, { from: 1080, to: 1215, attacks: 2 }], warn: 1.75,
+    cliffs: [], chases: [{ from: 480, to: 612, attacks: 2 }, { from: 780, to: 912, attacks: 2 }, { from: 1080, to: 1215, attacks: 2 }], warn: 1.75, swipe: 2, rest: 20,
     mix: [['trees', 0.34], ['log', 0.2], ['arch', 0.14], ['ramp', 0.18], ['rail', 0.14]],
   }),
   /** Up on the glacier after sunset: ice towers, crevasses, caves and bigger kickers. */
   glacier: new Route({
     id: 'glacier', ice: true, length: 2050, pitch: 0.25, bend: 1.15, speed: 18.5, gain: 4, yeti: 0.9, gap: 30, mercy: 0.2, space: 34, tighten: 13, trees: 15,
     cliffs: [{ from: 610, to: 715, side: 1 }, { from: 1356, to: 1446, side: -1 }, { from: 1690, to: 1800, side: 1 }], caves: [{ from: 452, to: 592 }, { from: 1010, to: 1180 }],
-    chases: [{ from: 740, to: 894, attacks: 2 }, { from: 1196, to: 1346, attacks: 2 }, { from: 1510, to: 1676, attacks: 3 }], warn: 1.25,
+    chases: [{ from: 740, to: 894, attacks: 2 }, { from: 1196, to: 1346, attacks: 2 }, { from: 1510, to: 1676, attacks: 3 }], warn: 1.25, swipe: 4, rest: 11,
     mix: [['trees', 0.42], ['crack', 0.2], ['arch', 0.12], ['ramp', 0.16], ['rail', 0.1]],
   }),
   /** Free ride: a snow park. */
   park: new Route({
     id: 'park', free: true, length: 2000, pitch: 0.21, bend: 1.25, speed: 16.5, gain: 2, yeti: 0, gap: 99, mercy: 0.3, space: 0, tighten: 0, trees: 34,
-    cliffs: [], chases: [], warn: 9, mix: [],
+    cliffs: [], chases: [], warn: 9, swipe: 0, rest: 99, mix: [],
   }),
 };
 

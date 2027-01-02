@@ -5,10 +5,10 @@ import type { Stage } from '../../engine/stage';
 import { AURORA, MORNING, Weather, backdrop, lights } from '../../engine/outdoors';
 import { iceMaterial, makeCrack, makeIceArch, makeSerac } from '../../engine/ice';
 import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, Route, kickerSize } from './course';
-import { Debris, Scarf, Snowfall, Spray, Streaks, Track, pawShadow } from './fx';
+import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, pawShadow } from './fx';
 import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep } from './models';
 import { barkMaterial, makeTree } from '../../engine/nature';
-import type { Hit, Sim, SimEvent } from './sim';
+import { Hit, Lob, SPLAT, Sim, SimEvent } from './sim';
 import { Yeti, YetiMode } from './yeti';
 import { World, place as placeOn, slope as slopeOn } from './world';
 
@@ -29,7 +29,7 @@ export const CHEER = 3.2;
 /** How far short of the rider the beaten Yeti gives up, in metres. */
 const SHORT = 4.6;
 /** When things happen in the last scene, in seconds. Its captions follow the same clock. */
-export const ENDING = { finish: { arrive: 2.6, pant: 2.6, share: 4.7, eat: 6.5, end: 8.2 }, caught: { lift: 0.7, hug: 2.1, down: 4.2, share: 4.7, eat: 6.2, end: 7.8 } };
+export const ENDING = { finish: { arrive: 2.6, pant: 2.6, share: 4.7, eat: 6.5, end: 8.2 }, /* `hit`: the blow lands, then the rider lies in the snow until he is picked up. */ caught: { hit: 0.7, lift: 2.3, hug: 3.4, down: 5.2, share: 5.7, eat: 7.1, end: 8.7 } };
 /** How hard the rider brakes after the line. */
 const BRAKE = 12;
 
@@ -85,6 +85,9 @@ export class YetiView {
   private scarf = new Scarf();
   /** The fall being played: what was hit, and the snowball some of them end in. */
   private fell: Hit = 'log'; private whirl = 0;
+  /** The snowball he throws, its mark on the snow, where it left his hand and what it is aimed at. */
+  private flying = new THREE.Mesh(new THREE.IcosahedronGeometry(0.72, 3), new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95, flatShading: true }));
+  private mark = ballMark(); private hand = new THREE.Vector3(); private lob: Lob | null = null;
   private ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95, flatShading: true }));
   /** What the Yeti thinks of it all, for a while. */
   private mood: YetiMode = 'run'; private moodT = 0;
@@ -140,6 +143,7 @@ export class YetiView {
 
   reset(sim: Sim) {
     this.dress(sim.route.shape.ice ? AURORA : MORNING); this.debris.clear();
+    this.lob = null; this.scene.add(this.flying, this.mark);
     this.scene.remove(this.world); this.route = sim.route; this.world = this.worldOf(sim.route); this.scene.add(this.world);
     for (const p of this.props) this.scene.remove(p.obj);
     this.props = sim.items.filter((i) => i.kind !== 'cheese').map((item) => {
@@ -154,7 +158,7 @@ export class YetiView {
     });
     for (const c of this.thrown) this.scene.remove(c.m);
     this.thrown = []; this.track.clear(); this.path = [];
-    this.lift = this.shake = this.roarT = this.coast = this.endT = this.panelT = 0; this.coastV = 0; this.panel = this.cut = false; this.rider.bib.visible = this.rider.food.visible = this.yeti.jam = false;
+    this.lift = this.shake = this.roarT = this.coast = this.endT = this.panelT = 0; this.coastV = 0; this.panel = this.cut = false; this.rider.food.visible = this.yeti.jam = false;
     this.camX = 0; this.snap = true; this.chaseK = 0; this.yeti.blow.wind = this.moodT = 0; this.paw.visible = this.ball.visible = false; this.rider.reset(); this.scarf.clear();
   }
 
@@ -163,6 +167,8 @@ export class YetiView {
   handle(e: SimEvent, sim: Sim) {
     const p = this.rider.position;
     if (e.type === 'dodge') this.feel('miss', 0.75);
+    else if (e.type === 'lob') { this.lob = sim.lob; this.hand.set(NaN, 0, 0); }
+    else if (e.type === 'splash') { this.feel('miss', 0.9); if (this.lob) this.splash(this.lob, sim); }
     else if (e.type === 'chase-end' && e.clean) this.feel('tumble', 1.6);
     else if (e.type === 'swiped') this.feel('laugh', 0.8);
     else if (e.type === 'crash') { this.feel('laugh', 1.5); this.fell = e.by; this.whirl = 0; }
@@ -301,9 +307,9 @@ export class YetiView {
 
   private moveYeti(sim: Sim, d: number, dt: number) {
     const y = this.yeti;
-    this.roarT = Math.max(0, this.roarT - dt); this.moodT = Math.max(0, this.moodT - dt); this.paw.visible = false; y.rotation.x = 0;
+    this.roarT = Math.max(0, this.roarT - dt); this.moodT = Math.max(0, this.moodT - dt); this.paw.visible = this.flying.visible = this.mark.visible = y.aim = false; y.rotation.x = 0;
     if (this.shot === 'menu' || this.shot === 'intro') {
-      // Waiting by the hut door, bib on, fork ready.
+      // Waiting by the hut door.
       const k = this.shot === 'intro' ? smoothstep(this.intro, 0.62, 1) : 0;
       this.place(lerp(-7, -26, k), lerp(-7.6, 0, k), 0, y.position); y.rotation.y = lerp(-0.35, 0, k);
       y.animate(this.t, this.shot === 'intro' ? (k > 0.3 ? 'run' : this.intro > 0.12 ? 'roar' : 'stand') : 'stand');
@@ -318,7 +324,8 @@ export class YetiView {
     for (let k = this.path.length; k <= i; k++) this.path.push(clamp(sim.x, -HALF_WIDTH, HALF_WIDTH));
     const x = this.path[clamp(Math.floor(sim.yetiD / 2), 0, i)] ?? 0;
     if (sim.chase) { this.runBeside(sim, dt); return; }
-    this.swat = Math.max(0, this.swat - dt); y.blow.arm = this.swatArm; y.blow.wind = Math.min(1, this.swat / 0.22); y.blow.hit = 1 - Math.min(1, this.swat / 0.45);
+    this.aiming(sim);
+    this.swat = Math.max(0, this.swat - dt); if (!sim.lob) y.blow.arm = this.swatArm; y.blow.wind = Math.min(1, this.swat / 0.22); y.blow.hit = 1 - Math.min(1, this.swat / 0.45);
     const beside = (1 - smoothstep(sim.gap, 3, 9)) * (sim.x > 0 ? -2.2 : 2.2);
     const at = this.place(sim.yetiD, this.bulldoze(sim.yetiD, x + beside), this.leapOver(sim, sim.yetiD)), k = this.snap ? 1 : 0.2;
     y.position.set(lerp(y.position.x, at.x, k), at.y, at.z); y.rotation.y = 0;
@@ -342,7 +349,7 @@ export class YetiView {
         s.rotation.x = over * Math.PI * 0.55; s.position.y = lerp(0.9, 0.35, over) + Math.sin(Math.min(1, p / 0.22) * Math.PI) * 0.7;
         r.rotation.y += smoothstep(p, 0.12, 0.9) * Math.PI * 4; break;
       }
-      case 'drift': case 'rock': { // rolls up into a snowball with a rider in it
+      case 'drift': case 'rock': case 'snowball': { // rolls up into a snowball with a rider in it
         const size = smoothstep(p, 0.05, 0.55) * (1 - smoothstep(p, 0.86, 0.92));
         s.rotation.x = -p * Math.PI * 6; s.position.y = 0.9 + size * 0.15;
         this.ball.visible = size > 0.08; this.ball.position.copy(r.position); this.ball.position.y += 0.75 + size * 0.2; this.ball.rotation.x = s.rotation.x; this.ball.scale.setScalar(0.35 + size * 0.6);
@@ -400,6 +407,21 @@ export class YetiView {
     this.stepped = y.steps;
   }
   private stepped = 0;
+  /** He throws: a moment to draw back, then the ball goes over the rider's head and comes down on its mark. */
+  private aiming(sim: Sim) {
+    const b = sim.lob, y = this.yeti; if (!b) { this.lob = null; return; }
+    this.lob = b; const go = 0.28, p = b.t / b.time, f = clamp((p - go) / (1 - go), 0, 1);
+    y.aim = p < go; y.blow.arm = 0; y.blow.wind = p < go ? smoothstep(p, 0, go * 0.8) : Math.max(0, 1 - (p - go) * 4); y.blow.hit = smoothstep(p, go * 0.85, go + 0.14);
+    this.place(b.d, b.x, 0.07, this.mark.position); this.mark.rotation.set(this.slope(b.d, b.x), 0, 0); this.mark.scale.setScalar(SPLAT * 2.5 * lerp(2.1, 1, smoothstep(p, 0.1, 0.8)));
+    (this.mark.material as THREE.MeshBasicMaterial).opacity = lerp(0.85, 0.95, p) * (0.9 + 0.1 * Math.sin(this.t * 18)); this.mark.visible = p < 1;
+    if (p < go) return;
+    if (isNaN(this.hand.x)) this.hand.copy(y.position).add(new THREE.Vector3(1, 3.6, 0)).sub(this.rider.position); // from where he was, seen from the rider
+    const to = this.place(b.d, b.x, 0.4), from = this.hand.clone().add(this.rider.position), s = this.flying;
+    s.position.lerpVectors(from, to, f); s.position.y = lerp(from.y, to.y, f) + Math.sin(f * Math.PI) * 7.5; s.rotation.set(-this.t * 6, this.t * 2, 0); s.visible = p < 1;
+  }
+  private splash(b: Lob, sim: Sim) {
+    const at = this.place(b.d, b.x); this.debris.burst(at, new THREE.Vector3(0, 3, -6), 12, 'stone', 0.35); this.spray.emit(at, new THREE.Vector3(0, 4.5, -sim.speed * 0.5), 5, 110); this.spray.cloud(at, sim.speed * 0.5, 0.8); this.shake = Math.max(this.shake, 0.22); this.lob = null;
+  }
   private swat = 0; private swatArm: -1 | 0 | 1 = 0; private yetiWas = 0;
   /** Goes up whenever he breaks something, for the sound. */
   smashes = 0;
@@ -457,11 +479,11 @@ export class YetiView {
 
   /** Where the two of them meet at the end. */
   private get meet() { return this.sideEnd * 2.15; }
-  private sideEnd: 1 | -1 = 1; private cut = false;
+  private sideEnd: 1 | -1 = 1; private cut = false; private struck = false;
   /** He runs up behind, and it turns out he only wanted company for dinner. */
   private yetiEnds(sim: Sim, d: number, dt: number) {
     const y = this.yeti, t = this.endT; y.look = 0; y.blow.wind = 0;
-    if (t < 0.05) this.sideEnd = sim.x > 0 ? -1 : 1;
+    if (t < 0.05) this.struck = false, this.sideEnd = sim.x > 0 ? -1 : 1;
     if (sim.over === 'finish') {
       const E = ENDING.finish, stop = sim.d + sim.speed ** 2 / (2 * BRAKE) - SHORT, p = clamp(t / E.arrive, 0, 1), from = sim.d - Math.min(sim.gap, 34);
       this.place(lerp(from, stop, 1 - (1 - p) ** 1.7), sim.x + this.meet * 1.1 * smoothstep(p, 0.2, 0.9), 0, y.position);
@@ -473,9 +495,12 @@ export class YetiView {
       return;
     }
     const E = ENDING.caught, from = sim.d - sim.gap, apart = smoothstep(t, E.down, E.down + 0.5);
-    this.place(lerp(from, d - 1.05, smoothstep(t, 0, 0.5)) + apart * 0.9, sim.x + this.meet * 0.9 * apart, 0, y.position);
+    // He runs up, strikes, has his laugh over the rider in the snow, and only then bends down to pick him up.
+    const near = lerp(2.5, 1.05, smoothstep(t, E.lift - 0.5, E.lift));
+    this.place(lerp(Math.max(from, d - 9), d - near, smoothstep(t, 0, E.hit - 0.1)) + apart * 0.9, sim.x + this.meet * (0.25 * (1 - smoothstep(t, E.lift - 0.5, E.lift)) + 0.9 * apart), 0, y.position);
     y.rotation.y = this.sideEnd * 0.6 * apart; y.look = this.sideEnd * 0.4 * apart;
-    y.animate(this.t, t < 0.45 ? 'run' : t < E.hug ? 'grab' : t < E.down ? 'hug' : t < E.eat ? 'share' : 'eat');
+    y.blow.arm = -this.sideEnd as 1 | -1; y.blow.wind = t < E.hit + 0.25 ? smoothstep(t, 0.05, E.hit - 0.25) : 1 - smoothstep(t, E.hit + 0.25, E.hit + 0.5); y.blow.hit = smoothstep(t, E.hit - 0.14, E.hit + 0.12);
+    y.animate(this.t, t < E.hit - 0.1 ? 'run' : t < E.hit + 0.3 ? 'stand' : t < E.lift - 0.45 ? 'laugh' : t < E.hug ? 'grab' : t < E.down ? 'hug' : t < E.eat ? 'share' : 'eat');
     if (t > E.hug && t < E.down) y.rotation.z = Math.sin(this.t * 5) * 0.09; else y.rotation.z = 0;
   }
   private riderEnds(sim: Sim, d: number, dt: number) {
@@ -487,10 +512,13 @@ export class YetiView {
       if (this.coastV > 1 && dt) this.spray.emit(this.place(d + 0.4, sim.x, 0.05), new THREE.Vector3(0, 2.6, -this.coastV * 0.5), 3, 9);
       if (t > 0.3 && t < (sim.route.shape.free ? 99 : ENDING.finish.share)) { arms = arm(0.5, 0.85, 0.15, 1); const hop = Math.abs(Math.sin(t * 6)) * smoothstep(t, 1.2, 1.6); r.position.y += hop * 0.22; crouch = 0.25 * (1 - hop); }
     } else {
+      // Knocked off his feet: over once, and face down in the snow.
+      const H = ENDING.caught.hit, p = clamp((t - H) / 0.7, 0, 1), up = smoothstep(t, ENDING.caught.lift, ENDING.caught.lift + 0.4), flat = smoothstep(p, 0, 0.45) * (1 - up);
+      if (t > H && !this.struck) { this.struck = true; this.shake = 0.6; this.spray.emit(r.position, new THREE.Vector3(this.sideEnd * 3, 3.5, -5), 5, 130); }
+      if (t > H && up < 1) { const s = r.spin; s.rotation.x = -flat * Math.PI * 0.52; s.rotation.y = this.sideEnd * smoothstep(p, 0, 0.9) * Math.PI * 2; s.position.y = lerp(0.9, 0.3, flat) + Math.sin(p * Math.PI) * 0.9; if (p < 1) r.flail = 0.9; if (p > 0.85 && p < 1) this.spray.emit(r.position, new THREE.Vector3(0, 2.5, -2), 3, 20); }
       const lift = smoothstep(t, ENDING.caught.lift, ENDING.caught.lift + 0.4) * (1 - smoothstep(t, ENDING.caught.down, ENDING.caught.down + 0.45)), hug = t > ENDING.caught.hug && t < ENDING.caught.down;
       r.position.x += this.sideEnd * -0.3 * lift; r.position.y += lift * (0.6 + (hug ? Math.sin(this.t * 5) * 0.06 : 0)); r.spin.rotation.z = lift * Math.sin(this.t * (hug ? 5 : 19)) * (hug ? 0.12 : 0.1);
       if (lift > 0.3) { if (hug) { arms = arm(0.95, 0.1, 0.9, 0.45); r.spin.scale.set(0.84, 1.05, 0.9); } else r.flail = 0.9; crouch = hug ? 0.05 : 0.45; }
-      r.bib.visible = t > ENDING.caught.share;
     }
     const dines = !sim.route.shape.free; r.food.visible = dines && t > E.eat - 0.35;
     if (eat && dines) { const bite = Math.sin(this.t * 9); arms = [arms[0], { upper: { x: 0.5, y: -0.87 }, lower: { x: -0.55 - bite * 0.05, y: 0.83 } }]; }
@@ -571,7 +599,7 @@ export class YetiView {
       at.lerpVectors(a2, at, k); at.x += swing * 7; fov = lerp(f2, fov, k);
     } else if (this.shot === 'end') {
       const won = sim.over === 'finish';
-      if (this.endT < (won ? 0.45 : 0.3)) { chase(); ease = 1 - Math.exp(-7 * dt); }
+      if (this.endT < (won ? 0.45 : 0.1)) { chase(); ease = 1 - Math.exp(-7 * dt); }
       else { // a cut, not a flight around them: from in front, with him charging up behind
         if (!this.cut) { this.cut = this.snap = true; }
         const stop = won ? sim.d + sim.speed ** 2 / (2 * BRAKE) : sim.d + 1.8, near = smoothstep(this.endT, won ? 1.6 : 0.4, won ? 4.6 : 2.4), R = lerp(8.2, 6.1, near) + tall * 2.9;

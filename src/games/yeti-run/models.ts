@@ -225,8 +225,8 @@ export class Rider extends THREE.Group {
   private edge = 0; private dip = 0; private dipV = 0; private sway = 0; private swayV = 0; private lastLean = 0; private airK = 0;
   /** Arms a fall throws about, over whatever the player does: -1 none, else 0..1 flailing. */
   flail = 0;
-  /** Only for the last scene: a bib of one's own and half a cheese in the right hand. */
-  bib!: THREE.Mesh; food!: THREE.Mesh;
+  /** Only for the last scene: half a cheese in the right hand. */
+  food!: THREE.Mesh;
   private boardYaw = 0; private hipYaw = 0;
   /** Skis: how far each foot is moved forward. */
   protected step = 0;
@@ -304,9 +304,7 @@ export class Rider extends THREE.Group {
   }
   private finish() {
     this.torso.add(this.armL, this.armR);
-    this.bib = softMesh(Array.from({ length: 12 }, (_, i) => { const x = i % 3 - 1, y = Math.floor(i / 3); return soft(at(rbox(0.1, 0.1, 0.02, 0.008), x * 0.098, 0.46 - y * 0.098, (this.skis ? -0.185 : -0.222) + Math.abs(x) * 0.02, 0.04), (i % 3 + y) % 2 ? 0xe6e0d4 : 0xa82a26); })); this.bib.visible = false;
     this.food = new THREE.Mesh(cheeseGeometry().scale(0.5, 0.5, 0.5), softMat); this.food.visible = false; this.armR.hand.add(this.food);
-    this.torso.add(this.bib);
     this.body.add(this.torso); this.rig.add(this.body, this.board); this.rig.position.y = -0.9;
     this.spin.add(this.rig); this.spin.position.y = 0.9;
     this.add(this.spin);

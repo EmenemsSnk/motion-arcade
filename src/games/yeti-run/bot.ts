@@ -10,6 +10,7 @@ export function bot(s: Sim, state: { jumps: number; armed?: unknown }, opts = { 
   let goal = 0;
   const ahead = s.items.filter((o) => !o.passed && o.d > s.d && o.d < s.d + 34);
   const hard = ahead.filter((o) => o.kind === 'tree' || o.kind === 'rock' || o.kind === 'sheep');
+  if (s.lob) hard.unshift({ kind: 'rock', d: s.lob.d, x: s.lob.x, h: 0, v: 0, seed: 0 });
   const near = hard.filter((o) => o.d < (hard[0]?.d ?? 0) + 6);
   let best = 1e9;
   for (let x = -10; x <= 10; x += 0.5) {

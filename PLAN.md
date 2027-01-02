@@ -29,9 +29,9 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Zasady:** upadek nie kończy gry, tylko przybliża Yeti. Punkty za dystans, oscypki, triki, przejazd o włos i przewagę na mecie. Na początku trasy gracz uczy się po jednym ruchu i nie może przegrać.
 
-**Pościg:** kilka razy na trasie Yeti dogania gracza i biegnie obok niego, duży w głównym obrazie. Próbuje go złapać z lewej, z prawej albo górą, a zapowiada to cień łapy, strzałka i ryk, co najmniej sekundę wcześniej (na Oślej łączce dłużej). Unik to przechył w drugą stronę albo przysiad: daje punkty i przewagę. Złapanie zabiera przewagę, ale nie kończy gry.
+**Pościg:** liczy się prawdziwa odległość, ta z ekranu. Z daleka Yeti rzuca śnieżkami: czerwony znak na śniegu pokazuje, gdzie spadnie kula, i jest ponad sekunda na ucieczkę (na Oślej łączce dłużej). Trafienie przewraca i kosztuje dystans, pudło daje punkty. Dopiero z bliska podbiega i bije łapą z lewej, z prawej albo górą, co zapowiada cień łapy i ryk. Uchyl się od łapy albo przysiądź. Cios z samego bliska kończy zjazd. Oscypek rzucony w tym czasie kończy pościg.
 
-**Widok:** zza pleców, postać kopiuje ręce gracza. Poza pościgiem Yeti widać w lusterku. Yeti ma śliniak i widelec, a gracz skradziony oscypek w plecaku. Wstrząsy kamery można wyłączyć.
+**Widok:** zza pleców, postać kopiuje ręce gracza. Poza pościgiem Yeti widać w lusterku. Gracz ma skradziony oscypek w plecaku. Wstrząsy kamery można wyłączyć.
 
 **Klip:** po przejeździe gra składa film z najlepszych momentów, poziomy albo pionowy. Można go obejrzeć, pobrać, udostępnić i usunąć. Obraz z kamery w rogu tylko za osobną zgodą. Nic nie jest wysyłane.
 

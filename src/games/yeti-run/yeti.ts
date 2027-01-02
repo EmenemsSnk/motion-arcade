@@ -1,7 +1,7 @@
 /** The Yeti: a heavy runner with a face that shows what he thinks. */
 import * as THREE from 'three';
 import { mulberry } from './course';
-import { at, ball, cheeseGeometry, pill, rbox, soft, softMat, softMesh } from './models';
+import { at, ball, cheeseGeometry, rbox, soft, softMat, softMesh } from './models';
 import file from '../../assets/yeti/yeti.bin?url';
 import color from '../../assets/yeti/yeti-color.webp';
 import normal from '../../assets/yeti/yeti-normal.webp';
@@ -68,10 +68,10 @@ export class Yeti extends THREE.Group {
   private brows: THREE.Group[] = []; private lids: THREE.Mesh[] = []; private eyes: THREE.Mesh[] = [];
   private arms: { up: THREE.Group; low: THREE.Group }[] = [];
   private legs: { up: THREE.Group; low: THREE.Group; foot: THREE.Group }[] = [];
-  /** Cranberry sauce instead of the fork. */
+  /** A jar of cranberry sauce in his right hand, a snowball in it while he takes aim. */
   jam = false; private jar: THREE.Mesh;
-  private food = new THREE.Mesh(cheeseGeometry(), softMat); private fork: THREE.Mesh;
-  private bib = new THREE.Group(); private was = new THREE.Vector3(); private drag = new THREE.Vector3(); private dragV = new THREE.Vector3();
+  private food = new THREE.Mesh(cheeseGeometry(), softMat); private snow = softMesh([soft(new THREE.IcosahedronGeometry(0.42, 2), 0xf2f6fc)]); aim = false;
+  private was = new THREE.Vector3(); private drag = new THREE.Vector3(); private dragV = new THREE.Vector3();
   private p: Pose | null = null;
   private last = 0; private gait = 0;
 
@@ -80,7 +80,7 @@ export class Yeti extends THREE.Group {
     const w = skin ??= new Wardrobe(file, color, normal, orm, 1.5), hang = (name: string, on: THREE.Object3D, y: number, z = 0) => { const m = w.piece(name); m.position.set(0, -y, -z); on.add(m); };
     const joint = (on: THREE.Object3D, x: number, y: number, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); on.add(g); return g; };
     this.torso.position.y = CHEST; this.add(this.torso); this.head.position.set(0, NECK[0], NECK[1]); this.torso.add(this.head); this.jaw.position.set(0, JAW[0], JAW[1]); this.head.add(this.jaw);
-    this.bib.position.set(0, 0.56, -0.72); this.torso.add(this.bib); hang('bib', this.bib, CHEST + 0.56, -0.72); hang('head', this.head, CHEST + NECK[0], NECK[1]); hang('jaw', this.jaw, CHEST + NECK[0] + JAW[0], NECK[1] + JAW[1]);
+    hang('head', this.head, CHEST + NECK[0], NECK[1]); hang('jaw', this.jaw, CHEST + NECK[0] + JAW[0], NECK[1] + JAW[1]);
     for (const s of [-1, 1]) {
       const up = joint(this.torso, s * SHOULDER[0], SHOULDER[1], -0.05), low = joint(up, 0, -UPPER); up.rotation.z = s * OPEN; this.arms.push({ up, low });
       const leg = joint(this, s * HIP[0], HIP[1]), shin = joint(leg, 0, -THIGH); this.legs.push({ up: leg, low: shin, foot: joint(shin, 0, -SHIN) });
@@ -91,11 +91,10 @@ export class Yeti extends THREE.Group {
     const [al, ar] = this.arms, [ll, lr] = this.legs, joints = [this.torso, al.up, al.low, ar.up, ar.low, ll.up, ll.low, ll.foot, lr.up, lr.low, lr.foot, this.head, this.jaw, ...this.brows, ...this.lips];
     this.updateMatrixWorld(true); const rest = joints.map((j) => j.matrixWorld.clone()); this.add(w.cloth('body', joints, rest), w.cloth('fur', joints, rest, furMat()));
 
-    this.fork = softMesh([soft(at(pill(0.045, 1.25), 0, 0, -0.45, Math.PI / 2), 0x8b8f94), soft(at(pill(0.045, 0.3), 0, 0, -1.08, 0, 0, Math.PI / 2), 0x8b8f94), ...[-0.15, 0, 0.15].map((x) => soft(at(pill(0.03, 0.34), x, 0, -1.28, Math.PI / 2), 0x8b8f94))]);
-    this.fork.position.set(-0.02, -1.03, -0.1); this.arms[1].low.add(this.fork);
     this.jar = softMesh([soft(at(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 16), 0, 0, 0), 0xa3122c), soft(at(new THREE.CylinderGeometry(0.215, 0.215, 0.09, 16), 0, 0.22, 0), 0xfff6e6), soft(at(rbox(0.26, 0.17, 0.05, 0.02), 0, -0.01, -0.19), 0xfff6e6), soft(at(ball(0.045, 8), -0.05, 0, -0.22), 0xe23d3d), soft(at(ball(0.045, 8), 0.05, 0.02, -0.22), 0xe23d3d)]);
     this.jar.position.set(-0.04, -1.1, -0.26); this.jar.rotation.x = -1.35; this.jar.visible = false; this.arms[1].low.add(this.jar);
     this.food.scale.setScalar(0.85); this.food.position.set(0.02, -1.04, -0.2); this.food.visible = false; this.arms[0].low.add(this.food);
+    this.snow.position.set(0, -1.12, -0.34); this.snow.visible = false; this.arms[1].low.add(this.snow);
   }
 
   private target(t: number, mode: YetiMode, run: number): Pose {
@@ -120,7 +119,7 @@ export class Yeti extends THREE.Group {
     return p;
   }
 
-  /** Hair and napkin: heavy, late, and a little springy. */
+  /** Hair: heavy, late, and a little springy. */
   private loose(t: number, dt: number, run: number) {
     const at = new THREE.Vector3(this.torso.rotation.y * 0.5 + this.torso.rotation.z * 0.5, this.torso.position.y, -this.torso.rotation.x * 0.6);
     if (dt > 0 && this.was.y) {
@@ -129,8 +128,6 @@ export class Yeti extends THREE.Group {
       this.drag.clampLength(0, 0.2);
     }
     this.was.copy(at); hairs.uSway.value.copy(this.drag); hairs.uTime.value = t;
-    // The napkin hangs straight down when he leans forward, and flaps.
-    this.bib.rotation.set(clamp(-this.torso.rotation.x * 0.55 + this.drag.y * 2.2 + run * Math.sin(t * 13) * 0.04, 0, 0.9), 0, clamp(this.drag.x * 1.5 - this.torso.rotation.z * 0.5, -0.3, 0.3));
   }
 
   /** @param running keeps the legs going under any other mood. */
@@ -175,6 +172,6 @@ export class Yeti extends THREE.Group {
     this.brows.forEach((b, i) => { b.rotation.z = (i ? 1 : -1) * (p.brow * 0.5 + Math.sin(t * 1.3 + i) * 0.03); b.position.y = BROW[1] + p.lift * 0.5 - Math.max(0, p.brow) * 0.03; });
     this.lids.forEach((l) => { l.rotation.x = lerp(0.5, -1.45, Math.max(blink, p.lid)); });
     this.eyes.forEach((e2) => { e2.rotation.set(dart(1.7) * 0.1, clamp(this.look, -1, 1) * 0.4 + dart(0) * 0.22, 0); });
-    this.food.visible = mode === 'eat' || mode === 'share'; this.jar.visible = this.jam; this.fork.visible = !this.jam && !['hug', 'grab', 'pant', 'share'].includes(mode);
+    this.food.visible = mode === 'eat' || mode === 'share'; this.jar.visible = this.jam; this.snow.visible = this.aim;
   }
 }

@@ -6,7 +6,7 @@ import { unpack } from '../src/engine/skin';
 const load = (name: 'rider' | 'yeti') => unpack(Uint8Array.from(atob({ rider: riderFile, yeti: yetiFile }[name].split(',')[1]), (c) => c.charCodeAt(0)).buffer);
 
 describe('characters from Blender', () => {
-  for (const [name, parts, cloth, joints, tall] of [['rider', ['jacket', 'pants', 'pack', 'head', 'glove', 'boot'], ['jacket', 'pants', 'pack'], 10, 2], ['yeti', ['body', 'head', 'jaw', 'bib', 'fur'], ['body', 'fur'], 17, 3.7]] as const) it(`${name} is whole and hangs on joints that exist`, () => {
+  for (const [name, parts, cloth, joints, tall] of [['rider', ['jacket', 'pants', 'pack', 'head', 'glove', 'boot'], ['jacket', 'pants', 'pack'], 10, 2], ['yeti', ['body', 'head', 'jaw', 'fur'], ['body', 'fur'], 17, 3.7]] as const) it(`${name} is whole and hangs on joints that exist`, () => {
     const got = load(name); expect(Object.keys(got).sort()).toEqual([...parts].sort()); let triangles = 0;
     for (const [k, g] of Object.entries(got)) {
       const n = g.attributes.position.count, index = g.index!; triangles += index.count / 3;

@@ -19,7 +19,7 @@ export class Tape {
   time = 0;
   /** Pictures of the player, only if they agreed to be in the clip. */
   faces: { t: number; blob: Blob }[] = [];
-  constructor(readonly seed: number, readonly route: typeof ROUTES.forest, readonly start: { d: number; cheese: number } | null = null) {}
+  constructor(readonly seed: number, readonly route: typeof ROUTES.forest, readonly start: { d: number; cheese: number; gap?: number } | null = null) {}
 
   add(dt: number, m: Controls & Pick<Motion, 'left' | 'right'>) {
     if (this.length >= CAPACITY) return;
@@ -35,7 +35,7 @@ export class Tape {
       left: { upper: { x: v(11), y: v(12) }, lower: { x: v(13), y: v(14) } }, right: { upper: { x: v(15), y: v(16) }, lower: { x: v(17), y: v(18) } },
     };
   }
-  sim() { const s = new Sim(this.seed, this.route); if (this.start) s.skipTo(this.start.d, this.start.cheese); return s; }
+  sim() { const s = new Sim(this.seed, this.route); if (this.start) s.skipTo(this.start.d, this.start.cheese, this.start.gap); return s; }
 
   /** Everything that happened, with the time it happened at. */
   log() {
@@ -63,7 +63,7 @@ export function highlights(log: Logged[], end: number, over: 'finish' | 'caught'
     list.push({ kind, from, to }); return true;
   };
   // The last scene is always the same length, so it comes first. The pause in the middle is cut out.
-  const finale: Segment[] = free ? [{ kind: 'finale', from: end + 0.3, to: end + 3.1 }] : over === 'finish' ? [{ kind: 'finale', from: end + 0.5, to: end + 3.1 }, { kind: 'finale', from: end + 4.5, to: end + 7.4 }] : [{ kind: 'finale', from: Math.max(0, end - 0.8), to: end + 2.9 }, { kind: 'finale', from: end + 4.3, to: end + 6.9 }];
+  const finale: Segment[] = free ? [{ kind: 'finale', from: end + 0.3, to: end + 3.1 }] : over === 'finish' ? [{ kind: 'finale', from: end + 0.5, to: end + 3.1 }, { kind: 'finale', from: end + 4.5, to: end + 7.4 }] : [{ kind: 'finale', from: Math.max(0, end - 0.5), to: end + 3.6 }, { kind: 'finale', from: end + 5.3, to: end + 7.9 }];
   if (over === 'caught') end = Math.max(0, end - 1);
 
   const chases = log.flatMap(({ t, e }, i) => {
@@ -71,13 +71,17 @@ export function highlights(log: Logged[], end: number, over: 'finish' | 'caught'
     const rest = log.slice(i + 1), stop = rest.findIndex((l) => l.e.type === 'chase-end'), inside = stop < 0 ? rest : rest.slice(0, stop);
     const blows = inside.filter((l) => l.e.type === 'dodge' || l.e.type === 'swiped'), dodged = blows.filter((l) => l.e.type === 'dodge').length;
     return [{ from: t - 0.2, to: (blows[0]?.t ?? t + 2) + 0.8, score: dodged ? 1 : 0 }];
-  }).sort((a, b) => b.score - a.score || a.from - b.from);
+  }).concat(log.flatMap(({ t, e }, i) => { // snowballs are a chase too, from further off
+    if (e.type !== 'lob') return [];
+    const down = log.slice(i + 1).find((l) => l.e.type === 'splash' || l.e.type === 'crash'), hit = down?.e.type === 'crash';
+    return [{ from: t - 0.5, to: (down?.t ?? t + 1.4) + (hit ? 1.5 : 0.9), score: hit ? 0.5 : 0 }];
+  })).sort((a, b) => b.score - a.score || a.from - b.from);
   // The chase should open the clip: it says at once what the game is. So the rest comes from after it if it can.
   if (chases[0]) add('chase', chases[0].from, chases[0].to);
   const later = (t: number) => (t > (chases[0]?.to ?? 0) ? 0 : 1);
 
   // The sheep is the funniest.
-  const order = ['sheep', 'crack', 'rock', 'tree', 'drift', 'rail', 'log', 'arch'];
+  const order = ['sheep', 'snowball', 'crack', 'rock', 'tree', 'drift', 'rail', 'log', 'arch'];
   const falls = log.flatMap(({ t, e }) => (e.type === 'crash' ? [{ t, rank: order.indexOf(e.by) }] : e.type === 'fall' ? [{ t, rank: 1.5 }] : [])).sort((a, b) => later(a.t) - later(b.t) || a.rank - b.rank);
   for (const f of falls) if (add('fall', f.t - 0.9, f.t + 1.4)) break;
 

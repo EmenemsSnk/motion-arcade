@@ -39,7 +39,7 @@ const tracker = new MotionTracker();
 const preview = new Preview($<HTMLCanvasElement>('#cam'));
 const hand = new HandPointer($('#hand'), $<SVGElement>('#ring'), () => audio.select());
 
-/** ?test=chase|finale starts right before that scene once the player is calibrated. &auto needs no player at all: a bot rides. &route=meadow picks the easy route. */
+/** ?test=chase (snowballs)|paw|finale starts right before that scene once the player is calibrated. &auto needs no player at all: a bot rides. &route=meadow picks the easy route. */
 const test = params.get('test'), auto = params.has('auto');
 
 let state: State = 'title';
@@ -136,7 +136,7 @@ let tested = false;
 function startTest() {
   if (tested) { go('menu'); return; }
   tested = true; document.body.classList.toggle('nocam', auto || test === 'clip');
-  if (test === 'clip') { yeti.demo(seed); go('play'); results(); return; } yeti.auto = auto; yeti.skip = test === 'finale' ? 'finale' : 'chase';
+  if (test === 'clip') { yeti.demo(seed); go('play'); results(); return; } yeti.auto = auto; yeti.skip = test === 'finale' || test === 'paw' ? test : 'chase';
   const route = params.get('route'); yeti.pick(route === 'meadow' || route === 'park' || route === 'glacier' ? route : 'forest'); start(yeti, true);
 }
 

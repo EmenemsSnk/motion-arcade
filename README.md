@@ -18,7 +18,7 @@ You ate the last smoked cheese in the mountain hut. It was reserved, by a Yeti. 
 ![A backflip off a kicker](docs/img/trick.webp)
 
 ### Giant Leap
-A ski jumping contest on three hills, from a sensible K-110 to a colossal K-400. A guided trial jump teaches the basics, then two jumps count. Your rivals include the Yeti, a robot and a sheep, and two commentators have opinions about everything.
+A ski jumping contest on three hills, from a sensible K-110 to a colossal K-400. A guided trial jump teaches the basics, then two jumps count. Your rivals include the Yeti, a robot and a sheep, and two commentators have opinions about everything. All three games have an easy, a normal and a hard level.
 
 | Large Hill | Mammoth |
 |---|---|

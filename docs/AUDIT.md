@@ -49,12 +49,21 @@ Everything here was measured in code and in a browser without a real graphics ca
 
 ## 4. For the player to decide
 
-1. **Is the crouch too heavy on the in-run?** On Colossus standing up costs more than half of the distance. It is realistic, but strict.
+1. ~~Is the crouch too heavy on the in-run?~~ Decided: the player wants standing to cost more. Whoever stands all the way now lands at about 36 m on the Large Hill (a good jump: 140 m).
 2. **How long should the legs last in Yeti Run?** About 3 s at full speed now. Real squats tire by themselves, so for camera play it could be longer than at the keyboard.
 3. **Is the Yeti dangerous enough?** A rider with one or two falls still finishes about 45 m ahead of him, as far as one without any.
 4. **Is the keeper too easy for quick players?** Whoever reacts within 0.6 s stops nearly everything. It waits for a test with a real body.
-5. **Is the biggest kicker in Free Ride too big?** With a perfect jump the rider goes up about 15 m (10 m without a jump).
+5. **Is the biggest kicker in Free Ride too big?** With a perfect jump the rider goes up about 15 m (about 7 m without a jump).
 6. **Should Yeti Run and the keeper end with a tip,** like the jumps do ("where the metres went")? Today they only list results.
+
+### Changed after the audit
+
+The player tested the jumps at the keyboard and found what the audit had missed. The tables above show the state before these changes.
+
+- An early push with the crouch key still held was not seen at all, and a fall close to the edge threw the jumper off it. The audit's players fed the rules directly, without the keyboard, so they never met the first one. Now any push from about 0.4 s before the edge is a fall (`tests/keys.test.ts`).
+- Rising air lasted 1 s and came without a picture of how long was left. Now 2.4 s with a bar, caught with a jump or raised arms, and the screen says how many metres it gave.
+- Riding over a kicker without a jump went two thirds as high as a perfect jump. Now less than half, and the timing is judged on the screen.
+- Three levels exist, so points 2 to 4 can also be answered by changing a level instead of the normal game.
 
 ## 5. Method: what to look for
 

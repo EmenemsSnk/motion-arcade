@@ -22,7 +22,7 @@
 |---|---|
 | Lean | Turn |
 | Crouch | Ride faster, pass under a branch |
-| Jump | Over a log. On a kicker it waits for the edge: up to 1.5 times as high as without a jump, and never lower |
+| Jump | Over a log. On a kicker it waits for the edge: more than twice as high as without a jump, and never lower |
 | Both arms up in the air | Backflip |
 | Arms wide in the air | Spin |
 | One arm up on the snow | Throw 5 cheeses; the Yeti stops to eat |
@@ -101,6 +101,7 @@
 - [x] 8b. Fixes after keyboard tests: solid rails and kickers, the Yeti smashes trees, the Glacier, new ski flights, keeper's dives and a new goal
 - [x] 8c. Second keyboard test: the Yeti's snowballs and paw, nets and chairlift, jumping instruction and trial jump, the whole goal in the picture, galaxy, every character from Blender
 - [x] 8d. Player's-eye audit: results and open decisions in [`docs/AUDIT.md`](docs/AUDIT.md)
+- [x] 8e. Third keyboard test: falls on the in-run fixed, standing much slower, longer and clearer rising air, kickers that depend on the jump, start screen with all three games, settings with levels and the rivals' jumps
 - [ ] 9. The Village and the endless ride
 - [ ] 10. Extras: taking turns for two players, phone as the camera for a TV
 

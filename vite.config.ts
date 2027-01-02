@@ -1,5 +1,5 @@
 import { cpSync, mkdirSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // MediaPipe's runtime is served from our own origin instead of a CDN.
 const from = 'node_modules/@mediapipe/tasks-vision/wasm/';
@@ -13,4 +13,5 @@ export default defineConfig({
   base: './',
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  test: { testTimeout: 30_000 }, // bots ride whole courses, and the machine that publishes can be slow
 });

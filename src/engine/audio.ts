@@ -97,6 +97,16 @@ export class Audio {
   referee() { for (let i = 0; i < 9; i++) this.tone('square', 2150 + (i % 2) * 170, 2150 + (i % 2) * 170, 0.045, 0.045, (this.ctx?.currentTime ?? 0) + i * 0.034); }
   whistle() { this.tone('sine', 1100, 130, 1.4, 0.2); }
   crowd(k: number) { for (let i = 0; i < 5; i++) this.hiss(700 + i * 260, 1.4 + k, 0.1 + 0.16 * k, (this.ctx?.currentTime ?? 0) + i * 0.09); this.tone('triangle', 520, 780, 0.5, 0.06 * k); }
+  /** The whole stand draws breath: "ooouuu". */
+  gasp() {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = 2.2;
+    f.frequency.setValueAtTime(950, t); f.frequency.exponentialRampToValueAtTime(330, t + 1.5); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.14); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9); f.connect(g).connect(this.out);
+    for (let i = 0; i < 9; i++) { const o = c.createOscillator(), b = 150 + i * 31 + Math.random() * 20; o.type = 'sawtooth'; o.frequency.setValueAtTime(b * 1.25, t); o.frequency.exponentialRampToValueAtTime(b * 0.72, t + 1.6); const v = c.createGain(); v.gain.value = 0.1; o.connect(v).connect(f); o.start(t + Math.random() * 0.12); o.stop(t + 1.95); }
+    this.hiss(650, 1.3, 0.16);
+  }
+  /** Cowbells from the stand. */
+  bells(k: number) { const c = this.ctx?.currentTime ?? 0; for (let i = 0; i < 6 + 10 * k; i++) { const f = [620, 740, 560][i % 3] * (1 + Math.random() * 0.02); this.tone('square', f, f * 0.98, 0.16, 0.022 * (0.5 + k), c + i * 0.11 + Math.random() * 0.05); this.tone('triangle', f * 2.7, f * 2.6, 0.09, 0.03, c + i * 0.11); } }
   /** A heavy foot in the snow. */
   stomp(vol: number) { if (vol < 0.02) return; this.tone('sine', 85, 34, 0.2, 0.55 * vol); this.hiss(420, 0.14, 0.4 * vol); }
   /** Drawing back for a blow: a rising growl, higher for one over the top. */

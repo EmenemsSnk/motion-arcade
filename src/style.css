@@ -108,7 +108,7 @@ body[data-state=pause] :is(#prompt, #pops, #pause) { visibility: hidden; }
 #big.say { top: auto; bottom: 9%; padding: 0 5vw; font-size: min(calc(var(--u) * 3.4), 12vw); }
 
 #skip { display: none; position: fixed; top: calc(var(--t) + 6px); right: var(--r); min-height: 52px; padding: .3em 1.1em; border-radius: 6px; background: #231d3acc; color: #fff; font-weight: 700; font-size: calc(var(--u) * 1.15); }
-body[data-game=yeti][data-state=end] #skip { display: block; } #skip:is(:hover, .aim) { background: var(--ink); }
+body[data-game=yeti][data-state=end] #skip, .skips[data-state=play] #skip { display: block; } #skip:is(:hover, .aim) { background: var(--ink); }
 
 #clipBox { display: grid; gap: .5em; } #clipBox button { width: 100%; background: var(--cheese); }
 #clip { width: 100%; max-height: min(42vh, 100vh - var(--u) * 22); background: var(--ink); border-radius: 6px; }
@@ -118,6 +118,7 @@ body[data-state=clip] #cam, .nocam #cam { display: none; }
 /* One HUD per game */
 body[data-game=jump][data-state=play] #big { top: 15%; }
 body[data-game=jump] #pops { top: 62%; }
+body[data-game=jump].skips #skip { top: calc(var(--t) + var(--u) * 5.4); }
 #hud > :is(.yeti, .jump, .keeper) { display: none; }
 body[data-game=yeti] .yeti, body[data-game=jump] .jump, body[data-game=keeper] .keeper { display: block !important; }
 #shots { position: absolute; top: calc(var(--t) + 6px); left: 50%; translate: -50%; display: flex; gap: 7px; }
@@ -129,11 +130,16 @@ main button.three { background: #147a55; } main button.three:is(:hover, .aim) { 
 #balance { position: absolute; top: calc(var(--t) + 10px); left: 50%; translate: -50%; width: min(44vw, 340px); height: 26px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, var(--red), var(--cheese) 28%, var(--teal) 42% 58%, var(--cheese) 72%, var(--red)); }
 #balance i { position: absolute; top: -9px; width: 14px; height: 36px; margin-left: -7px; border: 3px solid var(--ink); border-radius: 5px; background: #fff; }
 #wind { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font: italic 800 calc(var(--u) * 1.6)/1 'Barlow Condensed', sans-serif; }
-#notes { position: absolute; left: 0; right: 0; bottom: 9%; display: flex; justify-content: center; gap: calc(var(--u) * .7); padding: 0 3vw; text-shadow: none; }
+#notes { position: absolute; left: 0; right: 0; bottom: max(11%, 76px); display: flex; justify-content: center; gap: calc(var(--u) * .7); padding: 0 3vw; text-shadow: none; }
 #notes div { flex: 0 1 calc(var(--u) * 7.5); padding: .5em .4em .6em; text-align: center; color: var(--ink); background: linear-gradient(var(--cream), var(--cream)) 0 8px no-repeat, var(--bib); border-radius: 6px; font-weight: 700; animation: card .35s ease-out backwards; }
 #notes div:nth-child(2) { animation-delay: .35s; } #notes div:nth-child(3) { animation-delay: .7s; }
 #notes b { display: block; font: italic 800 calc(var(--u) * 2.8)/1.1 'Barlow Condensed', sans-serif; }
 @keyframes card { from { opacity: 0; transform: translateY(60%) rotate(-6deg); } }
+#why { position: absolute; left: 50%; translate: -50%; top: calc(var(--t) + var(--u) * 5.2); width: max-content; max-width: 94vw; padding: .55em .9em .6em; color: var(--ink); background: var(--cream); border-radius: 6px; text-shadow: none; font-size: calc(var(--u) * 1.15); }
+#why dl { grid-template-columns: auto auto; gap: .05em 1.2em; font-size: 1em; } #why p { margin-top: .35em; max-width: 24em; font-weight: 700; } #why .less { color: #b3261e; } #why .more { color: #0f6b43; }
+#talk { position: absolute; left: 50%; translate: -50%; bottom: calc(var(--b) + 10px); width: max-content; max-width: calc(100vw - 300px); padding: .3em .7em; border-radius: 6px; background: #14121fd9; color: #fff; text-shadow: none; font-size: calc(var(--u) * 1.15); text-wrap: balance; transition: opacity .2s; }
+#talk:empty { opacity: 0; } #talk b { color: var(--cheese); margin-right: .4em; }
+body:not([data-game=jump]) :is(#talk, #why), body[data-state=pause] :is(#talk, #why) { display: none; }
 body[data-game=jump][data-state=play]:has(#notes:not([hidden])) :is(#cam, #pause) { visibility: hidden; }
 .ranking { grid-template-columns: 1fr auto; }
 .you { background: var(--cheese); padding: 0 .4em; margin: 0 -.4em; font-weight: 700; }
@@ -170,3 +176,11 @@ body[data-game=keeper][data-state=play]:has(#big.say:not(:empty)) :is(#cam, #pau
 
 /* No flash of the wrong language while the page loads. */
 html:not([data-lang]) main { visibility: hidden; }
+/* Ski jumping: the commentary has the bottom line, the marks and the verdict keep clear of the jumper. */
+body[data-game=jump] #prompt { top: auto; bottom: calc(var(--b) + var(--u) * 3.4); }
+@media (orientation: landscape) { #why { left: var(--l); translate: none; max-width: 34vw; } }
+@media (orientation: portrait) {
+  #why { left: var(--l); translate: none; max-width: 66vw; }
+  #talk { max-width: 94vw; bottom: calc(var(--b) + 62px + clamp(84px, 20vmin, 170px)); } #notes:not([hidden]) ~ #talk { bottom: calc(var(--b) + 10px); }
+  body[data-game=jump] #prompt { bottom: calc(var(--b) + 70px + clamp(84px, 20vmin, 170px) + var(--u) * 3.6); }
+}

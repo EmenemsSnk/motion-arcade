@@ -18,6 +18,9 @@ export interface Game {
   /** Set once the final scene has been shown. */
   readonly outcome: Outcome | null;
   resized(): void;
+  /** Something is being shown that the player may cut short. */
+  readonly skippable?: boolean;
+  cut?(): void;
   /** The results screen is up: keep the scene alive behind it. */
   after(dt: number, m: Motion): void;
 }

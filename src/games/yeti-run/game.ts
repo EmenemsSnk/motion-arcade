@@ -134,6 +134,7 @@ export class YetiRun implements Game {
   }
 
   /** Straight to the results. */
+  cut() { this.skipEnding(); }
   skipEnding() { if (this.sim.over && !this.outcome) { this.view.endT = Math.max(this.view.endT, ENDING[this.sim.over].eat + 0.5); this.finish(); } }
 
   still(m: Motion) { if (this.clock < INTRO) this.clock = INTRO; this.view.shot = 'ride'; this.view.render(this.sim, m, 0); }

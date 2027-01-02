@@ -19,7 +19,7 @@ const rider = (lean = 0, crouch = 0, up = false) => {
   for (let i = 0; i < 40; i++) g.pose(lean, crouch, up ? arm : idle.left, up ? arm : idle.right, 0);
   return g;
 };
-const jumper = (a: number, b: number, c: number) => { const g = new M.Jumper(true); for (let i = 0; i < 40; i++) g.jump(a, b, c, 0, idle.left, idle.right, 0); return g; };
+const jumper = (tuck: number, fly: number, telemark: number, sit = 0, who = -1) => { const g = new M.Jumper(true, M.COSTUMES[who]); for (let i = 0; i < 40; i++) g.jump({ tuck, fly, telemark, tilt: 0, sit, slope: 0 }, idle.left, idle.right, 0); return g; };
 const yeti = (mode: YetiMode, blow?: Yeti['blow']) => { const y = new Yeti(); if (blow) y.blow = blow; for (let i = 0; i < 60; i++) y.animate(i / 60 + Number(q.get('t') ?? 0), mode, !!blow || mode === 'run'); return y; };
 const cheese = () => new THREE.Mesh(M.cheeseGeometry(), M.softMat);
 const all: Record<string, () => THREE.Object3D> = {
@@ -27,7 +27,7 @@ const all: Record<string, () => THREE.Object3D> = {
   rider: () => rider(), lean: () => rider(1), crouch: () => rider(0, 1), up: () => rider(0, 0, true),
   rail: M.makeRail, chair: () => new THREE.Mesh(M.chairGeometry(), M.softMat), switch: () => { const g = rider(); g.stance(-1); g.pose(0, 0.2, idle.left, idle.right, 0); return g; },
   grab: () => { const g = rider(0, 1); g.grab = 1; g.pose(0, 1, idle.left, idle.right, 0); return g; }, slide: () => { const g = rider(0, 0.5); g.slide = 1; g.pose(0, 0.5, idle.left, idle.right, 0); return g; },
-  jtuck: () => jumper(1, 0, 0), jfly: () => jumper(0, 1, 0), jland: () => jumper(0, 0, 1),
+  jtuck: () => jumper(1, 0, 0), jfly: () => jumper(0, 1, 0), jland: () => jumper(0, 0, 1), jsit: () => jumper(0.1, 0, 0, 1), jfall: () => { const g = new M.Jumper(true); g.shod = false; g.tumble(5, 1, 0); return g; }, ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`j${i}`, () => jumper(0, 0, 0, 0, i)])),
   run: () => yeti('run'), roar: () => yeti('roar'), eat: () => yeti('eat'), stand: () => yeti('stand'),
   ...Object.fromEntries((['laugh', 'miss', 'tumble', 'pant', 'share', 'hug', 'sad'] as const).map((k) => [k, () => yeti(k)])),
   wind: () => yeti('run', { arm: 1, wind: 1, hit: 0 }), hit: () => yeti('run', { arm: 1, wind: 1, hit: 1 }), slam: () => yeti('run', { arm: 0, wind: 1, hit: 0 }), slammed: () => yeti('run', { arm: 0, wind: 1, hit: 1 }),

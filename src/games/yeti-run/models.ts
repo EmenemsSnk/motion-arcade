@@ -198,18 +198,21 @@ export function loft(rings: number[][], folds = 0, seg = 16): G {
 
 const DOWN = new THREE.Vector3(0, -1, 0), THIGH = 0.46, SHIN = 0.45;
 
+/** Clothes, and whatever else makes a character. */
+export interface Look { jacket?: number; pants?: number; helmet?: number | null; skin?: number; trim?: number; bib?: number; boot?: number; glove?: number; ski?: number; /** Worn on the head and on the back. */ head?: () => G[]; torso?: () => G[] }
+
 export class Rider extends THREE.Group {
   /** Rotates for tricks around the rider's middle. */
   readonly spin = new THREE.Group();
   /** 0..1: hand on the board; board across a rail. */
   grab = 0; slide = 0;
-  private body = new THREE.Group();
+  protected body = new THREE.Group();
   private rig = new THREE.Group();
   protected torso = new THREE.Group();
   protected board = new THREE.Group();
   protected head: THREE.Object3D;
   private thighs: THREE.Mesh[] = []; private shins: THREE.Mesh[] = [];
-  private armL: Limb; private armR: Limb;
+  protected armL: Limb; protected armR: Limb;
   private crouch = 0;
   /** What the body does by itself. edge: the lean the board has caught up with. dip: knees taking a landing. sway: arms catching the balance. */
   private edge = 0; private dip = 0; private dipV = 0; private sway = 0; private swayV = 0; private lastLean = 0; private airK = 0;
@@ -221,9 +224,12 @@ export class Rider extends THREE.Group {
   /** Skis: how far each foot is moved forward. */
   protected step = 0;
 
-  constructor(private skis = false) {
+  /** Each ski with its boot turns by itself; without the plank only the boot is left. */
+  protected feet: THREE.Group[] = []; protected planks: THREE.Mesh[] = [];
+
+  constructor(private skis = false, look: Look = {}) {
     super();
-    const JACKET = skis ? 0x1e63d6 : 0xb93a1c, TRIM = skis ? 0xffffff : 0x23272e, PANTS = skis ? 0x1e63d6 : 0x4a4c48, DARK = skis ? 0x16181f : 0x17191d, HELMET = skis ? 0xff7a1a : 0x1d2126, SKIN = 0xd09a76, BOOT = skis ? 0xf0f2f6 : 0x2a2d33, YOKE = 0x8e2a14, GLOVE = 0x1c1e22;
+    const JACKET = look.jacket ?? (skis ? 0x1a4f9c : 0xb93a1c), TRIM = look.trim ?? (skis ? 0xe9ebee : 0x23272e), PANTS = look.pants ?? (skis ? 0x1b3f7c : 0x4a4c48), DARK = skis ? 0x16181f : 0x17191d, HELMET = look.helmet ?? (skis ? 0xd8dadd : 0x1d2126), SKIN = look.skin ?? 0xd09a76, BOOT = look.boot ?? (skis ? 0xd5d8dd : 0x2a2d33), YOKE = 0x8e2a14, GLOVE = look.glove ?? 0x1c1e22, BIB = look.bib ?? 0xd6d9dd, SKI = look.ski ?? 0xc9a227;
     // Rounded outline, both ends curling up.
     const plank = (w: number, len: number, x: number, color: number) => {
       const g = new THREE.BoxGeometry(w, 0.035, len, 2, 1, 40), p = g.attributes.position;
@@ -233,7 +239,11 @@ export class Rider extends THREE.Group {
       }
       return g;
     };
-    if (skis) this.board.add(softMesh([-1, 1].flatMap((s) => [soft(at(plank(0.13, 2.5, s * 0.17, 0), 0, 0.05), 0xffd21f), soft(at(rbox(0.15, 0.2, 0.34, 0.06), s * 0.17, 0.17, 0.03), BOOT)])));
+    if (skis) for (const s of [-1, 1]) {
+      const f = new THREE.Group(), p = softMesh([soft(at(plank(0.125, 2.5, 0, 0), 0, 0.05, -0.1), SKI), soft(at(rbox(0.11, 0.012, 0.9, 0.004), 0, 0.071, -0.75), 0x1c1e22), soft(at(rbox(0.07, 0.03, 0.36, 0.01), 0, 0.085, 0.02), 0x1c1e22)]);
+      f.add(p, softMesh([soft(at(rbox(0.13, 0.13, 0.33, 0.055), 0, 0.145, 0), BOOT), soft(loft([[0.14, 0.075, 0.09, 0.05], [0.3, 0.078, 0.085, 0.045], [0.4, 0.085, 0.09, 0.04]], 0, 12), BOOT), soft(at(rbox(0.135, 0.03, 0.05, 0.012), 0, 0.2, -0.02), 0x1c1e22)]));
+      f.position.x = s * 0.17; this.feet.push(f); this.planks.push(p); this.board.add(f);
+    }
     else {
       const g = plank(0.42, 2.05, 0, 0), p = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 - p.getZ(i) / 2.05, 0.5 - p.getX(i) / 0.46);
@@ -255,7 +265,7 @@ export class Rider extends THREE.Group {
       : [[-0.15, 0.02, 0.02], [-0.17, 0.25, 0.2], [-0.12, 0.262, 0.212], [0.02, 0.25, 0.2], [0.18, 0.238, 0.178], [0.36, 0.262, 0.182], [0.5, 0.278, 0.176], [0.6, 0.245, 0.16], [0.67, 0.16, 0.135], [0.73, 0.1, 0.1]];
     this.torso.add(softMesh([
       soft(loft(coat, skis ? 0.03 : 0.055, 22), JACKET), soft(at(ball(0.17).scale(1, 0.8, 0.85), 0, -0.04, 0), PANTS),
-      ...(skis ? [soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, 0.14, -0.05), 0xffffff), soft(at(rbox(0.3, 0.3, 0.02, 0.008), 0, 0.4, -0.145, 0.05), 0xffffff), soft(at(rbox(0.16, 0.16, 0.02, 0.005), 0, 0.4, 0.152, -0.05), 0xd8342f)] : [
+      ...(skis ? [soft(loft([[0.22, 0.178, 0.133], [0.24, 0.184, 0.139], [0.42, 0.224, 0.149], [0.52, 0.231, 0.142], [0.53, 0.222, 0.13]], 0.03, 22), BIB), soft(at(rbox(0.17, 0.15, 0.016, 0.005), 0, 0.38, 0.146, -0.03), 0x8e1f1b), soft(at(rbox(0.17, 0.15, 0.016, 0.005), 0, 0.38, -0.146, 0.03), 0x8e1f1b), ...(look.torso?.() ?? [])] : [
         soft(loft([[-0.215, 0.235, 0.187], [-0.21, 0.258, 0.21], [-0.15, 0.262, 0.214], [-0.14, 0.24, 0.2]], 0.03, 20), TRIM),
         // Cream shoulders, a band round the chest.
         soft(loft([[0.44, 0.279, 0.187], [0.5, 0.287, 0.185], [0.6, 0.254, 0.169], [0.67, 0.168, 0.143], [0.72, 0.1, 0.1]], 0.055, 22), YOKE), soft(loft([[0.405, 0.274, 0.188], [0.41, 0.283, 0.193], [0.445, 0.286, 0.194], [0.45, 0.276, 0.188]], 0.05, 22), TRIM),
@@ -273,7 +283,7 @@ export class Rider extends THREE.Group {
     lens.setAttribute('color', new THREE.BufferAttribute(lc, 3));
     this.head.add(softMesh([
       soft(at(ball(0.168, 18).scale(0.92, 1.12, 1), 0, 0.2, -0.01), SKIN), soft(at(ball(0.03, 8), 0, 0.165, -0.18), 0xd9966f),
-      soft(at(shell, 0, 0.245, 0.02, -0.16), HELMET), soft(at(new THREE.TorusGeometry(0.2, 0.021, 6, 26).scale(0.99, 1.12, 1.5), 0, 0.225, 0.012, Math.PI / 2 - 0.1), skis ? 0xffffff : TRIM),
+      ...(look.head?.() ?? []), ...(look.helmet === null ? [] : [soft(at(shell, 0, 0.245, 0.02, -0.16), HELMET)]), soft(at(new THREE.TorusGeometry(0.2, 0.021, 6, 26).scale(0.99, 1.12, 1.5), 0, 0.225, 0.012, Math.PI / 2 - 0.1), skis ? 0x1c1e22 : TRIM),
       ...[-1, 1].map((s) => soft(at(ball(0.07, 10).scale(0.5, 1.1, 0.9), s * 0.175, 0.16, 0.02), DARK)),
       soft(at(loft([[-0.03, 0.12, 0.12], [0.04, 0.135, 0.135], [0.1, 0.125, 0.135, -0.01], [0.13, 0.1, 0.11, -0.01]], 0.06), 0, 0, 0), TRIM),
     ]), new THREE.Mesh(at(lens, 0, 0.225, -0.012), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, side: THREE.DoubleSide })));
@@ -346,7 +356,7 @@ export class Rider extends THREE.Group {
     this.head.rotation.set(c * 0.45 + this.grab * 0.3, clamp(-turned, -1.35, 1.35), lean * 0.2, 'YXZ');
     this.head.position.x = Math.sin(t * 2.1) * 0.004;
     if (!this.skis) { left = this.balance(left, -1, t); right = this.balance(right, 1, t); }
-    this.armL.pose(left); this.armR.pose(right);
+    this.armL.pose(left); this.armR.pose(right); this.armL.rotation.x = this.armR.rotation.x = 0;
     if (this.grab > 0.02) { // one hand down to the edge, the other out for balance
       const g = this.grab;
       this.armR.pose({ upper: { x: lerp(right.upper.x, 0.1, g), y: lerp(right.upper.y, -1, g) }, lower: { x: lerp(right.lower.x, -0.1, g), y: lerp(right.lower.y, -1, g) } });
@@ -364,7 +374,9 @@ export class Rider extends THREE.Group {
     const face = new THREE.Vector3(-Math.sin(this.hipYaw), 0, -Math.cos(this.hipYaw)); // where the hips point
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
-      const foot = new THREE.Vector3(this.skis ? s * 0.17 : -0.05, 0.24, this.skis ? s * this.step * 0.42 : s * 0.42).applyMatrix4(this.board.matrix);
+      const foot = this.skis ? new THREE.Vector3(0, 0.24, 0.02) : new THREE.Vector3(-0.05, 0.24, s * 0.42);
+      if (this.skis) { const f = this.feet[i]; f.position.z = s * this.step * 0.42; f.updateMatrix(); foot.applyMatrix4(f.matrix); }
+      foot.applyMatrix4(this.board.matrix);
       const top = new THREE.Vector3(s * 0.1, hip - 0.04, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.skis ? 0 : this.hipYaw).applyMatrix4(this.body.matrix);
       const line = foot.clone().sub(top), len = Math.min(line.length(), THIGH + SHIN - 0.09 - 0.01), low = SHIN - 0.09; line.normalize();
       const a = (THIGH * THIGH - low * low + len * len) / (2 * len), out = Math.sqrt(Math.max(0, THIGH * THIGH - a * a));
@@ -383,17 +395,65 @@ export class Jumper extends Rider {
   /** Seen from inside, the head would be in the way. */
   show(head: boolean) { this.head.visible = head; }
 
-  /** tuck: crouched on the in-run. fly: leaning out over the skis. telemark: one foot forward on landing. */
-  jump(tuck: number, fly: number, telemark: number, tilt: number, left: Arm, right: Arm, t: number) {
-    const c = Math.max(tuck, telemark * 0.5);
-    this.pose(0, c, left, right, t);
-    this.spin.rotation.set(-fly * 0.62, 0, -tilt * 0.7);
-    this.torso.rotation.x = -0.12 - tuck * 1.05 - fly * 0.35;
-    this.head.rotation.x = tuck * 0.95 + fly * 0.75;
-    this.board.rotation.set(fly * 0.5, 0, 0); this.step = -telemark;
-    this.legs(this.torso.position.y);
+  /** tuck: crouched on the in-run. fly: stretched out over the skis, which open into a V. telemark: one foot forward on landing. sit: on the bar. */
+  jump(k: { tuck: number; fly: number; telemark: number; tilt: number; sit: number; slope: number }, left: Arm, right: Arm, t: number) {
+    const { tuck, fly, telemark, sit } = k, { lerp } = THREE.MathUtils, c = Math.max(tuck, telemark * 0.5), calm = Math.max(fly * 0.72, tuck * (1 - sit) * 0.9);
+    // Hands by the hips in the air and behind the back on the in-run; what the player does still shows through.
+    const rest = (a: Arm, s: number): Arm => { const x = s * lerp(0.16, 0.34, fly), m = (v: { x: number; y: number }, w: number) => ({ x: lerp(v.x, w, calm), y: lerp(v.y, -1, calm) }); return { upper: m(a.upper, x), lower: m(a.lower, x * 0.8) }; };
+    this.pose(0, c, rest(left, -1), rest(right, 1), t, sit);
+    this.spin.position.y = 0.9;
+    this.spin.rotation.set(-fly * 0.98, 0, -k.tilt * 0.75);
+    this.torso.rotation.x = -0.1 - tuck * 1.2 * (1 - sit) - fly * 0.06 + sit * (k.slope * 0.85 - 0.25);
+    this.head.rotation.x = tuck * 0.95 * (1 - sit) + fly * 0.72 - sit * 0.15;
+    this.armL.rotation.x = this.armR.rotation.x = -tuck * 0.35 * (1 - sit) + sit * 0.35 - fly * 0.06;
+    this.armL.position.z = this.armR.position.z = 0;
+    this.board.rotation.set(fly * 0.86, 0, 0); this.step = -telemark;
+    // The V: tips apart, tails nearly touching, the soles turned out a little.
+    this.feet.forEach((f, i) => { const s = i ? 1 : -1; f.rotation.set(0, -s * fly * 0.27, s * fly * 0.24); f.position.x = s * (0.17 + fly * 0.07); });
+    this.body.position.z = sit * 0.34; this.legs(this.torso.position.y);
   }
+  /** After a fall, `t` seconds in: over and over, then flat on the back, one arm up when `ok`. */
+  tumble(t: number, ok: number, clock: number) {
+    const { lerp, smoothstep } = THREE.MathUtils, k = Math.min(1, t / 2.1), roll = 1 - (1 - k) ** 2, limp = 1 - k, wave = Math.sin(clock * 7) * 0.25;
+    const fling = (s: number): Arm => { const a = clock * 9 + s; return { upper: { x: lerp(s * 0.95, Math.cos(a), limp * 0.6), y: lerp(-0.2, Math.sin(a), limp * 0.6) }, lower: { x: lerp(s, Math.cos(a - 1), limp * 0.6), y: lerp(0.15, Math.sin(a - 1), limp * 0.6) } }; };
+    this.pose(0, 0.25 + 0.5 * limp, fling(-1), fling(1), clock);
+    // Rolls forward and ends up face to the sky, head up the hill.
+    this.spin.rotation.set(lerp(-0.7, Math.PI / 2 - Math.PI * 4, roll), lerp(0, 0.5, roll), Math.sin(roll * 9) * 0.7 * limp);
+    this.spin.position.y = lerp(0.62 + 0.35 * Math.abs(Math.sin(roll * 11)), 0.17, smoothstep(k, 0.55, 1));
+    this.head.rotation.x = -0.2 * limp; this.board.rotation.set(Math.sin(clock * 11) * 0.5 * limp, 0, 0); this.step = Math.sin(clock * 8) * limp * 0.8 + 0.25;
+    this.torso.rotation.x = lerp(-0.7, 0.04, k);
+    this.armR.rotation.x = ok * 1.5; if (ok > 0.01) this.armR.pose({ upper: { x: 0.1, y: -1 }, lower: { x: 0.1 + wave * ok, y: -1 } });
+    this.feet.forEach((f, i) => { const s = i ? 1 : -1; f.rotation.set(0, -s * 0.5, 0); f.position.x = s * 0.24; }); this.body.position.z = 0; this.legs(this.torso.position.y);
+  }
+  /** Skis on the feet, or lost. */
+  set shod(on: boolean) { this.planks.forEach((p) => { p.visible = on; }); }
+  /** A pair of the same skis to slide off by themselves. */
+  spare() { return this.planks.map((p) => new THREE.Mesh(p.geometry, p.material)); }
 }
+
+const ears = (color: number, x: number, y: number, s: number, tip: number) => [-1, 1].map((k) => soft(at(cyl(0.012, s, 0.26, 10), k * x, y, 0.02, 0, 0, -k * tip), color));
+/** The others in the contest, in the order of RIVALS. */
+export const COSTUMES: Look[] = [
+  // The Yeti: horns, grey face and a coat of his own.
+  { jacket: 0x878e96, pants: 0x767d85, helmet: null, skin: 0x4c5158, trim: 0x9aa1a8, bib: 0x9c2b26, boot: 0x4b4f55, glove: 0x565b62, ski: 0x7d2a22,
+    head: () => [soft(at(ball(0.215, 16).scale(1, 1.05, 0.95), 0, 0.25, 0.06), 0x9aa1a8), soft(at(ball(0.15, 12).scale(1.25, 0.8, 0.9), 0, 0.07, -0.07), 0x9aa1a8), ...ears(0x2b2724, 0.25, 0.4, 0.07, 1.05)],
+    torso: () => [soft(at(ball(0.2, 14).scale(1.45, 0.75, 0.95), 0, 0.56, 0.02), 0x949ba3), soft(at(ball(0.2, 14).scale(1.15, 1, 1), 0, 0.02, 0), 0x7f868e)] },
+  // Robot RX-9
+  { jacket: 0x8a929b, pants: 0x6d757e, helmet: 0x9aa3ac, skin: 0x3a4047, trim: 0x2b3036, bib: 0xb8741a, boot: 0x3b4148, glove: 0x3b4148, ski: 0x3d8a84,
+    head: () => [soft(at(cyl(0.012, 0.012, 0.22, 6), 0.1, 0.55, 0.03), 0x2b3036), soft(at(ball(0.035, 8), 0.1, 0.67, 0.03), 0xd1352b), soft(at(rbox(0.07, 0.16, 0.16, 0.02), 0.2, 0.22, 0.02), 0x2b3036), soft(at(rbox(0.07, 0.16, 0.16, 0.02), -0.2, 0.22, 0.02), 0x2b3036)],
+    torso: () => [soft(at(rbox(0.26, 0.3, 0.13, 0.03), 0, 0.32, 0.19), 0x565e67), ...[-1, 1].map((k) => soft(at(cyl(0.04, 0.05, 0.16, 10), k * 0.07, 0.14, 0.2), 0x2b3036))] },
+  // Grandma Halina: flowered scarf, cardigan, skirt over the suit.
+  { jacket: 0x5a3148, pants: 0x3a3440, helmet: null, skin: 0xd8a98a, trim: 0x7d2a3c, bib: 0x6d7f5b, boot: 0x4a3328, glove: 0x6d4a34, ski: 0x6d3f86,
+    head: () => [soft(at(ball(0.205, 16).scale(1, 1.06, 1.02), 0, 0.235, 0.035), 0x9c2f3d), soft(at(ball(0.05, 8).scale(1.4, 0.8, 0.8), 0, 0.03, -0.13), 0x9c2f3d), ...[0.6, 1.5, 2.4, 3.3, 4.2, 5.1].map((a) => soft(at(ball(0.028, 6), Math.sin(a) * 0.17, 0.3 + 0.07 * Math.sin(a * 3), 0.05 + Math.abs(Math.cos(a)) * 0.16), 0xe2c56b))],
+    torso: () => [soft(loft([[0.02, 0.19, 0.155], [-0.12, 0.25, 0.22], [-0.3, 0.3, 0.27], [-0.31, 0.27, 0.24]], 0.07, 20), 0x4a5a44)] },
+  // The alien
+  { jacket: 0x3b4a5e, pants: 0x303c4e, helmet: null, skin: 0x6f9a63, trim: 0x6f9a63, bib: 0x24282f, boot: 0x23272e, glove: 0x6f9a63, ski: 0x56a06a,
+    head: () => [soft(at(ball(0.2, 16).scale(1.02, 1.2, 1.05), 0, 0.28, 0.02), 0x6f9a63), ...[-1, 1].flatMap((k) => [soft(at(cyl(0.01, 0.014, 0.24, 6), k * 0.09, 0.58, 0.02, 0, 0, -k * 0.3), 0x5d8453), soft(at(ball(0.032, 8), k * 0.126, 0.7, 0.02), 0xb9d68f)])] },
+  // Dolores the Sheep
+  { jacket: 0xd8d2c4, pants: 0x2f2b2a, helmet: null, skin: 0x35302e, trim: 0xd8d2c4, bib: 0x35639a, boot: 0x211e1d, glove: 0x211e1d, ski: 0xa64d6a,
+    head: () => [...Array.from({ length: 9 }, (_, i) => soft(at(ball(0.085, 8), Math.sin(i * 0.72) * 0.13, 0.35 + Math.cos(i * 1.7) * 0.05, 0.04 + Math.cos(i * 0.72) * 0.09), 0xe2dccd)), ...[-1, 1].map((k) => soft(at(ball(0.06, 8).scale(1.7, 0.6, 0.8), k * 0.22, 0.22, 0.03, 0, 0, -k * 0.4), 0x35302e))],
+    torso: () => Array.from({ length: 22 }, (_, i) => soft(at(ball(0.105, 8), Math.sin(i * 2.4) * 0.2, 0.02 + (i / 22) * 0.52, Math.cos(i * 2.4) * 0.13), 0xded8c9)) },
+];
 
 export function makeHut() {
   const g = new THREE.Group();

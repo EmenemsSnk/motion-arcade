@@ -5,18 +5,46 @@ import { HILLS, Hill } from './hill';
 
 export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'armsWide' | 'flaps' | 'bank' | 'lunge'>;
 export type Phase = 'gate' | 'run' | 'fly' | 'slide' | 'scores';
-export type JumpEvent = 'go' | 'takeoff' | 'early' | 'touchdown' | 'missed' | 'flap' | 'gust' | 'land' | 'fall' | 'scores' | 'over';
-export interface Jump { length: number; quality: number; /** 0 = both feet together, 0.5 = just a squat, 1 = the real thing. */ telemark: number; fell: boolean; notes: [number, number, number]; points: number }
+export type JumpEvent = 'gate' | 'go' | 'takeoff' | 'early' | 'touchdown' | 'missed' | 'flap' | 'gust' | 'updraft' | 'soar' | 'land' | 'fall' | 'scores' | 'over';
+export interface Jump { length: number; quality: number; /** 0 = both feet together, 0.5 = just a squat, 1 = the real thing. */ telemark: number; fell: boolean; notes: [number, number, number]; points: number; /** Metres lost or won: crouching, the push, balance, rising air. */ parts: { tuck: number; push: number; balance: number; air: number } }
 
 export const ROUNDS = 3;
 const GRAVITY = 9.81, PUSH = 2.4;
 /** A camera sees the push about this late, so the best moment is shifted by it. */
 const LAG = 0.13, WINDOW = 0.5;
 /** Pushing off early: speed of the hop off the track and how fast it is over. */
-const HOP = 2.6, HOP_G = 6.5;
+const SHOVE = 1.6, HOP = 2.6, HOP_G = 6.5;
+/** Rising air: seconds to react. */
+const RISE = 1;
+
+interface Flight { s: number; y: number; vs: number; vy: number; wide: number; airT: number }
+/** One step through the air. The V opens by itself in the first half second. */
+function glide(f: Flight, hill: Hill, dt: number, calm: number, folded: boolean) {
+  f.wide += ((f.airT > 0.12 ? 1 : 0) - f.wide) * Math.min(1, 6 * dt);
+  const v2 = f.vs ** 2 + f.vy ** 2, v = Math.sqrt(v2), lift = 0.0037 * hill.shape.lift * (0.7 + 0.3 * f.wide) * calm * (folded ? 0.55 : 1) * v2, drag = 0.0021 * v2;
+  f.vs += ((-f.vy / v) * lift - (f.vs / v) * drag) * dt;
+  f.vy += ((f.vs / v) * lift - (f.vy / v) * drag - GRAVITY) * dt;
+  f.s += f.vs * dt; f.y += f.vy * dt;
+}
+function carry(hill: Hill, from: Flight) {
+  const f = { s: from.s, y: from.y, vs: from.vs, vy: from.vy, wide: from.wide, airT: from.airT };
+  for (let i = 0; i < 1500 && (f.y > hill.landing(f.s) || f.airT < 0.2); i++) { f.airT += 1 / 30; glide(f, hill, 1 / 30, 1, false); }
+  return hill.measured(f.s);
+}
+/** The whole flight from the lip. */
+const leap = (hill: Hill, speed: number, push: number) => { const a = hill.angleAt(0); return carry(hill, { s: 0.01, y: 0, vs: speed * Math.cos(a), vy: -speed * Math.sin(a) + push * PUSH, wide: 0, airT: 0 }); };
+const best = new Map<Hill, number>();
+/** Speed at the lip after a perfect in-run. */
+function ideal(hill: Hill) {
+  let v = best.get(hill); if (v) return v;
+  let s = hill.gate; v = SHOVE; while (s < 0) { v += slideOn(hill, s, v, 1) / 60; s += v * Math.cos(hill.angleAt(s)) / 60; }
+  best.set(hill, v); return v;
+}
+/** Sitting low is faster, standing up brakes, but not by much. */
+const slideOn = (hill: Hill, s: number, v: number, crouch: number) => GRAVITY * Math.sin(hill.angleAt(s)) * 0.93 - (0.0024 + (1 - Math.min(1, crouch * 1.4)) * 0.0004) * v * v;
 
 export const RIVALS = [
-  { name: 'Yeti', skill: 0.93 }, { name: 'Robot RX-9', skill: 0.84 }, { get name() { return L('Babcia Halina', 'Grandma Halina'); }, skill: 0.74 }, { get name() { return L('Kosmita', 'The Alien'); }, skill: 0.58 }, { get name() { return L('Owca Dolores', 'Dolores the Sheep'); }, skill: 0.4 },
+  { name: 'Yeti', skill: 0.9 }, { name: 'Robot RX-9', skill: 0.76 }, { get name() { return L('Babcia Halina', 'Grandma Halina'); }, skill: 0.62 }, { get name() { return L('Kosmita', 'The Alien'); }, skill: 0.38 }, { get name() { return L('Owca Dolores', 'Dolores the Sheep'); }, skill: 0.08 },
 ] as const;
 
 /** Rules of the ski jumping contest. No rendering here, so tests can jump too. */
@@ -37,19 +65,29 @@ export class JumpSim {
   /** Wing beats in this flight. */
   flaps = 0; private flapSeen = -1;
   wide = 0;
-  telemark = 0; private lunge = false; private squatAt = -9; private wobble = 0; private airT = 0;
+  /** Seconds left to catch the rising air, 0 when there is none. */
+  updraft = 0; private nextLift = 0;
+  telemark = 0; private lunge = false; private squatAt = -9; private wobble = 0; airT = 0;
   jumps: Jump[] = [];
-  rivals = RIVALS.map((r) => ({ name: r.name as string, points: 0 }));
+  /** What the others have jumped so far. `next` is their jump in this round. */
+  rivals = RIVALS.map((r) => ({ name: r.name as string, points: 0, next: null as Jump | null }));
   over = false;
   events: JumpEvent[] = [];
   private seen = -1; private low = 0;
   private rnd: () => number;
 
-  constructor(seed = 1, readonly hill: Hill = HILLS.big) {
-    this.s = hill.gate; this.y = hill.surface(hill.gate); this.rnd = mulberry(seed * 7919);
+  /** @param turn for somebody else's jump: which round it is. Such a contest has one jump and no rivals. */
+  constructor(readonly seed = 1, readonly hill: Hill = HILLS.big, private turn = -1) {
+    this.s = hill.gate; this.y = hill.surface(hill.gate); this.rnd = mulberry(seed * 7919); if (turn < 0) this.others();
   }
 
-  get round() { return this.jumps.length; }
+  get round() { return this.turn < 0 ? this.jumps.length : this.turn; }
+  /** Everybody else's jumps are real ones too, made by the same rules. */
+  private others() { this.rivals.forEach((r, i) => { const s = this.rival(i); while (!s.jumps.length) s.step(1 / 60); r.next = s.jumps[0]; }); }
+  /** That jump, to be watched. */
+  rival(i: number) { return new RivalJump(this.seed * 131 + this.round * 17 + i * 5, this.hill, this.round, RIVALS[i].skill); }
+  /** Who is worth watching before this jump: whoever leads. */
+  get star() { const r = this.rivals; return this.round === 0 ? 1 : r.indexOf([...r].sort((a, b) => b.points - a.points)[0]); }
   get last(): Jump | undefined { return this.jumps[this.jumps.length - 1]; }
   get total() { return this.jumps.reduce((a, j) => a + j.points, 0); }
   /** Seconds until the skis touch the snow, at the present rate. */
@@ -74,26 +112,29 @@ export class JumpSim {
     if (rose) this.low = 0;
 
     if (this.phase === 'gate') {
-      if (this.t > 0.8 && c.crouch > 0.35) this.next('run', 'go');
+      if (this.t > 0.8 && (c.crouch > 0.35 || jumped)) { this.speed = SHOVE; this.next('run', 'go'); } // hands off the bar
     } else if (this.phase === 'run') this.run(dt, jumped, rose);
     else if (this.phase === 'fly') this.fly(dt, c, jumped || rose, beat);
     else if (this.phase === 'slide') this.slide(dt);
-    else { this.coast(dt); if (this.t > 5) this.again(); }
+    else { this.coast(dt); if (this.t > 7) this.again(); }
   }
 
+  /** Jumps made while somebody else was on the hill do not count. */
+  meet(jumps: number) { this.seen = jumps; }
+  /** Enough of the marks. */
+  hurry() { if (this.phase === 'scores') this.t = 9; }
   private next(p: Phase, e: JumpEvent) { this.phase = p; this.t = 0; this.events.push(e); }
 
   private again() {
     if (this.round >= ROUNDS) { this.over = true; this.events.push('over'); return; }
-    this.phase = 'gate'; this.t = 0; this.s = this.hill.gate; this.y = this.hill.surface(this.s);
+    this.others(); this.next('gate', 'gate');
+     this.s = this.hill.gate; this.y = this.hill.surface(this.s);
     this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = 0; this.slip = 1; this.push = null; this.low = 0;
   }
 
   private run(dt: number, jumped: boolean, rose: boolean) {
     const { hill } = this;
-    // Sitting low is faster, standing up brakes.
-    const drag = 0.0024 + (1 - Math.min(1, this.crouch * 1.4)) * 0.002;
-    this.speed += (GRAVITY * Math.sin(this.hill.angleAt(this.s)) * 0.93 - drag * this.speed ** 2) * dt;
+    this.speed += slideOn(hill, this.s, this.speed, this.crouch) * dt;
     this.s += this.speed * Math.cos(this.hill.angleAt(this.s)) * dt;
     // Whoever pushes off early leaves the track early. With enough track left they come down again and can retry.
     if (this.hopV || this.hop > 0) {
@@ -106,7 +147,7 @@ export class JumpSim {
     this.s = Math.max(this.s, 0.01); this.y = this.hop;
     const a = hill.angleAt(0);
     this.vs = this.speed * Math.cos(a); this.vy = -this.speed * Math.sin(a) + (this.push ?? 0) * PUSH;
-    this.airT = 0; this.squatAt = -9; this.nextGust = 0.7 + this.rnd() * 0.5;
+    this.airT = 0; this.squatAt = -9; this.nextGust = 1 + this.rnd() * 0.5; this.nextLift = 1.5 + this.rnd() * 0.7; this.updraft = this.soared = 0; this.lunge = false; if (this.push !== null) this.weigh();
     this.next('fly', 'takeoff');
   }
 
@@ -122,46 +163,49 @@ export class JumpSim {
     this.airT += dt;
     // The camera is late, so a push just after the lip still counts.
     if (this.push === null) {
-      if (pushed) { this.push = this.slip * Math.max(0, 1 - Math.max(0, this.airT - LAG - 0.07) / WINDOW); this.vy += this.push * PUSH; }
-      else if (this.airT > 0.6) { this.push = 0; this.events.push('missed'); }
+      if (pushed) { this.push = this.slip * Math.max(0, 1 - Math.max(0, this.airT - LAG - 0.07) / WINDOW); this.vy += this.push * PUSH; this.weigh(); pushed = false; }
+      else if (this.airT > 0.6) { this.push = 0; this.weigh(); this.events.push('missed'); }
     }
-    this.wide += ((c.armsWide ? 1 : 0) - this.wide) * Math.min(1, 14 * dt);
 
     this.nextGust -= dt;
     if (this.nextGust <= 0) {
-      this.wind = (this.rnd() < 0.5 ? -1 : 1) * (0.55 + this.rnd() * 0.45 + this.round * 0.12);
-      this.nextGust = 1.1 + this.rnd() * 0.7; this.events.push('gust');
+      this.wind = (this.rnd() < 0.5 ? -1 : 1) * (0.5 + this.rnd() * 0.35 + this.round * 0.1);
+      this.nextGust = 1.5 + this.rnd() * 0.9; this.events.push('gust');
     }
-    this.wind *= 1 - Math.min(1, 0.5 * dt);
-    this.tiltV += (this.wind * 2.6 + this.tilt * 0.8 + Math.max(-1, Math.min(1, c.lean + c.bank * 0.6)) * 8.5 - this.tiltV * 4.4) * dt;
+    this.wind *= 1 - Math.min(1, 0.6 * dt);
+    // The skis steady themselves a little, so a calm hand is enough and a short lean is a short correction.
+    this.tiltV += (this.wind * 3.1 - this.tilt * 0.5 + Math.max(-1, Math.min(1, c.lean + c.bank * 0.6)) * 9 - this.tiltV * 5) * dt;
     this.tilt = Math.max(-1, Math.min(1, this.tilt + this.tiltV * dt));
     if (Math.abs(this.tilt) === 1) this.tiltV = 0;
-    // Flapping steadies the jumper and carries a little, less with every beat. Judges frown at it.
-    if (beat && this.airT > 0.3) {
-      this.vy += 0.42 * 0.86 ** this.flaps; this.flaps++;
-      this.tilt *= 0.68; this.tiltV *= 0.35; this.events.push('flap');
-    }
+
+    // Warm air rising off the hill: whoever reacts is carried further.
+    this.updraft = Math.max(0, this.updraft - dt); this.nextLift -= dt;
+    if (this.nextLift <= 0 && this.toGround > 1.5) { this.updraft = RISE; this.nextLift = 2.7 + this.rnd() * 0.9; this.events.push('updraft'); }
+    if ((pushed || beat) && this.updraft > 0) {
+      const before = this.forecast(); this.updraft = 0; this.vy += hill.shape.soar; this.soared += this.forecast() - before; this.events.push('soar');
+    } else if (beat && this.airT > 0.3) { this.tilt *= 0.68; this.tiltV *= 0.35; this.flaps++; this.events.push('flap'); } // waving the arms steadies, the judges frown
     this.wobble += Math.abs(this.tilt) * dt;
 
     const down = c.crouch > 0.35 || c.lunge > 0.5;
     if (down) { if (this.squatAt < 0) this.squatAt = this.airT; } else this.squatAt = -9;
     const h = this.y - hill.landing(this.s);
-    this.lunge = c.lunge > 0.5 || (c.armsWide && down);
-    const calm = 1 - 0.55 * Math.abs(this.tilt), folded = down ? 0.55 : 1;
-    const v2 = this.vs ** 2 + this.vy ** 2, v = Math.sqrt(v2);
-    const lift = 0.0037 * hill.shape.lift * (0.6 + 0.4 * this.wide) * calm * folded * v2, drag = 0.0021 * v2;
-    this.vs += ((-this.vy / v) * lift - (this.vs / v) * drag) * dt;
-    this.vy += ((this.vs / v) * lift - (this.vy / v) * drag - GRAVITY) * dt;
-    this.s += this.vs * dt; this.y += this.vy * dt;
+    this.lunge ||= c.lunge > 0.5;
+    glide(this, hill, dt, 1 - hill.shape.tip * Math.abs(this.tilt), down);
     this.telemark = h < 5 && down ? Math.min(1, this.telemark + 5 * dt) : Math.max(0, this.telemark - 5 * dt);
     if (this.y <= hill.landing(this.s) && this.airT > 0.2) this.touch();
   }
+
+  /** How long the jump will be if nothing more goes wrong or right. */
+  forecast() { return this.phase === 'fly' ? carry(this.hill, this) : 0; }
+  /** What the in-run and the push have given, for the verdict afterwards. */
+  private weigh() { const { hill } = this; this.start = { best: leap(hill, ideal(hill), 1), fast: leap(hill, this.speed, 1), real: leap(hill, this.speed, this.push ?? 0) }; }
+  private start = { best: 0, fast: 0, real: 0 }; private soared = 0;
 
   private touch() {
     const { hill } = this, { base, meter } = hill.shape;
     this.y = hill.landing(this.s);
     const fell = Math.abs(this.tilt) > 0.72;
-    const telemark = fell || this.squatAt < 0 || this.airT - this.squatAt > 1.5 ? 0 : this.lunge ? 1 : 0.5;
+    const telemark = fell || this.squatAt < 0 || this.airT - this.squatAt > 1.5 ? 0 : this.lunge || this.airT - this.squatAt < 0.75 ? 1 : 0.5;
     const length = Math.round(hill.measured(this.s) * 2) / 2;
     const shaky = Math.min(4, (this.wobble / Math.max(1, this.airT)) * 7);
     const notes = [0, 1, 2].map(() => {
@@ -169,17 +213,19 @@ export class JumpSim {
       return Math.round(Math.max(5, Math.min(20, n)) * 2) / 2;
     }) as Jump['notes'];
     const points = Math.round(Math.max(0, base + (length - hill.k) * meter) + notes[0] + notes[1] + notes[2]);
-    this.jumps.push({ length, quality: this.push ?? 0, telemark, fell, notes, points });
+    if (this.push === null) { this.push = 0; this.weigh(); }
+    const { best, fast, real } = this.start, parts = { tuck: fast - best, push: real - fast, air: this.soared, balance: Math.min(0, length - real - this.soared) };
+    this.jumps.push({ length, quality: this.push, telemark, fell, notes, points, parts });
     this.speed = Math.hypot(this.vs, this.vy);
     this.telemark = telemark;
-    this.rivals.forEach((r, i) => { r.points += Math.round(base - 22 + RIVALS[i].skill * 88 + (this.rnd() - 0.5) * 22); });
+    this.rivals.forEach((r) => { r.points += r.next?.points ?? 0; });
     this.next('slide', fell ? 'fall' : 'land');
   }
 
   private slide(dt: number) {
     this.coast(dt);
     if (this.t > 1) this.telemark = Math.max(0, this.telemark - 2 * dt);
-    if (this.t > 2.6) this.next('scores', 'scores');
+    if (this.t > (this.last!.fell ? 3.8 : 2.8)) this.next('scores', 'scores');
   }
 
   /** Down the hill and to a stop on the flat. */
@@ -187,7 +233,29 @@ export class JumpSim {
     this.tilt *= 1 - Math.min(1, 5 * dt);
     this.s += this.speed * Math.cos(this.hill.angleAt(this.s)) * dt;
     this.y = this.hill.surface(this.s);
-    const brake = this.last!.fell ? 9 : this.s > this.hill.shape.out[0] + 56 ? 11 : 0.5;
+    const brake = this.last!.fell ? 9.5 : this.s > this.hill.shape.out[0] + 56 ? 11 : 0.5;
     this.speed = Math.max(0, this.speed + (GRAVITY * Math.sin(this.hill.angleAt(this.s)) * 0.5 - brake) * dt);
+  }
+}
+
+/** Somebody else's jump: the same rules, played with a given skill from 0 to 1. */
+export class RivalJump extends JumpSim {
+  private dice; private when; private balance; private lands; private c = { lean: 0, crouch: 0, jumps: 0, armsWide: false, flaps: 0, bank: 0, lunge: 0 }; private catches = false; private was = 0;
+  constructor(seed: number, hill: Hill, round: number, skill: number) {
+    super(seed, hill, round); this.dice = mulberry(seed + 99); const miss = (1 - skill) * (0.25 + this.dice() * 0.75);
+    this.when = 0.02 + miss * 0.5; this.balance = 0.5 + skill * 1.6; this.lands = this.dice() < skill + 0.1; this.skill = skill;
+  }
+  private skill;
+  override step(dt: number) {
+    const { c } = this, p = this.phase;
+    c.crouch = p === 'gate' ? 1 : p === 'run' && this.toLip > this.when ? 0.36 + this.skill * 0.5 : 0; c.lean = 0;
+    if (p === 'run' && this.toLip <= this.when && !c.jumps) c.jumps = 1;
+    if (p === 'fly') {
+      c.lean = Math.max(-1, Math.min(1, -this.tilt * this.balance));
+      if (this.updraft > this.was) this.catches = this.dice() < this.skill * 0.9; this.was = this.updraft;
+      if (this.catches && this.updraft > 0 && this.updraft < 0.6) { c.jumps++; this.catches = false; }
+      if (this.lands && this.toGround < 0.5) c.crouch = 1;
+    }
+    super.step(dt, c);
   }
 }

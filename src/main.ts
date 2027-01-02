@@ -17,6 +17,7 @@ import { YetiRun } from './games/yeti-run/game';
 import { Reel, Shape, clipType } from './games/yeti-run/reel';
 import { $, big, num, prompt, store, text } from './ui/dom';
 import { L, preferred, repaint, setLang } from './ui/i18n';
+import { hush } from './ui/speaker';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
@@ -57,7 +58,8 @@ let count = -1;
 
 function go(next: State) {
   state = next; clock = 0; lost = 0; count = -1;
-  document.body.dataset.state = next; document.body.dataset.game = game.id;
+  document.body.dataset.state = next; document.body.dataset.game = game.id; if (next !== 'play') document.body.classList.remove('skips');
+  if (next === 'pause' || next === 'menu') hush();
   big(''); hand.rest(0.8);
   (document.activeElement as HTMLElement | null)?.blur();
   audio.setMusic(next === 'play');
@@ -255,6 +257,7 @@ function frame(now: number) {
     case 'play':
       jumpsGiven = m.jumps - jumpsSkipped;
       game.play(dt, { ...m, jumps: jumpsGiven }); keepFace(dt);
+      document.body.classList.toggle('skips', !!game.skippable);
       if (!game.active) document.body.dataset.state = 'end';
       if (game.outcome) results();
       break;
@@ -303,7 +306,7 @@ const on = (s: string, f: () => void) => document.querySelectorAll(s).forEach((b
 on('#start', () => { if (test === 'clip') { audio.unlock(); startTest(); } else void startCamera(); });
 on('#keys', () => {
   audio.unlock(); source = startKeyboardPose(onPose);
-  keys = true; speak(); ready();
+  keys = true; document.body.dataset.keys = '1'; speak(); ready();
 });
 on('#toRoutes', () => { showFace(); go('routes'); });
 on('#face', () => { if (face) { face = false; showFace(); } else go('consent'); });
@@ -330,13 +333,13 @@ const showEyes = () => text('#eyes', eyes ? L('Widok: oczami skoczka', 'View: ju
 on('#eyes', () => { eyes = !eyes; store.set('eyes', eyes ? '1' : '0'); showEyes(); });
 on('#again', () => start(game, true));
 on('#recal', ready);
-on('#skip', () => yeti.skipEnding());
+on('#skip', () => game.cut?.());
 on('#pause', () => pause(false));
 on('#resume', () => go('resume'));
 on('.menu', () => { dropClips(); game = yeti; go('menu'); });
 on('.sound', () => { setSound(audio.muted); });
 function setSound(yes: boolean) {
-  audio.setMuted(!yes); store.set('sound', yes ? '1' : '0');
+  audio.setMuted(!yes); if (!yes) hush(); store.set('sound', yes ? '1' : '0');
   document.querySelectorAll('.sound').forEach((b) => { b.textContent = yes ? L('Dźwięk: tak', 'Sound: on') : L('Dźwięk: nie', 'Sound: off'); });
 }
 on('.shakes', () => { setShakes(!shakes); });
@@ -362,7 +365,8 @@ speak();
 document.fonts.load("italic 800 40px 'Barlow Condensed'", 'METAŻÓŁĆ').then(repaint, () => {});
 
 addEventListener('keydown', (e) => {
-  if (document.body.dataset.state === 'end' && (e.code === 'Enter' || e.code === 'Escape')) { yeti.skipEnding(); return; }
+  if (document.body.dataset.state === 'end' && (e.code === 'Enter' || e.code === 'Escape')) { game.cut?.(); return; }
+  if (state === 'play' && game.skippable && e.code === 'Enter') { game.cut!(); return; }
   if (e.code !== 'KeyP' && e.code !== 'Escape' || e.repeat) return;
   if (state === 'play' && game.active) pause(false); else if (state === 'pause' && !absent) go('resume');
 });

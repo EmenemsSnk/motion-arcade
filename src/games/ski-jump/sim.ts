@@ -8,7 +8,8 @@ export type Phase = 'gate' | 'run' | 'fly' | 'slide' | 'scores';
 export type JumpEvent = 'gate' | 'go' | 'takeoff' | 'early' | 'touchdown' | 'missed' | 'flap' | 'gust' | 'updraft' | 'soar' | 'land' | 'fall' | 'scores' | 'over';
 export interface Jump { length: number; quality: number; /** 0 = both feet together, 0.5 = just a squat, 1 = the real thing. */ telemark: number; fell: boolean; notes: [number, number, number]; points: number; /** Metres lost or won: crouching, the push, balance, rising air. */ parts: { tuck: number; push: number; balance: number; air: number } }
 
-export const ROUNDS = 3;
+/** Jumps that count. A contest can open with a trial jump that does not. */
+export const ROUNDS = 2;
 const GRAVITY = 9.81, PUSH = 2.4;
 /** A camera sees the push about this late, so the best moment is shifted by it. */
 const LAG = 0.13, WINDOW = 0.5;
@@ -69,6 +70,8 @@ export class JumpSim {
   updraft = 0; private nextLift = 0;
   telemark = 0; private lunge = false; private squatAt = -9; private wobble = 0; airT = 0;
   jumps: Jump[] = [];
+  /** The jump just made, the trial one included. */
+  last: Jump | undefined;
   /** What the others have jumped so far. `next` is their jump in this round. */
   rivals = RIVALS.map((r) => ({ name: r.name as string, points: 0, next: null as Jump | null }));
   over = false;
@@ -77,7 +80,7 @@ export class JumpSim {
   private rnd: () => number;
 
   /** @param turn for somebody else's jump: which round it is. Such a contest has one jump and no rivals. */
-  constructor(readonly seed = 1, readonly hill: Hill = HILLS.big, private turn = -1) {
+  constructor(readonly seed = 1, readonly hill: Hill = HILLS.big, private turn = -1, public trial = false) {
     this.s = hill.gate; this.y = hill.surface(hill.gate); this.rnd = mulberry(seed * 7919); if (turn < 0) this.others();
   }
 
@@ -88,7 +91,6 @@ export class JumpSim {
   rival(i: number) { return new RivalJump(this.seed * 131 + this.round * 17 + i * 5, this.hill, this.round, RIVALS[i].skill); }
   /** Who is worth watching before this jump: whoever leads. */
   get star() { const r = this.rivals; return this.round === 0 ? 1 : r.indexOf([...r].sort((a, b) => b.points - a.points)[0]); }
-  get last(): Jump | undefined { return this.jumps[this.jumps.length - 1]; }
   get total() { return this.jumps.reduce((a, j) => a + j.points, 0); }
   /** Seconds until the skis touch the snow, at the present rate. */
   get toGround() { const fall = -this.vy - this.vs * Math.tan(this.hill.angleAt(this.s)); return fall > 0.1 ? this.height / fall : 9; }
@@ -126,9 +128,10 @@ export class JumpSim {
   private next(p: Phase, e: JumpEvent) { this.phase = p; this.t = 0; this.events.push(e); }
 
   private again() {
+    if (this.trial) this.trial = false; else if (this.round < ROUNDS) this.others();
     if (this.round >= ROUNDS) { this.over = true; this.events.push('over'); return; }
-    this.others(); this.next('gate', 'gate');
-     this.s = this.hill.gate; this.y = this.hill.surface(this.s);
+    this.next('gate', 'gate');
+    this.s = this.hill.gate; this.y = this.hill.surface(this.s);
     this.speed = this.tilt = this.tiltV = this.wide = this.telemark = this.wobble = this.wind = 0; this.hop = this.hopV = this.flaps = 0; this.slip = 1; this.push = null; this.low = 0;
   }
 
@@ -169,7 +172,7 @@ export class JumpSim {
 
     this.nextGust -= dt;
     if (this.nextGust <= 0) {
-      this.wind = (this.rnd() < 0.5 ? -1 : 1) * (0.5 + this.rnd() * 0.35 + this.round * 0.1);
+      this.wind = (this.rnd() < 0.5 ? -1 : 1) * (0.5 + this.rnd() * 0.35 + this.round * 0.15) * (this.trial ? 0.6 : 1);
       this.nextGust = 1.5 + this.rnd() * 0.9; this.events.push('gust');
     }
     this.wind *= 1 - Math.min(1, 0.6 * dt);
@@ -215,10 +218,10 @@ export class JumpSim {
     const points = Math.round(Math.max(0, base + (length - hill.k) * meter) + notes[0] + notes[1] + notes[2]);
     if (this.push === null) { this.push = 0; this.weigh(); }
     const { best, fast, real } = this.start, parts = { tuck: fast - best, push: real - fast, air: this.soared, balance: Math.min(0, length - real - this.soared) };
-    this.jumps.push({ length, quality: this.push, telemark, fell, notes, points, parts });
+    this.last = { length, quality: this.push, telemark, fell, notes, points, parts };
+    if (!this.trial) { this.jumps.push(this.last); this.rivals.forEach((r) => { r.points += r.next?.points ?? 0; }); }
     this.speed = Math.hypot(this.vs, this.vy);
     this.telemark = telemark;
-    this.rivals.forEach((r) => { r.points += r.next?.points ?? 0; });
     this.next('slide', fell ? 'fall' : 'land');
   }
 

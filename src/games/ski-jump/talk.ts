@@ -2,13 +2,15 @@
 import { L } from '../../ui/i18n';
 import type { Jump } from './sim';
 
-export type Moment = 'hello' | 'guest' | 'bar' | 'perfect' | 'weak' | 'early' | 'missed' | 'gust' | 'wobble' | 'soar' | 'far' | 'landGood' | 'landOk' | 'landShort' | 'fall' | 'down' | 'lead' | 'behind';
+export type Moment = 'hello' | 'trial' | 'tried' | 'guest' | 'bar' | 'perfect' | 'weak' | 'early' | 'missed' | 'gust' | 'wobble' | 'soar' | 'far' | 'landGood' | 'landOk' | 'landShort' | 'fall' | 'down' | 'lead' | 'behind';
 export interface Line { who: string; text: string; second: boolean; urgent: boolean }
 
 const MIETEK = 'Mietek', BOZENA = () => L('Bożena', 'Bozena');
 /** [second voice, text]. Called anew each time, because the language may change. */
 const lines = (name: string, m: string): Record<Moment, [boolean, string][]> => ({
   hello: [[false, L('Dzień dobry państwu, witamy ze skoczni!', 'Good afternoon and welcome to the hill!')], [false, L('Trybuny pełne, oscypki gorące, zaczynamy!', 'The stands are full, the cheese is hot, off we go!')]],
+  trial: [[false, L('Seria próbna. Spokojnie, to się jeszcze nie liczy.', 'A trial jump. Take it easy, this one does not count.')], [true, L('Najpierw skok na rozgrzewkę.', 'First a jump to warm up.')]],
+  tried: [[true, L('Rozgrzewka za nami. Teraz skaczemy na punkty!', 'That was the warm-up. Now it counts!')], [false, L('Dobrze, próba zaliczona. Zaczynamy konkurs!', 'Good, the trial is done. Let the contest begin!')]],
   guest: [[true, L(`Na belce ${name}. Zobaczmy, co dziś pokaże.`, `On the bar: ${name}. Let us see what today brings.`)], [false, L(`A teraz ${name}, faworyt bukmacherów.`, `And now ${name}, the bookmakers' favourite.`)]],
   bar: [[false, L('Cisza na trybunach. Teraz reprezentant gospodarzy!', 'The stands go quiet. Now for the home favourite!')], [true, L('Zielone światło. Można ruszać.', 'The light is green. Ready to go.')], [false, L('Ostatni raz poprawia gogle…', 'One last touch to the goggles…')]],
   perfect: [[false, L('Co za wybicie! W punkt!', 'What a take-off! Spot on!')], [true, L('Idealnie na progu!', 'Perfect at the edge!')]],

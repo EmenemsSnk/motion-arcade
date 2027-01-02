@@ -24,7 +24,7 @@ body { font: 500 var(--u)/1.3 'Barlow Condensed', 'Arial Narrow', sans-serif; co
 main { position: fixed; inset: 0; pointer-events: none; }
 section { display: none; position: absolute; pointer-events: auto; }
 body[data-state=title] [data-screen=title], body[data-state=loading] [data-screen=loading], body[data-state=calibrate] [data-screen=calibrate],
-body[data-state=menu] [data-screen=menu], body[data-state=routes] [data-screen=routes], body[data-state=hills] [data-screen=hills], body[data-state=pause] [data-screen=pause], body[data-state=result] [data-screen=result], body[data-state=clip] [data-screen=clip], body[data-state=consent] [data-screen=consent] { display: flex; }
+body[data-state=menu] [data-screen=menu], body[data-state=routes] [data-screen=routes], body[data-state=hills] [data-screen=hills], body[data-state=pause] [data-screen=pause], body[data-state=howto] [data-screen=howto], body[data-state=result] [data-screen=result], body[data-state=clip] [data-screen=clip], body[data-state=consent] [data-screen=consent] { display: flex; }
 .panel {
   flex-direction: column; gap: calc(var(--u) * .7); left: max(var(--l), 5vw); top: 50%; translate: 0 -50%;
   width: min(calc(var(--u) * 21), 46vw); max-height: calc(100% - var(--t) - var(--b)); overflow: auto;
@@ -136,7 +136,7 @@ main button.three { background: #147a55; } main button.three:is(:hover, .aim) { 
 #notes b { display: block; font: italic 800 calc(var(--u) * 2.8)/1.1 'Barlow Condensed', sans-serif; }
 @keyframes card { from { opacity: 0; transform: translateY(60%) rotate(-6deg); } }
 #why { position: absolute; left: 50%; translate: -50%; top: calc(var(--t) + var(--u) * 5.2); width: max-content; max-width: 94vw; padding: .55em .9em .6em; color: var(--ink); background: var(--cream); border-radius: 6px; text-shadow: none; font-size: calc(var(--u) * 1.15); }
-#why dl { grid-template-columns: auto auto; gap: .05em 1.2em; font-size: 1em; } #why p { margin-top: .35em; max-width: 24em; font-weight: 700; } #why .less { color: #b3261e; } #why .more { color: #0f6b43; }
+#why dl { grid-template-columns: auto auto; gap: .05em 1.2em; font-size: 1em; } #why p { margin-top: .35em; max-width: 24em; font-weight: 700; } #why .head { margin: 0 0 .3em; font-style: italic; font-size: 1.15em; } #why .less { color: #b3261e; } #why .more { color: #0f6b43; }
 #talk { position: absolute; left: 50%; translate: -50%; bottom: calc(var(--b) + 10px); width: max-content; max-width: calc(100vw - 300px); padding: .3em .7em; border-radius: 6px; background: #14121fd9; color: #fff; text-shadow: none; font-size: calc(var(--u) * 1.15); text-wrap: balance; transition: opacity .2s; }
 #talk:empty { opacity: 0; } #talk b { color: var(--cheese); margin-right: .4em; }
 body:not([data-game=jump]) :is(#talk, #why), body[data-state=pause] :is(#talk, #why) { display: none; }
@@ -147,6 +147,22 @@ main button.two { background: #5b3b9a; } main button.two:is(:hover, .aim) { back
 
 main button.dusk { background: #b4481f; } main button.dusk:is(:hover, .aim) { background: #943815; }
 main button.sky { background: #1d6fb8; } main button.sky:is(:hover, .aim) { background: #155a99; }
+
+/* How to jump */
+body:not([data-game=jump]) #howPause { display: none; }
+.panel[data-screen=howto] { width: min(calc(var(--u) * 52), 100vw - var(--l) - var(--r)); left: 50%; translate: -50% -50%; }
+#steps { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(var(--u) * .9); }
+#steps .scene { display: block; width: 100%; border-radius: 6px; background: #cfe3f5; fill: none; stroke: var(--ink); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+#steps .scene circle { fill: var(--ink); stroke: none; } #steps .snow { fill: #fff; stroke: none; } #steps .ski { stroke: #c9a227; stroke-width: 4; } #steps .move { stroke: var(--red); stroke-width: 5; }
+#steps h3 { display: flex; align-items: center; gap: .35em; margin: .35em 0 .1em; font: italic 800 calc(var(--u) * 1.45)/1 'Barlow Condensed', sans-serif; }
+#steps h3 i { flex: none; width: 1.35em; text-align: center; line-height: 1.35em; border-radius: 50%; background: var(--ink); color: #fff; font-size: .8em; }
+#steps h3 span { margin-left: auto; display: flex; gap: .25em; } #steps h3 svg { height: 1.9em; fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; } #steps h3 svg circle { fill: var(--ink); stroke: none; }
+kbd { padding: .1em .45em .15em; border: 2px solid var(--ink); border-bottom-width: 4px; border-radius: 5px; background: #fff; font: 700 .8em/1.3 'Barlow Condensed', sans-serif; }
+@media (max-aspect-ratio: 1/1) { .panel[data-screen=howto] { width: min(94vw, 34rem); max-height: 92%; translate: -50%; } #steps { grid-template-columns: 1fr; gap: calc(var(--u) * .5); } #steps li { display: grid; grid-template-columns: 30% 1fr; column-gap: .7em; } #steps .scene { grid-row: 1 / 3; } #steps p { line-height: 1.15; } }
+@media (max-height: 480px) { .panel[data-screen=howto] { width: 96vw; gap: .35em; padding-top: calc(var(--u) * .5 + 10px); padding-bottom: .5em; } [data-screen=howto] .note { display: none; } #steps .scene { width: 52%; } #steps p { line-height: 1.1; } main [data-screen=howto] .pair button { min-height: calc(var(--u) * 2.7); font-size: calc(var(--u) * 1.3); } }
+/* A trial jump shows when to push off: the marker runs into the green. */
+#edge { position: absolute; top: calc(var(--t) + 10px); left: 50%; translate: -50%; width: min(44vw, 340px); height: 26px; border: 4px solid var(--ink); border-radius: 8px; background: linear-gradient(90deg, #fff6e6 86%, var(--teal) 86%); }
+#edge i { position: absolute; top: -9px; left: calc(var(--at) * 100%); width: 14px; height: 36px; margin-left: -7px; border: 3px solid var(--ink); border-radius: 5px; background: #fff; } #edge span { position: absolute; top: 30px; right: 0; font-weight: 700; }
 
 /* Hand pointer */
 #hand { position: fixed; left: 0; top: 0; width: 84px; margin: -42px; opacity: 0; pointer-events: none; }

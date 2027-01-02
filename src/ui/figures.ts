@@ -10,6 +10,7 @@ const F = {
   turn: '<circle cx="50" cy="16" r="12"/><path d="M50 30v32M50 62 40 92M50 62l12 30M50 38l-8 18M50 38l10 16"/><path class="move" d="M18 50c0 22 64 22 64 0m-8 6 8-8 7 9"/>',
   flap: '<circle cx="50" cy="20" r="12"/><path d="M50 34v30M50 64 38 94M50 64l12 30M50 42 22 34M50 42l28-8"/><path class="move" d="M12 24v32m-7-8 7 8 7-8M12 24l-6 7M12 24l6 7M88 24v32m-7-8 7 8 7-8M88 24l-6 7M88 24l6 7"/>',
   lunge: '<circle cx="50" cy="20" r="12"/><path d="M50 34v26M50 42H14M50 42h36"/><path class="move" d="M50 60 28 68v24M50 60l18 14 18 18"/>',
+  stand: '<circle cx="50" cy="16" r="12"/><path d="M50 30v34M50 64 42 95M50 64l8 31M50 38 38 62M50 38l12 24"/>',
   one: '<circle cx="50" cy="28" r="12"/><path d="M50 42v26M50 68 38 95M50 68l12 27M50 48 32 66"/><path class="move" d="M50 48l22-14V8"/>',
 };
 export type Figure = keyof typeof F;

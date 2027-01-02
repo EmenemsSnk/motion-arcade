@@ -249,12 +249,12 @@ export class Rider extends THREE.Group {
   constructor(private skis = false, look: Look = {}) {
     super();
     const JACKET = look.jacket ?? 0x1a4f9c, TRIM = look.trim ?? 0xe9ebee, PANTS = look.pants ?? 0x1b3f7c, DARK = 0x16181f, HELMET = look.helmet ?? 0xd8dadd, SKIN = look.skin ?? 0xd09a76, BOOT = look.boot ?? 0xd5d8dd, BIB = look.bib ?? 0xd6d9dd, SKI = look.ski ?? 0xc9a227;
-    // Rounded outline, both ends curling up.
+    // A board has two rounded ends curling up. A jumping ski is flat and cut straight at the back; only its tip (towards -z) is round and rises.
     const plank = (w: number, len: number, x: number, color: number) => {
       const g = new THREE.BoxGeometry(w, 0.035, len, 2, 1, 40), p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
-        const z = p.getZ(i) / (len / 2), k = Math.max(0, Math.abs(z) - 0.74) / 0.26, waist = skis ? 1 : 0.88 + 0.12 * Math.min(1, z * z * 1.6);
-        p.setY(i, p.getY(i) + k * k * (skis ? 0.16 : 0.19)); p.setX(i, x + p.getX(i) * waist * Math.sqrt(Math.max(0.02, 1 - k ** 2.6)));
+        const z = p.getZ(i) / (len / 2), k = Math.max(0, (skis ? -z : Math.abs(z)) - (skis ? 0.8 : 0.74)) / (skis ? 0.2 : 0.26), waist = skis ? 1 : 0.88 + 0.12 * Math.min(1, z * z * 1.6);
+        p.setY(i, p.getY(i) + k * k * (skis ? 0.2 : 0.19)); p.setX(i, x + p.getX(i) * waist * Math.sqrt(Math.max(0.02, 1 - k ** 2.6)));
       }
       return g;
     };
@@ -430,7 +430,7 @@ export class Jumper extends Rider {
     this.armL.position.z = this.armR.position.z = 0;
     this.board.rotation.set(fly * 0.86, 0, 0); this.step = -telemark;
     // The V: tips apart, tails nearly touching, the soles turned out a little.
-    this.feet.forEach((f, i) => { const s = i ? 1 : -1; f.rotation.set(0, -s * fly * 0.27, s * fly * 0.24); f.position.x = s * (0.17 + fly * 0.07); });
+    this.feet.forEach((f, i) => { const s = i ? 1 : -1; f.rotation.set(0, -s * fly * 0.27, s * fly * 0.24); f.position.x = s * (0.17 + fly * 0.2); });
     this.body.position.z = sit * 0.34; this.legs(this.torso.position.y);
   }
   /** After a fall, `t` seconds in: over and over, then flat on the back, one arm up when `ok`. */

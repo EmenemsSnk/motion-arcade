@@ -39,15 +39,18 @@ export class SkiJump implements Game {
   }
   private eyes = false;
   setEyes(on: boolean) { this.eyes = on; this.views.forEach((v) => { v.eyes = on; }); }
-  get record() { return { big: 'jump', mammoth: 'fly', giant: 'giant' }[this.hill.shape.id]; }
+  /** Named anew when the contest went from three jumps to two. */
+  get record() { return { big: 'jump2', mammoth: 'fly2', giant: 'giant2' }[this.hill.shape.id]; }
 
   get active() { return !this.sim.over; }
   resized() { this.view.resized(); }
 
-  begin() {
-    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6), this.hill);
+  /** @param quick another go: whoever has just jumped needs no trial */
+  begin(quick = false) {
+    this.sim = new JumpSim(this.seed ?? Math.floor(Math.random() * 1e6), this.hill, -1, !quick);
     this.outcome = null; this.ticked = false; $('#notes').hidden = $('#why').hidden = true; big(''); this.talk = new Talk(this.sim.seed % 2); this.talkT = this.busy = 0; text('#talk', '');
-    this.invite(); this.say('hello'); this.hud();
+    if (quick) { this.invite(); this.say('hello'); } else { this.guest = null; this.say('trial'); }
+    this.hud();
   }
 
   /** The best of the others goes first: the player sees how it is done, or skips it. */
@@ -106,13 +109,14 @@ export class SkiJump implements Game {
 
   private hint(): Prompt {
     const { sim } = this, keys = !!document.body.dataset.keys, key = (k: string) => (keys ? ` (${k})` : '');
-    if (sim.phase === 'gate') return ['crouch', L(`Przysiądź, żeby ruszyć${key('strzałka w dół')}`, `Crouch to set off${key('down arrow')}`), sim.t > 1];
-    if (sim.phase === 'run') return sim.toLip < 0.62 ? ['jump', L(`Wybij się!${key('spacja')}`, `Jump!${key('space')}`), true] : ['crouch', L('Nisko! Czekaj na próg', 'Stay low! Wait for the edge')];
+    const t = sim.trial, step = (n: number, pl: string, en: string) => (t ? `${n}/4 ${L(pl, en)}: ` : '');
+    if (sim.phase === 'gate') return ['crouch', step(1, 'Najazd', 'In-run') + L(`Przysiądź, żeby ruszyć${key('strzałka w dół')}`, `Crouch to set off${key('down arrow')}`), sim.t > 1];
+    if (sim.phase === 'run') return sim.toLip < 0.62 ? ['jump', step(2, 'Wybicie', 'Take-off') + (t ? L(`teraz!${key('spacja')}`, `now!${key('space')}`) : L(`Wybij się!${key('spacja')}`, `Jump!${key('space')}`)), true] : ['crouch', step(1, 'Najazd', 'In-run') + L('Nisko! Czekaj na próg', 'Stay low! Wait for the edge')];
     if (sim.phase !== 'fly') return null;
-    if (sim.toGround < 1.15 && sim.t > 1.2) return ['crouch', L(`Ląduj: ugnij kolana!${key('strzałka w dół')}`, `Land: bend your knees!${key('down arrow')}`), true];
-    if (sim.updraft > 0) return ['jump', L(`Noszenie! Podskocz!${key('spacja')}`, `Rising air! Jump!${key('space')}`), true];
-    if (Math.abs(sim.tilt) > 0.22) return [sim.tilt > 0 ? 'left' : 'right', sim.tilt > 0 ? L('Przechyl się w lewo', 'Lean left') : L('Przechyl się w prawo', 'Lean right'), Math.abs(sim.tilt) > 0.5];
-    return null;
+    if (sim.toGround < 1.15 && sim.t > 1.2) return ['crouch', step(4, 'Lądowanie', 'Landing') + L(`Ugnij kolana!${key('strzałka w dół')}`, `Bend your knees!${key('down arrow')}`), true];
+    if (sim.updraft > 0) return ['jump', step(3, 'Lot', 'Flight') + L(`Noszenie! Podskocz!${key('spacja')}`, `Rising air! Jump!${key('space')}`), true];
+    if (Math.abs(sim.tilt) > 0.22) return [sim.tilt > 0 ? 'left' : 'right', step(3, 'Lot', 'Flight') + (sim.tilt > 0 ? L(`Przechyl się w lewo${key('←')}`, `Lean left${key('←')}`) : L(`Przechyl się w prawo${key('→')}`, `Lean right${key('→')}`)), Math.abs(sim.tilt) > 0.5];
+    return t ? ['stand', step(3, 'Lot', 'Flight') + L('stój prosto i czekaj', 'stand straight and wait')] : null;
   }
 
   private event(e: JumpEvent) {
@@ -138,7 +142,8 @@ export class SkiJump implements Game {
       $('#notes').replaceChildren(...judges().map((n, i) => {
         const c = document.createElement('div'), b = document.createElement('b'); b.textContent = num(j.notes[i], 1); c.append(b, n); return c;
       }));
-      $('#notes').hidden = false; this.explain(); this.busy = 0; this.say(j.fell ? 'down' : sim.table[0].you ? 'lead' : 'behind');
+      $('#notes').hidden = sim.trial;
+      this.explain(); this.busy = 0; this.say(sim.trial ? 'tried' : j.fell ? 'down' : sim.table[0].you ? 'lead' : 'behind');
     } else if (e === 'over') this.finish();
   }
 
@@ -160,13 +165,14 @@ export class SkiJump implements Game {
     for (const [name, v] of [[L('Najazd', 'In-run'), p.tuck], [L('Wybicie', 'Take-off'), p.push], [L('Równowaga', 'Balance'), p.balance], [L('Noszenie', 'Rising air'), p.air]] as const) {
       const r = Math.round(v), a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = name; b.textContent = `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)} m`; b.className = r < -3 ? 'less' : r > 0 ? 'more' : ''; list.append(a, b);
     }
-    tip.textContent = LOSS(j)[0]; $('#why').replaceChildren(list, tip); $('#why').hidden = false;
+    tip.textContent = LOSS(j)[0]; const head = document.createElement('p'); head.textContent = L('Skok próbny: nie liczy się', 'Trial jump: does not count'); head.className = 'head';
+    $('#why').replaceChildren(...(this.sim.trial ? [head] : []), list, tip); $('#why').hidden = false;
   }
 
   private hud(dt = 0) {
     const { sim } = this, fly = sim.phase === 'fly';
-    text('#jRound', `${L('Skok', 'Jump')} ${Math.min(ROUNDS, sim.round + (sim.phase === 'slide' || sim.phase === 'scores' ? 0 : 1))} ${L('z', 'of')} ${ROUNDS}`);
-    text('#jTotal', num(sim.total));
+    text('#jRound', sim.trial ? L('Skok próbny', 'Trial jump') : `${L('Skok', 'Jump')} ${Math.min(ROUNDS, sim.round + (sim.phase === 'slide' || sim.phase === 'scores' ? 0 : 1))} ${L('z', 'of')} ${ROUNDS}`);
+    text('#jTotal', num(sim.total)); const edge = $('#edge'), near = sim.trial && sim.phase === 'run' && sim.toLip < 2.4; edge.hidden = !near; if (near) edge.style.setProperty('--at', String(1 - sim.toLip / 2.4));
     const landed = sim.phase === 'slide' || sim.phase === 'scores' || sim.over;
     text('#jSpeed', landed ? num(sim.last!.length, 1) : fly ? num(sim.hill.measured(sim.s)) : num(sim.speed * 3.6)); if (fly && (this.guessT -= dt) <= 0) { this.guessT = 0.15; this.guess = Math.round(sim.forecast()); }
     text('#jUnit', fly ? L(`m, zanosi się na ${this.guess}`, `m, heading for ${this.guess}`) : landed ? L('metrów', 'metres') : 'km/h');

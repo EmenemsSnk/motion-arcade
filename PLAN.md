@@ -67,7 +67,7 @@ Gry 3D w przeglądarce, sterowane ciałem przez kamerę. Bez instalacji, a obraz
 
 **Skocznie:** duża (K-110, nocą), mamut do lotów (K-200, w dzień, loty ponad 200 m) i gigant (K-400, o zachodzie, najlepsi lecą ponad 500 m). Każda ma własny rekord. Kamera cały czas zza pleców albo oczami skoczka (wybór przy skoczni).
 
-**Zasady:** 3 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek, po nim skoczek zostaje na śniegu, a narty odpadają. Przed każdym skokiem gracza skacze rywal (można pominąć). Publiczność cieszy się lub zamiera, komentują Mietek i Bożena. Po skoku widać, skąd wzięły się metry. Jak lecieć daleko: niska pozycja do progu, wybicie na samym progu, równo w locie, podskok w noszeniu, ugięte kolana przy lądowaniu.
+**Zasady:** najpierw skok próbny z podpowiedziami, bez punktów, potem 2 skoki, suma punktów za odległość i noty, pięciu rywali w tabeli. Lądowanie w dużym przechyle to upadek, po nim skoczek zostaje na śniegu, a narty odpadają. Przed każdym skokiem gracza skacze rywal (można pominąć). Publiczność cieszy się lub zamiera, komentują Mietek i Bożena. Po skoku widać, skąd wzięły się metry. Jak lecieć daleko: niska pozycja do progu, wybicie na samym progu, równo w locie, podskok w noszeniu, ugięte kolana przy lądowaniu.
 
 ## Gra 3: Last Chance Keeper
 

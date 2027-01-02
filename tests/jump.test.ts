@@ -106,8 +106,16 @@ describe('Ski jumping', () => {
         q.push(s.phase === 'fly' ? s.tilt : 0); const seen = q[q.length - 19] ?? 0; // what was seen 0.3 s ago
         s.step(1 / 60, { ...none, jumps: j, crouch: s.phase === 'gate' || s.phase === 'run' ? 1 : 0, lean: Math.abs(seen) > 0.2 ? -Math.sign(seen) * 0.6 : 0 });
       }
-      expect(s.jumps.map((k) => k.fell), `${hill.shape.id} ${seed}`).toEqual([false, false, false]);
+      expect(s.jumps.map((k) => k.fell), `${hill.shape.id} ${seed}`).toEqual([false, false]);
     }
+  });
+  it('the trial jump does not count: no points for anybody, and two jumps follow', () => {
+    const s = new JumpSim(2, HILLS.big, -1, true), next = s.rivals.map((r) => r.next); let scores = 0;
+    for (let i = 0; i < 60 * 200 && !s.over; i++) {
+      s.step(1 / 60, { ...none, crouch: s.phase === 'gate' || s.phase === 'run' ? 1 : 0, lean: Math.max(-1, Math.min(1, -s.tilt * 2)) });
+      for (const e of s.events.splice(0)) if (e === 'scores' && !scores++) { expect(s.trial).toBe(true); expect(s.last!.length).toBeGreaterThan(40); expect(s.total).toBe(0); expect(s.rivals.every((r) => r.points === 0)).toBe(true); } else if (e === 'gate' && scores === 1) { expect(s.trial).toBe(false); expect(s.round).toBe(0); expect(s.rivals.map((r) => r.next)).toEqual(next); }
+    }
+    expect(scores).toBe(3); expect(s.jumps.length).toBe(2); expect(s.over).toBe(true);
   });
   it('the rivals really jump: what can be watched is what goes on the board', () => {
     const s = new JumpSim(6, HILLS.mammoth), r = s.rival(2); while (!r.jumps.length) r.step(1 / 60);

@@ -16,12 +16,13 @@ import { SkiJump } from './games/ski-jump/game';
 import { YetiRun } from './games/yeti-run/game';
 import { Reel, Shape, clipType } from './games/yeti-run/reel';
 import { $, big, num, prompt, store, text } from './ui/dom';
+import { howToJump } from './ui/howto';
 import { L, preferred, repaint, setLang } from './ui/i18n';
 import { hush } from './ui/speaker';
 import { HandPointer } from './ui/hand';
 import { Preview } from './ui/preview';
 
-type State = 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result' | 'clip' | 'consent';
+type State = 'howto' | 'title' | 'loading' | 'calibrate' | 'menu' | 'routes' | 'hills' | 'play' | 'pause' | 'resume' | 'result' | 'clip' | 'consent';
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed')) || undefined;
@@ -154,10 +155,10 @@ function showBest() {
   row('#bestMeadow', 'meadow', 'Łatwa: wolniej i luźniej', 'Easy: slower, with more room');
   row('#bestGlacier', 'glacier', 'Szczeliny, jaskinie i zorza', 'Crevasses, caves and northern lights');
   row('#bestPark', 'park', 'Bez Yeti: wielkie skocznie, rury, triki', 'No Yeti: huge kickers, rails, tricks');
-  row('#bestJump', 'jump', 'Punkt K 110 m, nocą', 'K-point 110 m, at night');
+  row('#bestJump', 'jump2', 'Punkt K 110 m, nocą', 'K-point 110 m, at night');
   row('#bestKeeper', 'keeper', 'Finał galaktyki, Ty na bramce', 'The galactic final, you in goal');
-  row('#bestGiant', 'giant', 'Loty na 500 m, o zachodzie', '500 m flights at sunset');
-  row('#bestFly', 'fly', 'Loty na ponad 200 m', 'Flights beyond 200 m');
+  row('#bestGiant', 'giant2', 'Loty na 500 m, o zachodzie', '500 m flights at sunset');
+  row('#bestFly', 'fly2', 'Loty na ponad 200 m', 'Flights beyond 200 m');
 }
 
 function results() {
@@ -283,13 +284,14 @@ function frame(now: number) {
         }
       }
       break;
+    case 'howto': if (howFrom === 'pause') game.still(m); break;
     case 'resume':
       game.still(m); countdown((2.4 - clock) / 0.8);
       if (clock >= 2.4) { audio.tick(true); go('play'); }
       break;
   }
 
-  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'consent' || state === 'hills') yeti.menu(dt, m);
+  if (state === 'title' || state === 'loading' || state === 'calibrate' || state === 'menu' || state === 'routes' || state === 'consent' || state === 'hills' || (state === 'howto' && howFrom !== 'pause')) yeti.menu(dt, m);
   if (state !== 'loading') stage.adapt(real, source?.work);
   hand.update(m.cursor, dt);
   previewClock += dt;
@@ -332,7 +334,17 @@ on('#playGlacier', () => { yeti.pick('glacier'); start(yeti, false); });
 on('#playPark', () => { yeti.pick('park'); start(yeti, false); });
 on('#playKeeper', () => { keeper ??= new LastChanceKeeper(stage, audio, seed); start(keeper, false); });
 on('#toHills', () => go('hills'));
-function startJump(hill: 'big' | 'mammoth' | 'giant') { jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false); }
+/** The instructions come by themselves before the first jump ever; afterwards they wait under a button, also in a pause. */
+let wanted: 'big' | 'mammoth' | 'giant' | null = null, howFrom: State = 'hills';
+function showHow(from: State) { howFrom = from; howToJump($('#steps'), keys); $('#howGo').hidden = !wanted; go('howto'); }
+on('#toHow', () => { wanted = null; showHow('hills'); });
+on('#howPause', () => { wanted = null; showHow('pause'); });
+on('#howGo', () => { if (wanted) startJump(wanted); });
+on('#howBack', () => { if (howFrom === 'pause') pause(false); else go('hills'); });
+function startJump(hill: 'big' | 'mammoth' | 'giant') {
+  if (!store.get('howto')) { store.set('howto', '1'); wanted = hill; showHow('hills'); return; }
+  jump ??= new SkiJump(stage, audio, seed); jump.setEyes(eyes); jump.pick(hill); start(jump, false);
+}
 on('#playJump', () => startJump('big'));
 on('#playFly', () => startJump('mammoth'));
 on('#playGiant', () => startJump('giant'));

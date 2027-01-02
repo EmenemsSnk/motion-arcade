@@ -48,6 +48,12 @@ export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'hops' | 'turn
 
 const GRAVITY = 13;
 const JUMP = 6.4;
+/** What a deep crouch takes off the steering: fast, but only good for a straight line. */
+const TUCKED = 7;
+/** Seconds of deep crouch the legs can take before the speed it gives fades, and how long they rest afterwards. */
+const LEGS = 5, LEGS_REST = 4;
+/** In the lesson the Yeti stays back, but he does not wait for ever. */
+const PATIENCE = 60;
 /** A jump this many seconds behind the edge of a kicker still counts for it. */
 const LIP_LATE = 0.3;
 const FALL_TIME = 1.7;
@@ -119,6 +125,9 @@ export class Sim {
   constructor(seed = 7, readonly route = ROUTES.forest) { this.items = buildCourse(seed, route); this.gap = route.shape.gap; this.rnd = mulberry(seed * 31 + 5); }
 
   get progress() { return Math.min(1, this.d / this.route.length); }
+  private burn = 0;
+  /** 0..1: how much of the speed of a crouch is gone. */
+  get tired() { return Math.max(0, this.burn - 0.6) / 0.4; }
   get yetiD() { return this.d - this.gap; }
 
   step(dt: number, c: Controls) {
@@ -145,10 +154,11 @@ export class Sim {
 
     if (this.fallT > 0) { this.falling(dt); return; }
 
-    // Speed
+    // Speed. Crouching is fast for a while: then the legs burn.
+    this.burn = Math.min(1, Math.max(0, this.burn + (this.crouch > 0.35 && !this.air ? dt / LEGS : -dt / LEGS_REST)));
     const { shape } = this.route, base = shape.speed + shape.gain * this.progress;
     const off = Math.abs(this.x) > HALF_WIDTH;
-    const target = down ? (this.tangled ? 0 : 4) : base + (this.air ? 0 : this.crouch * 5) + (this.boostT > 0 ? 6 : 0) - (off ? 7 : 0);
+    const target = down ? (this.tangled ? 0 : 4) : base + (this.air ? 0 : this.crouch * 5 * (1 - 0.9 * this.tired)) + (this.boostT > 0 ? 6 : 0) - (off ? 7 : 0);
     const rate = down ? 5 : target > this.speed ? (this.safeT > 0 ? 2.2 : 1.1) : 0.7;
     this.speed += (target - this.speed) * Math.min(1, rate * dt);
     this.d += this.speed * dt;
@@ -161,7 +171,7 @@ export class Sim {
     // Steering, with a little push to the outside of bends
     const grip = this.air ? 2.6 : 13;
     // A crash slides on, so the trees can throw the rider back.
-    this.vx += (this.lean * (12.5 - this.crouch * 2.5) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
+    this.vx += (this.lean * (12.5 - Math.max(0, this.crouch - 0.3) * TUCKED) - this.vx) * Math.min(1, (down ? 1.5 : grip) * dt);
     this.x += (this.vx - this.route.curvature(this.d) * this.speed * this.speed * 0.45) * dt;
     if (this.chase || this.lob) { // a cushion of snow at the edge, so a big dodge never ends in the trees
       const edge = HALF_WIDTH - 1;
@@ -215,7 +225,7 @@ export class Sim {
     const was = this.gap; this.gap += (this.speed - ys) * dt;
     // One fall with him well behind never ends the ride: he gets close, and the next mistake is the last.
     if (this.safeT > 0 && this.fellAt > NEAR) this.gap = Math.max(this.gap, Math.min(was, 5));
-    if (this.d < LESSON_END) this.gap = Math.max(this.gap, 8);
+    if (this.d < LESSON_END && this.t < PATIENCE) this.gap = Math.max(this.gap, 8);
     const close = this.gap < 12;
     if (close && !this.wasClose) this.events.push({ type: 'yeti-close' });
     this.wasClose = this.gap < 16 && (close || this.wasClose);
@@ -352,7 +362,9 @@ export class Sim {
 
   private end(how: 'finish' | 'caught') { this.over = how; this.events.push({ type: how }); }
 
-  private launch(v: number) { this.air = true; this.rail = null; this.vh = v; this.bigAir = v > 8; this.grabbed = false; this.tuckT = 0; this.h = Math.max(this.h, 0.01); this.combo = this.airPoints = 0; }
+  /** Whether this jump is off something or over something, and how often each trick was done without. */
+  private staged = false; private stale: Partial<Record<Trick, number>> = {};
+  private launch(v: number) { this.staged = v > 8 || !!this.rail || this.logIn() < 1.1; this.air = true; this.rail = null; this.vh = v; this.bigAir = v > 8; this.grabbed = false; this.tuckT = 0; this.h = Math.max(this.h, 0.01); this.combo = this.airPoints = 0; }
 
   private land() {
     this.h = 0; this.vh = 0; this.air = false; this.trick = null;
@@ -383,8 +395,9 @@ export class Sim {
       if (k.p >= 1) {
         this.combo++; this.tricks++;
         if (k.name === 'half') this.backwards = !this.backwards;
-        const points = PRIZE[k.name] * this.combo;
-        this.score += points; this.boostT = 1.6; this.airPoints += points; this.bestAir = Math.max(this.bestAir, this.airPoints);
+        // Off a kicker, a rail or over an obstacle a trick always pays; hopping on the spot for it pays less each time.
+        const worn = this.staged ? 1 : 0.5 ** (this.stale[k.name] = (this.stale[k.name] ?? -1) + 1), points = Math.round(PRIZE[k.name] * this.combo * worn / 10) * 10;
+        this.score += points; if (worn >= 0.5) this.boostT = 1.6; this.airPoints += points; this.bestAir = Math.max(this.bestAir, this.airPoints);
         this.events.push({ type: 'trick', name: this.trick.name, points });
         this.trick = null;
       }

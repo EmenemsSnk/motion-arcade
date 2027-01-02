@@ -219,6 +219,7 @@ export class YetiRun implements Game {
     if (sim.crashT > 0 || sim.fallT > 0) return null;
     const ramp = sim.items.find((o) => o.kind === 'ramp' && !o.passed && o.d > d && o.d - d < sim.speed * 0.8 && Math.abs(o.x - sim.x) < KICKER_W * kickerSize(o));
     if (ramp && !sim.air) return ['jump', L('Wybij się na krawędzi', 'Jump at the edge'), (ramp.d - d) / sim.speed < 0.25];
+    if (sim.tired > 0.4 && sim.crouch > 0.35 && !sim.chase && !sim.items.some((o) => o.kind === 'arch' && !o.passed && o.d > d && o.d - d < sim.speed * 1.5)) return ['stand', L('Nogi palą! Wstań na chwilę', 'Burning legs! Stand up for a moment')];
     if (!this.free) {
     if (d > 84 && d < 128) return ['turn', L('Podskocz i obróć się bokiem', 'Jump and turn sideways'), d > 96];
     if (d > 12 && d < 84) return ['lean', L('Przechyl się, żeby skręcać', 'Lean to steer')];

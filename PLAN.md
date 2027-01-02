@@ -22,7 +22,7 @@
 |---|---|
 | Lean | Turn |
 | Crouch | Ride faster, pass under a branch |
-| Jump | Over a log, a stronger take-off from a kicker |
+| Jump | Over a log. On a kicker it waits for the edge: up to 1.5 times as high as without a jump, and never lower |
 | Both arms up in the air | Backflip |
 | Arms wide in the air | Spin |
 | One arm up on the snow | Throw 5 cheeses; the Yeti stops to eat |
@@ -60,7 +60,7 @@
 | Player's move | In the game |
 |---|---|
 | Crouch | Start, and a low position on the in-run (faster) |
-| Jump or straighten up at the edge | Take-off; timing counts. Too early really lifts the jumper off the track: they lose speed and, if much too early, come down on the track and can try again |
+| Jump or straighten up at the edge | Take-off; timing counts. A jump gives the full push, straightening up about 70%. A little early is a shorter jump; far too early and the skis catch on the track: a fall on the in-run, no points. In the trial jump the player gets two more tries |
 | Jump or flap when the air carries (the screen says when) | Rising air: a clearly longer flight |
 | A short lean | Balance in gusts of wind. Arms are not needed, the skis open into a V by themselves |
 | Flapping | Saves the balance and lifts a little, less with every beat; above 3 beats the judges take marks off |
@@ -100,7 +100,7 @@
 - [x] 8a. Yeti Run: chase, livelier characters and falls, ending, clip after the ride, English, new graphics (**not tested on a real camera and phone**)
 - [x] 8b. Fixes after keyboard tests: solid rails and kickers, the Yeti smashes trees, the Glacier, new ski flights, keeper's dives and a new goal
 - [x] 8c. Second keyboard test: the Yeti's snowballs and paw, nets and chairlift, jumping instruction and trial jump, the whole goal in the picture, galaxy, every character from Blender
-- [ ] 8d. Player's-eye audit: see [`docs/AUDIT.md`](docs/AUDIT.md)
+- [x] 8d. Player's-eye audit: results and open decisions in [`docs/AUDIT.md`](docs/AUDIT.md)
 - [ ] 9. The Village and the endless ride
 - [ ] 10. Extras: taking turns for two players, phone as the camera for a TV
 

@@ -104,7 +104,7 @@ Handy in the address bar: `?lang=en`, `?debug` (frame rate, tracking rate and mo
 | `dev/` | Pages that show one model or one moment of a game |
 | `blender/` | Scripts that make the characters |
 | [`PLAN.md`](PLAN.md) | Game design and roadmap |
-| [`docs/AUDIT.md`](docs/AUDIT.md) | Known problems and the next round of work |
+| [`docs/AUDIT.md`](docs/AUDIT.md) | Player's-eye audit: what made no sense, what changed, what is still open |
 
 Every push to `main` is tested, built and published to GitHub Pages.
 

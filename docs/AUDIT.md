@@ -1,59 +1,62 @@
-# Player's-eye audit: plan
+# Player's-eye audit
 
-Status: **planned, not started.** Nothing below has been fixed yet.
+Looking at the games from the outside, like somebody playing them for the first time, with numbers from players made of code. **Status: done.** Sections 1 to 3 are the results, section 4 is what waits for the player's decision, and the method is kept below for the next round.
 
-The question is not "does the code do what it was written to do?" but "would somebody playing this find it makes sense?". Every action should have an effect the player can see, in the direction they expect, and large enough to matter.
+## 1. The four known problems
 
-## 1. Already confirmed
-
-Reported by the player, then measured by driving the game's own rules (`JumpSim`, `Sim`) with fixed inputs. Ski jump figures: seed 3, trial jump, balance kept by the script. Kicker figures: approach at 20 m/s, seeds 1 to 4.
-
-### A1. Standing on the in-run is almost as fast as crouching (Giant Leap)
-
-| Hill | Speed at the edge, crouched | Standing | Length, crouched | Standing |
-|---|---|---|---|---|
-| Large Hill | 98.6 km/h | 96.4 km/h | 132.5 m | 123 m |
-| Mammoth | 114.2 km/h | 110.8 km/h | 229 m | 195.5 m |
-| Colossus | 140.7 km/h | 134.1 km/h | 482 m | 380.5 m |
-
-- **Cause:** `slideOn` in `ski-jump/sim.ts` adds only 0.0004 of drag for standing, on top of 0.0024.
-- **Fix:** much more drag when upright, scaled by how low the player sits and for how long. Target on the Large Hill: at least 10 km/h slower and about 30 m shorter when standing all the way; the speed on screen must visibly stall when the player stands up.
-- **Watch out:** `ideal()` and the rivals use the same formula. Rivals crouch only part of the way, so their results will drop and need retuning.
-- **Test:** on every hill, more crouching never gives less speed, and standing stays below the target.
-
-### A2. Pushing off far too early has no real consequence (Giant Leap)
-
-Pushing off 1 or 2 seconds before the edge lifts the jumper half a metre; they land back on the track, lose about 5 km/h and ride on as if nothing had happened, still reaching 79 to 80.5 m on the Large Hill. A real jumper would crash.
-
-- **Cause:** deliberate, in `run()` and `kick()`: a "second try" that was meant to be kind to camera players.
-- **Fix, by how early the push comes:** up to 0.25 s, a shorter jump, as now; 0.25 to 0.6 s, off the track early and a clearly poor flight; earlier, the skis catch on landing and the jumper falls on the in-run. That jump scores nothing. In the trial jump the player falls too, is told why, and starts again from the gate.
-- **Watch out:** a camera can mistake getting into the crouch for a jump. Ignore pushes in the first 1.5 s after the gate, and never count `motion.hops` here, only full jumps.
-- **Needs:** a fall on the in-run in `view.ts` (sliding down the track, loose skis), lines for the commentators, and an updated instruction in `howto.ts`.
-- **Test:** replaces the one in `tests/jump.test.ts` that expects a second try.
-
-### A3. Jumping on a kicker usually makes the jump smaller (Yeti Run)
-
-| When the player jumps | Forest: height | Time in the air | Distance |
+| | Before | Now | Test |
 |---|---|---|---|
-| Not at all | 3.5 m | 1.5 s | 28 m |
-| 0.05 s before the edge | 3.8 m | 1.5 s | 30 m |
-| 0.2, 0.35 or 0.6 s before the edge | **1.5 m** | 1.0 s | 19 m |
+| A1. Standing on the in-run was almost as fast as crouching | Large Hill: 2 km/h slower, 9 m shorter | 10 km/h slower and 43 m shorter. Mammoth 15 km/h, 112 m; Colossus 28 km/h, 273 m | `tests/jump.test.ts` |
+| A2. Jumping far too early had no consequence | A hop, then riding on | Up to about 0.7 s early: shorter and shorter. Earlier: the skis catch, a fall on the in-run, no points. The trial jump gives two more tries and says why | `tests/jump.test.ts` |
+| A3. A jump on a kicker made the flight smaller | 1.5 m instead of 3.5 m | The jump waits for the edge: 5.4 m instead of 3.5 m. Early or up to 0.3 s late helps less, and it is never lower than without a jump | `tests/solid.test.ts` |
+| A4. Straightening up counted as a full take-off | Same length as a jump | 70% of the push. A jump seen just after the body rises still gives the full push | `tests/jump.test.ts` |
 
-The Bunny Slope and Free Ride behave the same way (Free Ride: 4.7 m without a jump, 5.0 m with a perfect one, 1.5 m with an early one).
+## 2. Findings
 
-- **Cause:** in `yeti-run/sim.ts` any jump on the snow launches an ordinary hop at once, also on the kicker, so the rider leaves it before the edge and the kicker never fires. The bonus for a well-timed jump is also too small to notice.
-- **Fix:** while riding up a kicker, remember the jump and use it at the edge. Target: with a good jump at least 1.5 times as high as without one, a little less when early, never less than riding straight over. A jump up to 0.2 s after the edge should still add to the height, because of camera lag.
-- **Watch out:** higher jumps land further away. `course.ts` must keep the landing clear, and bots must still finish every route.
-- **Test:** for every route and every moment of the jump, the result is never worse than not jumping.
+High and medium ones are fixed unless it says otherwise.
 
-### A4. Standing up at the edge counts as a full take-off (Giant Leap)
+| Severity | What the player saw | Evidence | What changed |
+|---|---|---|---|
+| High | Yeti Run: a jump off a kicker did not *look* high | The camera rose with the rider, who stayed at the same place on the screen at 0 m and at 7 m | The rider climbs in the picture, and a soft shadow right below shows the height |
+| High | Yeti Run: crouching all the way was simply better | 74 s instead of 90 s and twice the lead; on the Bunny Slope holding one key won 20 rides of 20 | After about 3 s of crouching the speed it gives fades, 4 s upright bring it back; a deep crouch steers worse. A hint says so |
+| High | Yeti Run: hopping on the spot with arms up beat real riding | 19,000 points instead of 5,500 | Without a kicker, rail or obstacle each repeat of a trick pays half, down to nothing |
+| High | Last Chance Keeper: standing with arms spread won | 8 matches of 20 | Only hands that move towards the ball are helped. Standing still now wins none; a keeper who goes for the ball loses nothing |
+| High | Giant Leap: on Colossus not jumping was as good as jumping | 520 m against 515 m | Straightening for the push no longer brakes, and on the flying hills a poor take-off costs more |
+| Medium | On a phone held sideways the last buttons of the menu were cut off, and a hand cannot scroll | 844 x 390 | Menus are tighter on low screens |
+| Medium | The English menu text was cut off at 1280 x 720 | Screenshot | Shorter text |
+| Medium | A pause in goal or on the hill said "Ride on" and talked about the Yeti | Screenshot | Each game has its own text |
+| Medium | "Jump right at the edge: 29 m" read like an instruction | Screenshot | "(29 m lost)" |
+| Medium | Lying in the net at the very top, the Yeti waited for ever | 95 s to be caught | After a minute he stops waiting |
+| Low | The number of metres a tilted flight costs is large on Colossus (about 130 m without any steering) | Table below | Left as it is |
 
-Releasing the crouch at the edge, without jumping, gave 133 m; a well-timed jump gave 132.5 m. This is meant to help camera players, but at the keyboard the jump key then does nothing.
+**Checked and in order:** snowballs always hit whoever stands still and can be dodged from every place on the piste; nobody crashed within 0.9 s of landing from a kicker in 260 rides per route; following the wrong ball or the feint costs a slower keeper about half of the shots on that rival; no ball in the goal was within reach of a glove; no errors in the console on any screen visited.
 
-- **Fix:** straightening up alone gives about 70% of the push, a jump the full one.
-- **Check first** that a real jump seen by the camera is not split into "stood up" and then "jumped", which would cost honest players.
+**What a mistake costs in Giant Leap** (average of 24 jumps, place in the contest in brackets):
 
-## 2. What to look for
+| | Large Hill | Mammoth | Colossus |
+|---|---|---|---|
+| Everything right | 141 m (1.1) | 255 m (1.1) | 529 m (1.2) |
+| No rising air | 131 m (3.3) | 222 m (2.7) | 464 m (2.9) |
+| Jump 0.3 s early | 135 m (2.3) | 231 m (2.2) | 505 m (1.8) |
+| Straightening up instead of a jump | 136 m (2.0) | 235 m (2.0) | 507 m (1.7) |
+| Half a crouch | 122 m (4.0) | 177 m (4.3) | 325 m (5.0) |
+| Standing | 98 m (5.4) | 125 m (6.0) | 214 m (6.0) |
+| No steering in the air | 135 m (3.3), 7 falls | 213 m (4.1), 9 falls | 405 m (4.3), 9 falls |
+
+## 3. Not checked
+
+Everything here was measured in code and in a browser without a real graphics card. Nobody has tried the new rules with a real camera, and sound has not been listened to. On screen, the results of a whole match and a whole contest were checked only by tests.
+
+## 4. For the player to decide
+
+1. **Is the crouch too heavy on the in-run?** On Colossus standing up costs more than half of the distance. It is realistic, but strict.
+2. **How long should the legs last in Yeti Run?** About 3 s at full speed now. Real squats tire by themselves, so for camera play it could be longer than at the keyboard.
+3. **Is the Yeti dangerous enough?** A rider with one or two falls still finishes about 45 m ahead of him, as far as one without any.
+4. **Is the keeper too easy for quick players?** Whoever reacts within 0.6 s stops nearly everything. It waits for a test with a real body.
+5. **Is the biggest kicker in Free Ride too big?** With a perfect jump the rider goes up about 15 m (10 m without a jump).
+6. **Should Yeti Run and the keeper end with a tip,** like the jumps do ("where the metres went")? Today they only list results.
+
+## 5. Method: what to look for
 
 Each item is a question, not a known bug. Answer it with numbers or pictures.
 
@@ -86,7 +89,7 @@ Each item is a question, not a known bug. Answer it with numbers or pictures.
 - Does the ball ever look saved but count as a goal, or the other way round?
 - Does the golden ring come early enough to help, and late enough not to play for you?
 
-## 3. How
+## 6. Method: how
 
 1. **Players made of code.** For each game: passive, perfect, average with 0.2 s lag, early, late, button masher, one key held. Run each over 20 seeds and every route, hill or shooter, without rendering, and print one table per game.
 2. **Sweeps.** For each timed action, move the moment in steps of 0.05 s and plot the result. It should rise towards the best moment and fall after it, without jumps or flat stretches.
@@ -100,19 +103,3 @@ Each item is a question, not a known bug. Answer it with numbers or pictures.
 | Medium | Confusing or unconvincing | Fix if small, otherwise propose |
 | Low | Cosmetic | List |
 | Taste | A design choice | Ask the player |
-
-## 4. Order of work
-
-1. Fix A1, A2 and A4 together, as they share one balance, then retune the rivals.
-2. Fix A3, then check landings on every route.
-3. Turn the code players and sweeps into permanent tests where they are fast.
-4. Audit the three games with section 2, write down the findings, and only then fix the high ones.
-5. Film strips and the full check again; update the instruction, hints, `PLAN.md` and this file.
-
-## 5. Ground rules
-
-- Work on a branch, one commit per fix. Publishing waits for the player's approval.
-- Rules stay in `sim.ts` without rendering; the view only reads them. Every changed rule gets a test.
-- `tests/latency.test.ts` must keep passing, and nothing may become harder for camera players just to suit the keyboard.
-- No new features, routes or characters in this round.
-- Done when A1 to A4 meet their targets, every question in section 2 has an answer, all tests and the build pass, and the open decisions are listed for the player.

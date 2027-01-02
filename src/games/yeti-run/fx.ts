@@ -209,6 +209,14 @@ export class Scarf {
   }
 }
 
+/** A soft spot on the snow under somebody in the air. */
+export function underShadow() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#fffc'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x1d3a78, transparent: true, opacity: 0, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -30, polygonOffsetUnits: -60 }));
+  m.renderOrder = 3; m.visible = false; m.frustumCulled = false; return m;
+}
+
 /** The shadow of a huge paw on the snow: where the blow will land. */
 export function pawShadow() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!;

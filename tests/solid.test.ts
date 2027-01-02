@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { none } from '../src/games/yeti-run/bot';
 import { bot } from '../src/games/yeti-run/bot';
-import { CRACK, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, kickerSize, mulberry } from '../src/games/yeti-run/course';
+import { CRACK, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, kick, kickerSize, mulberry } from '../src/games/yeti-run/course';
 import { Controls, Sim } from '../src/games/yeti-run/sim';
 
 /** A rider alone on the slope with one thing in front of them. */
@@ -69,7 +69,7 @@ describe('Nothing on the slope is made of air', () => {
         if (s.t > next) { next = s.t + 0.2 + rnd() * 0.8; if (rnd() < 0.35) jumps++; c = { ...none, lean: rnd() * 2.4 - 1.2, crouch: rnd() < 0.3 ? 1 : 0, jumps, armsUp: rnd() < 0.3, turns: 0 }; }
         s.step(1 / 60, seed % 2 ? { ...c, jumps } : { ...bot(s, st), lean: c.lean });
         const where = `${route.id} ${seed} at ${s.d.toFixed(1)}`, must = (ok: boolean, what: string) => { if (!ok) throw new Error(`${what}, ${where}`); }; // `expect` is slow
-        must([s.d, s.x, s.h, s.vh, s.speed, s.gap].every(Number.isFinite), 'not a number'); must(s.h >= 0 && s.h < 13, 'height');
+        must([s.d, s.x, s.h, s.vh, s.speed, s.gap].every(Number.isFinite), 'not a number'); must(s.h >= 0 && s.h < kick(1.5, true) ** 2 / 26 + 0.5, 'height');
         if (s.fallT > 0) continue;
         for (const o of s.items) {
           if (o.kind === 'rail' && s.d > o.d + 0.3 && s.d < o.d + RAIL && !s.rail && Math.abs(s.x - o.x) < 0.45) must(s.h > 0.3, 'inside a rail');

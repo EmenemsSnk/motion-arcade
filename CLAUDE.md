@@ -2,7 +2,7 @@
 
 Browser 3D games (Three.js, TypeScript, Vite) steered by the player's body through the camera (MediaPipe Pose, on-device). UI in Polish and English.
 
-Full game design and stages: see `PLAN.md`. Tick stages off there as they are finished. `docs/AUDIT.md` is the next round of work. `README.md` is for visitors (the repository is public, a portfolio piece): keep it true.
+Full game design and stages: see `PLAN.md`. Tick stages off there as they are finished. `docs/AUDIT.md` holds the results of the player's-eye audit and the decisions that wait for the player. `README.md` is for visitors (the repository is public, a portfolio piece): keep it true.
 
 Everything in the repository is written in English: documents, comments, commit messages. Only the game itself has Polish next to English.
 
@@ -15,6 +15,7 @@ Everything in the repository is written in English: documents, comments, commit 
 - `src/games/yeti-run/`: `ROUTES.forest`, `ROUTES.glacier` (night, aurora, crevasses `crack`, ice blocks; `ice.ts`), the easy `ROUTES.meadow` (Bunny Slope) and `ROUTES.park` (Free Ride: `free`, no Yeti, no obstacles, kickers and rails only), each with its own record; each a `Route` with its shape and difficulty; `course.ts` + `sim.ts` are the rules (played by `bot.ts` in tests and in `&auto`); `world.ts` is the static slope, `fx.ts` spray, mist, track, scarf and speed streaks, `view.ts` cameras, mirror and characters, `yeti.ts` the Yeti and his moods. The view only reads the sim.
   - A missed log or branch stops the rider on the spot (`trip`, `sim.stuck`); for `mercy` seconds a late jump or duck still saves it, then it is a crash. Never let the rider pass through while waiting.
   - Rails and kickers are solid from the side (`tests/solid.test.ts`): on to a rail from its front end or by a jump, else a fall. In a chase the Yeti smashes trees and ice in his way (`ambush` in `view.ts`), never passes through them.
+  - A jump on a kicker waits for the edge (`climbing`, `kick(v, free, timed)`) and never makes the flight smaller (`tests/solid.test.ts`). The camera rises less than the rider, or a jump does not look high. A crouch is fast only for a few seconds (`tired`); tricks repeated on the flat wear out (`stale`).
   - The Yeti attacks by his real distance, and `sim.gap` is what the screen shows; it never jumps. Further than `NEAR` he throws snowballs (`sim.lob`: marked on the snow at least 1.4 s before, clear slope around, a hit is a crash by `snowball`); closer, he runs up and uses his paw (`sim.chase`: enter, warn, strike, exit), and a blow taken from very close ends the ride. `Route.chases` are clear stretches with a whole volley. One fall with him further than `NEAR` never ends the ride. The edges are soft during both (`tests/chase.test.ts`). `#shakes` switches camera shake off.
   - Safety nets (`netted`, `NET` in `course.ts`) line the piste except over drops, in caves and by the huts: riding into one is a crash by `net`, the rider hangs in it for `TANGLE` seconds and is let back on the piste. The chairlift runs between two stations; a chair's place depends only on time, never on the rider.
   - Endings: at the finish the rider has won and the Yeti gives up a few metres short (the player disliked it looking like a catch); when caught, first the blow and the fall, then he picks the rider up; no fork, no bib (the player's wish); in `view.ts` (`ENDING`) and `game.ts` (captions); `#skip` skips.
@@ -22,6 +23,7 @@ Everything in the repository is written in English: documents, comments, commit 
 - `src/games/ski-jump/`: `hill.ts` profiles and landscape (`HILLS.big` K110 at night, `HILLS.mammoth` K200 by day, `HILLS.giant` K400 at dusk, good jumps past 490 m), `sim.ts` rules (tested), `view.ts` (one per hill; camera behind the back or `eyes`), `talk.ts` what the commentators say, `game.ts`. Uses models, sky, snow and fx from `yeti-run/`.
   - Arms do nothing in the air (the player found raising them pointless): skis open into a V by themselves. Distance comes from the crouch, the moment of take-off, balance and `updraft` windows caught with a hop or a flap; `Jump.parts` explains it to the player.
   - A contest is a trial jump (`sim.trial`: guided step by step, a marker shows when to push off, no points) and `ROUNDS` = 2 that count; "again" skips the trial. `src/ui/howto.ts` is the instruction (camera and keyboard versions): shown by itself before the first jump ever, then under "How to jump" on the hills and in a pause.
+  - Standing on the in-run costs a lot (`UPRIGHT`); `UPRIGHT`, `RISEN` (straightening up is 70% of a push), `Shape.slack` and the crouch of `RivalJump` share one balance. A jump far too early is a fall on the in-run (`Jump.short`), ignored for `SETTLE` seconds after the start; a trial jump gives two more tries (`sim.retry`).
   - A fall stays a fall: `tumble()` and loose skis until the marks. Rivals (`RivalJump`) jump with the same physics before the player's turn.
 - `src/ui/speaker.ts`: commentary read aloud only by voices installed on the device (`localService`); nothing is sent out.
 - `src/games/last-chance-keeper/`: `sim.ts` rules (tested), `models.ts` characters on one rig (`Person`; limbs never stretch), `stadium.ts`, `galaxy.ts` (ringed planet, moons, nebula, ships), `view.ts` (camera behind the goal with both posts in the picture, the keeper see-through in play (`Ghost`), his body led by the gloves (`guarding`), replays), `keys.ts` (at a keyboard the arrows lead the gloves), `game.ts`.
@@ -39,7 +41,9 @@ Everything in the repository is written in English: documents, comments, commit 
 
 ## Checking the look
 - `npm run dev`, then `/dev/models.html` (all models; `?m=yeti&a=30`) and `/dev/view.html` (one frame; `?d=300`, `&until=air|trick|carve|crash|fall|enter|warn|strike|eat|close|over`, `&route=meadow`, `&idle`, `&shot=menu|intro`).
+- `/dev/view.html?route=park&d=700&hit=ramp&kick=0.05&after=1.3`: a jump on a kicker; `/dev/jump.html?phase=slide&push=1.2`: a fall on the in-run.
 - `/dev/jump.html` and `/dev/keeper.html`: one moment of a ski jump or of the match; the options are listed in each file.
+- `tests/players.test.ts` plays every game in wrong ways (doing nothing, one key held, hopping, arms spread): none may win. Keep it in step with every change of the rules.
 - `tests/keys.test.ts` plays every game from key presses through the real tracker to the result.
 - The clip is filmed only when the player presses `#makeClip` on the results.
 - Straight into a scene: `?test=chase` (snowballs), `?test=paw`, `?test=finale`, `?test=clip` (ride, then the clip); add `&auto` to let the bot ride without a camera (a clip made this way is silent until the page has been clicked), `&route=meadow`.
@@ -47,7 +51,7 @@ Everything in the repository is written in English: documents, comments, commit 
 
 ## To do
 1. Player tested Yeti Run on a real phone: works, but reacted late; after the first rework the turns are better but jumps still felt late (small hops were missed); jumps reworked again, waiting for the player's verdict and the delay figure from `?debug`. Next: feedback on Giant Leap and on lag, tune thresholds (stage 5). Look follows the player's reference photos: real daylight, blue sky, rocky peaks, sideways stance, helmet and goggles; ski jumping at night under floodlights. The turn (`motion.turns`, from shoulder width) is untested on a real person.
-2. Last Chance Keeper is built but no real person has played it: tune `help`, `flight` and `reach` in its `sim.ts`. Same for flapping, telemark step and early push in Giant Leap.
+2. Last Chance Keeper is built but no real person has played it: tune `help` (only for hands that move to the ball), `flight` and `reach` in its `sim.ts`. Same for flapping, telemark step and early push in Giant Leap.
 3. Untested on real hardware: dodging the Yeti with the body, sound by ear, frame rate and glow on a real GPU, recording, sharing and MP4 sound on iPhone and Android.
 4. Then stage 9: Yeti Run route The Village.
 5. The Blender cast (jumper, rivals, keeper, shooters) waits for the player's verdict.

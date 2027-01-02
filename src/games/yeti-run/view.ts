@@ -5,7 +5,7 @@ import type { Stage } from '../../engine/stage';
 import { AURORA, MORNING, Weather, backdrop, lights } from '../../engine/outdoors';
 import { iceMaterial, makeCrack, makeIceArch, makeSerac } from '../../engine/ice';
 import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, Route, kicker, kickerSize } from './course';
-import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, netMaterial, pawShadow } from './fx';
+import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, netMaterial, pawShadow, underShadow } from './fx';
 import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep } from './models';
 import { barkMaterial, makeTree } from '../../engine/nature';
 import { Hit, Lob, SPLAT, Sim, SimEvent } from './sim';
@@ -86,6 +86,8 @@ export class YetiView {
   /** 0..1: the camera has pulled back and the Yeti is in the picture. And the side he is on, sliding from -1 to 1. */
   chaseK = 0; private side = 1;
   private paw = pawShadow();
+  /** Right under a rider in the air: the low sun throws the real shadow far away. */
+  private under = underShadow();
   private scarf = new Scarf();
   /** The fall being played: what was hit, and the snowball some of them end in. */
   private fell: Hit = 'log'; private whirl = 0;
@@ -113,7 +115,7 @@ export class YetiView {
     this.spray = new Spray(stage.light ? 500 : 1100, stage.light ? 110 : 260);
     const s = this.scene;
     s.fog = new THREE.Fog(MORNING.fog, 70, 340); this.dress(MORNING);
-    s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses, this.paw, this.scarf.mesh, this.ball, this.spray.mist, this.streaks.lines, this.debris.wood, this.debris.ice);
+    s.add(this.world, this.rider, this.yeti, this.snow.points, this.spray.points, this.track.mesh, this.cheeses, this.paw, this.under, this.scarf.mesh, this.ball, this.spray.mist, this.streaks.lines, this.debris.wood, this.debris.ice);
     this.ball.castShadow = true; this.ball.visible = false;
     s.add(this.day.fill, this.day.front, this.sunlight, this.sunlight.target);
     this.cheeses.frustumCulled = false; this.cheeses.castShadow = true;
@@ -267,7 +269,8 @@ export class YetiView {
     } else this.lift = damp(this.lift, 0, 1.6, dt);
     // The rules stop at the end of the run, so bring the rider down here.
     const h = sim.over ? Math.max(0, sim.h - this.endT ** 2 * 6) : sim.h;
-    this.place(d, x, h + this.lift, r.position);
+    this.place(d, x, h + this.lift, r.position); const up = h + this.lift; this.under.visible = up > 0.4 && !sim.fallT && !sim.rail;
+    if (this.under.visible) { this.place(d, x, 0.05, this.under.position); this.under.rotation.set(this.slope(d, x), 0, 0); this.under.scale.setScalar(1.5 - 0.6 * Math.min(1, up / 9)); (this.under.material as THREE.MeshBasicMaterial).opacity = 0.5 * smoothstep(up, 0.4, 1.2); }
     const heading = (this.route.centre(d + 1) - this.route.centre(d - 1)) / 2 + (sim.over ? 0 : sim.vx / Math.max(8, sim.speed));
     r.rotation.set(this.slope(d, x) + (sim.air ? clamp(sim.vh * 0.03, -0.25, 0.25) : 0), -Math.atan(heading), 0, 'YXZ');
 
@@ -587,7 +590,9 @@ export class YetiView {
       const back = 6.6 + tall * 3.2 + K * (2.7 + tall * 1.2), wide = HALF_WIDTH - 1.5, near = 0.8 + tall * 0.17; // a narrow picture has to keep closer to the rider
       this.camX = this.snap ? sim.x * near : damp(this.camX, clamp(sim.x * near, -wide, wide), 5 + tall * 4, dt);
       this.place(c - back, this.camX + this.side * K * (0.5 + tall * 0.5), 2.5 + tall * 1.3 + K * 1.1, pos);
-      pos.y = Math.max(pos.y, this.rider.position.y + 2.6 + tall * 1.4 + K * 1.1) + (sim.h + this.lift) * 0.25;
+      // A jump shows as a climb in the picture too: the camera rises a little less than the rider.
+      const H = sim.h + this.lift;
+      pos.y = Math.max(pos.y, this.rider.position.y - H + 2.6 + tall * 1.4 + K * 1.1) + H - 1.6 * (1 - Math.exp(-H / 4));
       this.place(c + 13, this.camX * (0.75 + tall * 0.13) + sim.x * 0.15 + this.side * K * (0.5 + tall * 0.7), 0.9, at);
       at.y += (sim.h + this.lift) * 0.4;
       // A rider who fell over a log lies behind it: look over the top.

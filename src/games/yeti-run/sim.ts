@@ -1,5 +1,5 @@
 import type { Motion } from '../../engine/motion';
-import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kickerSize, mulberry, netted } from './course';
+import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, buildCourse, kick, kicker, kickerSize, mulberry, netted } from './course';
 
 /** half = 180 (lands riding backwards), spin = 360. */
 export type Trick = 'flip' | 'spin' | 'half' | 'grab';
@@ -48,6 +48,8 @@ export type Controls = Pick<Motion, 'lean' | 'crouch' | 'jumps' | 'hops' | 'turn
 
 const GRAVITY = 13;
 const JUMP = 6.4;
+/** A jump this many seconds behind the edge of a kicker still counts for it. */
+const LIP_LATE = 0.3;
 const FALL_TIME = 1.7;
 const TRICK_TIME = 0.72;
 const PRIZE: Record<Trick, number> = { flip: 200, spin: 250, half: 120, grab: 100 };
@@ -104,6 +106,8 @@ export class Sim {
   private throwCd = 0;
   private jumpSeen = -1; private hopSeen = -1;
   private jumpAgo = 9;
+  /** Seconds since the last jump was asked for, used up or not; seconds since the lip of a kicker, its speed upwards, and how well timed the jump was. */
+  private askedAgo = 9; private lipAgo = 9; private lipUp = 0; private timed = 0;
   private wasClose = false;
   private from = 0;
   private late: { o: Item; t: number } | null = null;
@@ -124,10 +128,14 @@ export class Sim {
     if (this.jumpSeen < 0) this.jumpSeen = c.jumps;
     if (this.hopSeen < 0) this.hopSeen = c.hops;
     // With a log right ahead any push upwards means a jump: no need to wait and see how high it gets.
-    const wantsJump = c.jumps !== this.jumpSeen || (c.hops !== this.hopSeen && !this.air && (this.late && this.late.o.kind !== 'arch' || this.logIn() < 0.75));
+    // So it does on a kicker and just behind its edge.
+    const climbing = this.climbing, wantsJump = c.jumps !== this.jumpSeen || (c.hops !== this.hopSeen && (climbing || this.lipAgo < LIP_LATE)) || (c.hops !== this.hopSeen && !this.air && (this.late && this.late.o.kind !== 'arch' || this.logIn() < 0.75));
     this.hopSeen = c.hops;
     this.jumpSeen = c.jumps;
-    this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt;
+    this.jumpAgo = wantsJump ? 0 : this.jumpAgo + dt; this.askedAgo = wantsJump ? 0 : this.askedAgo + dt; this.lipAgo += dt;
+    if (wantsJump && this.air && this.lipAgo < LIP_LATE) { // the camera is late, so a jump just behind the edge still lifts
+      const good = 1 - Math.max(0, this.lipAgo - 0.1) * 3; if (good > this.timed) { this.vh += this.lipUp * (good - this.timed); this.timed = good; } this.jumpAgo = 9;
+    }
     if (this.turnSeen < 0) this.turnSeen = c.turns;
     this.turnAgo = c.turns !== this.turnSeen ? 0 : this.turnAgo + dt;
     this.turnSeen = c.turns;
@@ -173,14 +181,17 @@ export class Sim {
 
     if (this.rail) this.grind(dt, c);
     // A turn on the snow is a hop with a 180, even if the hop itself was too small to see.
-    if (!this.air && !down && this.turnAgo < 0.25) { this.hopped = this.rail; this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
+    // On a kicker both wait for the edge.
+    if (climbing && !this.air && this.turnAgo < 0.25) this.turnAgo = 0;
+    else if (!this.air && !down && this.turnAgo < 0.25) { this.hopped = this.rail; this.launch(Math.max(4.9, this.jumpAgo < 0.3 ? JUMP : 0)); this.jumpAgo = 9; this.events.push({ type: 'jump' }); }
     // Air. A jump up to 0.25 s before landing still counts.
-    if (!this.air && !down && this.jumpAgo < 0.25) { this.hopped = this.rail; this.launch(this.leap()); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
+    if (!this.air && !down && !climbing && this.jumpAgo < 0.25) { this.hopped = this.rail; this.launch(this.leap()); this.events.push({ type: 'jump' }); this.jumpAgo = 9; }
     if (this.air) {
       this.vh -= GRAVITY * dt;
       this.h += this.vh * dt;
       this.runTrick(dt, c);
-      if (this.h <= 0) this.land();
+      const ramp = this.climbing; // coming down on a kicker: on up it from there
+      if (ramp && this.vh < 0 && this.h < kicker(ramp.d - this.d, kickerSize(ramp))) { this.air = false; this.h = this.vh = 0; } else if (this.h <= 0) this.land();
     } else if (!this.rail) this.throwCheese(dt, c);
 
     this.collide(dt);
@@ -313,6 +324,11 @@ export class Sim {
     return o && o.d >= this.d ? (o.d - this.d) / this.speed : 9;
   }
 
+  /** The kicker under the board or right below it. */
+  private get climbing(): Item | null {
+    const o = this.onRamp; return o && !o.passed && !this.crashT && Math.abs(this.x - o.x) < KICKER_W * kickerSize(o) ? o : null;
+  }
+
   /** A jump made a bit too early goes a bit higher, just enough to clear the log. */
   private leap() {
     const t = this.logIn();
@@ -426,8 +442,11 @@ export class Sim {
       }
       o.passed = true;
       if (o.kind === 'ramp') {
-        if (this.onRamp === o && dx < KICKER_W * kickerSize(o) && this.h < 0.6 && this.crashT === 0) {
-          this.launch(kick(o.v, !!this.route.shape.free, this.jumpAgo < 0.4)); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
+        if (this.onRamp === o && dx < KICKER_W * kickerSize(o) && this.h < kicker(0, kickerSize(o)) + 0.6 && this.crashT === 0) {
+          // Jumped a little early is nearly as good, and even far too early is no worse than riding straight over.
+          const { free } = this.route.shape, early = this.askedAgo; this.timed = early > 1 ? 0 : Math.max(0.2, Math.min(1, 1 - (early - 0.12) * 1.6));
+          if (this.air) this.h = Math.max(0, this.h - kicker(0, kickerSize(o)));
+          this.launch(kick(o.v, !!free, this.timed)); this.lipAgo = 0; this.lipUp = kick(o.v, !!free, 1) - kick(o.v, !!free, 0); this.jumpAgo = 9; this.events.push({ type: 'ramp' });
         }
         continue;
       }

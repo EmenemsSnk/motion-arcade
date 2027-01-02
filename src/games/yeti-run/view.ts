@@ -4,7 +4,7 @@ import type { Arm, Motion } from '../../engine/motion';
 import type { Stage } from '../../engine/stage';
 import { AURORA, MORNING, Weather, backdrop, lights } from '../../engine/outdoors';
 import { iceMaterial, makeCrack, makeIceArch, makeSerac } from '../../engine/ice';
-import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, Route, kickerSize } from './course';
+import { CRACK, HALF_WIDTH, Item, KICKER, KICKER_W, RAIL, RAIL_H, ROUTES, Route, kicker, kickerSize } from './course';
 import { Debris, Scarf, Snowfall, Spray, Streaks, Track, ballMark, netMaterial, pawShadow } from './fx';
 import { Rider, cheeseGeometry, softMat, makeArch, makeLog, makeRail, makeRamp, makeRock, makeSheep } from './models';
 import { barkMaterial, makeTree } from '../../engine/nature';
@@ -21,8 +21,6 @@ const MAKE = { tree: makeTree, rock: makeRock, log: makeLog, arch: makeArch, ram
 const ICE = { ...MAKE, tree: makeSerac, arch: () => makeIceArch(HALF_WIDTH) };
 type Made = keyof typeof MAKE;
 
-/** Height of a kicker's surface s metres before its lip, for one k times the usual size. */
-const kicker = (s: number, k = 1) => { const q = KICKER - s / k; return q <= 0 || q > KICKER ? 0 : (q < 3 ? (q / 3) * 0.55 : 0.55 + ((q - 3) / 2) * 0.8) * k; };
 
 /** A net pulled round somebody: a crumpled tube with a fold hanging off it. */
 function netSack() {

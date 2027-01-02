@@ -19,8 +19,10 @@ export const RAIL = 17, RAIL_H = 0.95;
 export const CRACK = 2.4;
 /** Kickers come in sizes: length, height and half the width grow together. */
 export const KICKER = 5, KICKER_W = 1.9, kickerSize = (o: { v: number }) => 1 + o.v * 0.7;
-/** Speed upwards off a kicker. */
-export const kick = (v: number, free: boolean, jumped = true) => (jumped ? 11 : 9.6) + (free ? 1.6 : 0) + v * 3.2;
+/** Height of a kicker's surface s metres before its lip, for one k times the usual size. */
+export const kicker = (s: number, k = 1) => { const q = KICKER - s / k; return q <= 0 || q > KICKER ? 0 : (q < 3 ? (q / 3) * 0.55 : 0.55 + ((q - 3) / 2) * 0.8) * k; };
+/** Speed upwards off a kicker. How well the jump was timed (0 = no jump, 1 = at the edge) makes it up to 1.5 times as high. */
+export const kick = (v: number, free: boolean, timed = 1) => (9.6 + (free ? 1.6 : 0) + v * 3.2) * (1 + 0.24 * timed);
 
 export function mulberry(seed: number) {
   return () => {
@@ -135,17 +137,17 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
   };
 
   const bigRamp = (d: number, l: number) => {
-    const size = 0.6, up = kick(size, false), v = shape.speed + 2; add('ramp', d, lane(l), 0, size);
+    const size = 0.6, up = kick(size, false, 0), v = shape.speed + 2; add('ramp', d, lane(l), 0, size);
     for (let i = 0; i < 8; i++) { const t = ((i + 1) / 9) * (up / 6.5); add('cheese', d + t * v, lane(l), Math.max(0, up * t - 6.5 * t * t - 0.3)); }
   };
 
   if (shape.free) {
     // Always a choice: a kicker on one side, a rail on the other, now and then a big one in the middle or two kickers in a row.
-    /** A kicker and cheese along the flight. Returns how far it carries. */
+    /** A kicker and cheese along a fair flight. Returns how far the best jump carries. */
     const arc = (d: number, l: number, size = 0) => {
-      const up = kick(size, true), time = up / 6.5, v = shape.speed + (shape.gain * d) / LENGTH; add('ramp', d, lane(l), 0, size);
+      const up = kick(size, true, 0.5), time = up / 6.5, v = shape.speed + (shape.gain * d) / LENGTH; add('ramp', d, lane(l), 0, size);
       for (let i = 0, n = 7 + Math.round(size * 4); i < n; i++) { const t = ((i + 1) / (n + 1)) * time; add('cheese', d + t * v, lane(l), Math.max(0, up * t - 6.5 * t * t - 0.3)); }
-      return time * v;
+      return (kick(size, true) / 6.5) * v;
     };
     const slide = (d: number, l: number) => { add('rail', d, lane(l)); for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(l), RAIL_H); };
     line(30, 2, 1, 6);
@@ -185,9 +187,9 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
     let pick = 'trees', sum = 0;
     for (const [k, chance] of shape.mix) if (r < (sum += chance)) { pick = k; break; }
     // These take up a long stretch and must not reach into a chase.
-    if (['ramp', 'rail', 'sheep'].includes(pick) && zones[0] && d + (shape.ice ? 78 : 62) > zones[0].from) pick = 'trees';
+    if (['ramp', 'rail', 'sheep'].includes(pick) && zones[0] && d + (pick !== 'ramp' ? 62 : shape.ice ? 90 : 72) > zones[0].from) pick = 'trees';
     // No room to fly under the ice.
-    if (pick === 'ramp' && shape.caves?.some((c) => d > c.from - 62 && d < c.to)) pick = 'rail';
+    if (pick === 'ramp' && shape.caves?.some((c) => d > c.from - 74 && d < c.to)) pick = 'rail';
     // An arch needs firm ground on both sides.
     if ((pick === last && pick !== 'trees') || (pick === 'arch' && Math.max(route.cliff(d, 1), route.cliff(d, -1)) > 0)) pick = 'trees';
     last = pick;
@@ -205,7 +207,7 @@ export function buildCourse(seed: number, route = ROUTES.forest): Item[] {
       open = 1 + Math.floor(rnd() * 3); add('rail', d, lane(open));
       for (let i = 0; i < 4; i++) add('cheese', d + 3 + i * 4, lane(open), RAIL_H);
       d += 58;
-    } else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); if (shape.ice) { bigRamp(d, open); d += 74; } else { ramp(d, open); d += 58; } }
+    } else if (pick === 'ramp') { open = 1 + Math.floor(rnd() * 3); if (shape.ice) { bigRamp(d, open); d += 86; } else { ramp(d, open); d += 68; } }
     else {
       const dir = rnd() < 0.5 ? -1 : 1;
       for (let i = 0; i < 3; i++) add('sheep', d + i * 7, -dir * (6 - i * 2.4), 0, dir * (0.9 + rnd() * 0.7));

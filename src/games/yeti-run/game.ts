@@ -5,7 +5,7 @@ import { $, Prompt, big, num, pop, prompt, text } from '../../ui/dom';
 import { L } from '../../ui/i18n';
 import type { Game, Outcome } from '../game';
 import { bot } from './bot';
-import { RAIL, ROUTES } from './course';
+import { KICKER_W, RAIL, ROUTES, kickerSize } from './course';
 import { Reel, Shape } from './reel';
 import { SPLAT, Sim, SimEvent, THROW_COST, Trick } from './sim';
 import { Tape, advance } from './tape';
@@ -217,6 +217,8 @@ export class YetiRun implements Game {
   private lesson(): Prompt {
     const { sim } = this, d = sim.d;
     if (sim.crashT > 0 || sim.fallT > 0) return null;
+    const ramp = sim.items.find((o) => o.kind === 'ramp' && !o.passed && o.d > d && o.d - d < sim.speed * 0.8 && Math.abs(o.x - sim.x) < KICKER_W * kickerSize(o));
+    if (ramp && !sim.air) return ['jump', L('Wybij się na krawędzi', 'Jump at the edge'), (ramp.d - d) / sim.speed < 0.25];
     if (!this.free) {
     if (d > 84 && d < 128) return ['turn', L('Podskocz i obróć się bokiem', 'Jump and turn sideways'), d > 96];
     if (d > 12 && d < 84) return ['lean', L('Przechyl się, żeby skręcać', 'Lean to steer')];

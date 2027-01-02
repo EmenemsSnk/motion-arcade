@@ -36,6 +36,26 @@ describe('Nothing on the slope is made of air', () => {
       expect(s.events.some((e) => e.type === 'ramp')).toBe(false);
     }
   });
+  /** Rides straight over a kicker and jumps `when` seconds before its edge (less than 0: behind it, null: never). Returns how high and how far. */
+  const over = (route: typeof ROUTES.forest, v: number, when: number | null, how: 'jumps' | 'hops' | 'turns' = 'jumps') => {
+    const s = new Sim(1, route); s.items = [{ kind: 'ramp', d: 400, x: 0, h: 0, v, seed: 0 }]; s.t = 5; s.gap = 60; s.d = 375; s.speed = route.shape.speed; s.step(1 / 60, none); let n = 0, high = 0, from = 0, far = 0, half = 0;
+    for (let i = 0; i < 400 && !far; i++) {
+      if (when !== null && (400 - s.d) / s.speed <= when) n = 1;
+      s.step(1 / 60, { ...none, lean: -s.x * 0.5, [how]: n });
+      for (const e of s.events.splice(0)) { if (e.type === 'ramp') from = s.d; if (e.type === 'trick' && e.name === 'half') half++; }
+      if (s.d > 400 && s.air) high = Math.max(high, s.h); if (s.d > 401 && !s.air) far = s.d - 400;
+    }
+    return { high, far, from, half, crashes: s.crashes };
+  };
+  it('a jump on a kicker, whenever it comes, never makes the flight smaller, and a good one makes it half as high again', () => {
+    for (const route of Object.values(ROUTES)) for (const v of route.shape.free ? [0, 0.7, 1.5] : [0, 0.6]) {
+      const never = over(route, v, null);
+      for (const how of ['jumps', 'hops'] as const) for (let w = 1.1; w > -0.6; w -= 0.05) { const r = over(route, v, w, how), log = `${route.id} ${v} ${how} ${w.toFixed(2)}`; expect(r.from, log).toBeGreaterThan(0); expect(r.high, log).toBeGreaterThan(never.high - 0.01); expect(r.far, log).toBeGreaterThan(never.far - 0.3); }
+      for (const w of [0.1, 0.05, 0]) expect(over(route, v, w).high / never.high).toBeGreaterThan(1.49);
+      expect(over(route, v, 0.35).high / never.high).toBeGreaterThan(1.2); expect(over(route, v, -0.2).high / never.high).toBeGreaterThan(1.2);
+      expect(over(route, v, 0.15, 'turns')).toMatchObject({ half: 1, crashes: 0 }); expect(over(route, v, 0.15, 'turns').high).toBeGreaterThan(never.high - 0.01);
+    }
+  });
   it('a crevasse has to be jumped: no riding over it, no landing in it', () => {
     expect(meet('crack', 0, () => ({})).seen.slice(0, 2)).toEqual(['trip', 'crash crack']);
     expect(meet('crack', 0, (s) => ({ jumps: s.d > 393 ? 1 : 0 })).seen).not.toContain('crash crack');
